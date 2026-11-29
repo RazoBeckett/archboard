@@ -2446,6 +2446,8 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
      [exportDpi, setExportDpi] = useState(() => readExportSettings().dpi),
      [exportMargin, setExportMargin] = useState(() => readExportSettings().margin),
     [exportPreview, setExportPreview] = useState(""),
+    [exportPreviewLoading, setExportPreviewLoading] = useState(false),
+    [exportPreviewFailed, setExportPreviewFailed] = useState(false),
     [exportPreviewOpen, setExportPreviewOpen] = useState(false),
     [exportPreviewZoom, setExportPreviewZoom] = useState(100),
     [copyPngBusy, setCopyPngBusy] = useState(false),
@@ -2473,7 +2475,8 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   const reactFlow = useReactFlow(),
     canvas = useRef<HTMLDivElement>(null),
     dropRef = useRef(false),
-    exportBusyRef = useRef(false);
+    exportBusyRef = useRef(false),
+    previewOriginalRef = useRef<{ width: string; height: string; flex: string; overflow: string; viewport: Viewport } | null>(null);
   const latestDiagram = useRef({ nodes, edges });
   latestDiagram.current = { nodes, edges };
   const diagramRevision = useCallback((items = nodes, connections = edges) => md5(JSON.stringify({ nodes: items, edges: connections })), [nodes, edges]);
@@ -3344,30 +3347,56 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   };
   useEffect(() => {
     if (!exportOpen || exportFormat === "json" || !canvas.current) return;
-    const bounds = getExportBounds();
-    if (!bounds) return;
-    const margin = clampExportMargin(exportMargin), width = bounds.maxX - bounds.minX + margin * 2, height = bounds.maxY - bounds.minY + margin * 2, element = canvas.current, oldWidth = element.style.width, oldHeight = element.style.height, oldFlex = element.style.flex, oldOverflow = element.style.overflow, viewport = reactFlow.getViewport();
-    element.classList.add("exporting");
-    element.style.width = `${width}px`;
-    element.style.height = `${height}px`;
-    element.style.flex = "0 0 auto";
-    element.style.overflow = "visible";
-    reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      void import("html-to-image")
-        .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? undefined : "#f8fafc", pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
-        .then(setExportPreview)
-        .catch(() => setExportPreview(""))
-        .finally(() => {
-          element.classList.remove("exporting");
-          element.style.width = oldWidth;
-          element.style.height = oldHeight;
-          element.style.flex = oldFlex;
-          element.style.overflow = oldOverflow;
-          reactFlow.setViewport(viewport);
-        });
-    }));
+    let active = true;
+    setExportPreviewLoading(true);
+    setExportPreviewFailed(false);
+    const timer = window.setTimeout(() => {
+      if (!canvas.current) return;
+      const bounds = getExportBounds();
+      if (!bounds) { if (active) { setExportPreviewLoading(false); setExportPreviewFailed(true); } return; }
+      const margin = clampExportMargin(exportMargin), width = bounds.maxX - bounds.minX + margin * 2, height = bounds.maxY - bounds.minY + margin * 2, element = canvas.current;
+      if (!previewOriginalRef.current) previewOriginalRef.current = { width: element.style.width, height: element.style.height, flex: element.style.flex, overflow: element.style.overflow, viewport: reactFlow.getViewport() };
+      element.classList.add("exporting");
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      element.style.flex = "0 0 auto";
+      element.style.overflow = "visible";
+      reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        void import("html-to-image")
+          .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? undefined : "#f8fafc", pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
+          .then((data) => { if (active) setExportPreview(data); })
+          .catch(() => { if (active) { setExportPreview(""); setExportPreviewFailed(true); } })
+          .finally(() => {
+            const original = previewOriginalRef.current;
+            if (original) {
+              element.classList.remove("exporting");
+              element.style.width = original.width;
+              element.style.height = original.height;
+              element.style.flex = original.flex;
+              element.style.overflow = original.overflow;
+              reactFlow.setViewport(original.viewport);
+            }
+            if (active) setExportPreviewLoading(false);
+          });
+      }));
+    }, 120);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [exportOpen, exportTransparent, exportMargin, exportFormat, nodes, edges]);
+  useEffect(() => {
+    if (exportOpen) return;
+    const original = previewOriginalRef.current;
+    previewOriginalRef.current = null;
+    if (original && canvas.current) {
+      canvas.current.classList.remove("exporting");
+      canvas.current.style.width = original.width;
+      canvas.current.style.height = original.height;
+      canvas.current.style.flex = original.flex;
+      canvas.current.style.overflow = original.overflow;
+      reactFlow.setViewport(original.viewport);
+    }
+    setExportPreviewLoading(false);
+  }, [exportOpen, reactFlow]);
   useEffect(() => {
     if (!exportPreviewOpen) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setExportPreviewOpen(false); };
@@ -3540,7 +3569,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
             <Download size={16} />
             Quick PNG
           </button>
-          <button className="primary" onClick={() => { setExportPreviewOpen(false); setExportPreviewZoom(100); setExportOpen(true); }}>
+          <button className="primary" onClick={() => { setExportPreviewOpen(false); setExportPreviewZoom(100); setExportPreview(""); setExportPreviewLoading(true); setExportPreviewFailed(false); setExportOpen(true); }}>
             <Download size={16} />
             Export &amp; Share
           </button>
@@ -3891,7 +3920,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
           <section className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
             <div className="export-dialog-head"><div><span className="eyebrow">Canvas export</span><h2 id="export-title">Export &amp; Share</h2></div><button className="quiet" onClick={() => setExportOpen(false)}><X size={17} /></button></div>
             <div className="export-tabs" role="tablist"><button className={exportTab === "export" ? "active" : ""} onClick={() => setExportTab("export")}>Export</button><button className={exportTab === "share" ? "active" : ""} onClick={() => setExportTab("share")}>Share</button></div>
-            {exportTab === "export" ? <>{exportFormat !== "json" && exportPreview && <div className="export-preview"><img src={exportPreview} alt="Diagram export preview" /><button className="export-preview-expand" type="button" title="View the full export image" onClick={() => { setExportPreviewZoom(100); setExportPreviewOpen(true); }}><Maximize2 size={13} /> Full preview</button></div>}
+            {exportTab === "export" ? <>{exportFormat !== "json" && <div className="export-preview">{exportPreviewLoading || (!exportPreview && !exportPreviewFailed) ? <div className="export-preview-loading" role="status" aria-live="polite"><span className="export-preview-spinner" aria-hidden="true" /><span>Rendering preview…</span></div> : exportPreviewFailed ? <div className="export-preview-loading export-preview-failed">Preview unavailable</div> : <><img src={exportPreview} alt="Diagram export preview" /><button className="export-preview-expand" type="button" title="View the full export image" onClick={() => { setExportPreviewZoom(100); setExportPreviewOpen(true); }}><Maximize2 size={13} /> Full preview</button></>}</div>}
             <div className="export-options">
               <Field label="Format"><select value={exportFormat} onChange={(e) => setExportFormat(e.target.value as typeof exportFormat)}><option value="json">JSON</option><option value="png">PNG</option><option value="svg">SVG</option><option value="jpg">JPG</option></select></Field>
               {(exportFormat === "png" || exportFormat === "jpg") && <Field label="DPI"><select value={exportDpi} onChange={(e) => setExportDpi(+e.target.value)}><option value="96">96 DPI</option><option value="144">144 DPI</option><option value="192">192 DPI</option><option value="300">300 DPI</option></select></Field>}
