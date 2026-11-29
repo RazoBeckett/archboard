@@ -8,3 +8,5 @@ data/*.sqlite-wal
 *.local
 .DS_Store
 .branding/
+.logger.log
+/data
