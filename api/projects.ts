@@ -50,7 +50,7 @@ db.exec(`
 `);
 ensureAuthTokenSchema(db);
 
-let jwksCache: { clientId: string; hostname: string; issuer: string; jwks: ReturnType<typeof createRemoteJWKSet> } | null = null;
+let jwksCache: { clientId: string; baseUrl: string; issuer: string; jwks: ReturnType<typeof createRemoteJWKSet> } | null = null;
 
 function loadLocalEnvFallback() {
   if (process.env.WORKOS_CLIENT_ID || process.env.VITE_WORKOS_CLIENT_ID) return;
@@ -67,26 +67,27 @@ function workosConfig() {
   loadLocalEnvFallback();
   const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
-  return { clientId, hostname };
+  const baseUrl = process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`;
+  return { clientId, baseUrl };
 }
 
 async function workosJwks() {
-  const { clientId, hostname } = workosConfig();
+  const { clientId, baseUrl } = workosConfig();
   if (!clientId) return null;
-  if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.hostname !== hostname) {
-    let issuer = `https://${hostname}/`;
-    let jwksUrl = `https://${hostname}/sso/jwks/${clientId}`;
+  if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.baseUrl !== baseUrl) {
+    let issuer = `${baseUrl}/`;
+    let jwksUrl = `${baseUrl}/sso/jwks/${clientId}`;
     try {
-      const discovery = await fetch(`https://${hostname}/user_management/${clientId}/.well-known/openid-configuration`);
+      const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
         const metadata = await discovery.json() as { issuer?: string; jwks_uri?: string };
         if (metadata.issuer) issuer = metadata.issuer;
         if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
       }
     } catch { /* Fallback to the environment API origin and legacy JWKS URL. */ }
-    jwksCache = { clientId, hostname, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
+    jwksCache = { clientId, baseUrl, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
-  return { clientId, hostname, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
+  return { clientId, baseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
 }
 
 function header(req: ApiRequest, name: string) {

@@ -1389,16 +1389,15 @@ function inferIconCategory(identifier: string): IconCategory {
 
 function App() {
   const { isLoading, user, signIn, signUp, signOut, getAccessToken } = useAuth();
-  const startAuth = (mode: "sign-in" | "sign-up" = "sign-in") => {
+  const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
     const currentPath = window.location.pathname;
     const returnTo = currentPath === '/callback'
       ? '/auth'
       : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
     if (profileHash) sessionStorage.setItem("archboard-profile-hash", profileHash);
-    void (mode === "sign-up"
-      ? signUp({ state: { returnTo } })
-      : signIn({ state: { returnTo } }));
+    const authOptions = { state: { returnTo }, ...options };
+    void (mode === "sign-up" ? signUp(authOptions) : signIn(authOptions));
   };
   const [path, setPath] = useState(window.location.pathname);
   const [hash, setHash] = useState(window.location.hash);
@@ -1552,10 +1551,10 @@ function App() {
   }
   if (!user) {
     if (isRoot) {
-      return <PremiumAuthScreen onStart={() => startAuth("sign-in")} />;
+      return <PremiumAuthScreen onStart={() => startAuth("sign-in")} onDemo={import.meta.env.DEV ? () => startAuth("sign-in", { loginHint: "dummy@archboard.test" }) : undefined} />;
     }
      if (isAuth || isHome || isProfilePage) {
-       return <PremiumAuthScreen onStart={() => startAuth("sign-in")} />;
+       return <PremiumAuthScreen onStart={() => startAuth("sign-in")} onDemo={import.meta.env.DEV ? () => startAuth("sign-in", { loginHint: "dummy@archboard.test" }) : undefined} />;
     }
     return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" onClick={() => startAuth("sign-in")}>Sign in</button></div></section></main>;
   }
@@ -1826,7 +1825,7 @@ function relativeUpdatedLabel(timestamp: number) {
   return `${years} ${years === 1 ? "year" : "years"} ago`;
 }
 type ProjectDialog = { type: "rename"; project: ProjectSummary } | { type: "delete"; projects: ProjectSummary[] } | { type: "workspace-create" } | { type: "workspace-rename"; folder: WorkspaceFolder } | { type: "workspace-delete"; folder: WorkspaceFolder };
-function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
+function PremiumAuthScreen({ onStart, onDemo }: { onStart: () => void; onDemo?: () => void }) {
   return (
     <main className="auth-shell">
       <section className="auth-showcase" aria-labelledby="auth-showcase-title">
@@ -1909,6 +1908,11 @@ function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
                 <path d="M3.5 10h11M10.5 5.5 15 10l-4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
+            {onDemo && (
+              <button className="auth-demo-cta" type="button" onClick={onDemo}>
+                Continue as demo user
+              </button>
+            )}
           </div>
         </div>
       </section>

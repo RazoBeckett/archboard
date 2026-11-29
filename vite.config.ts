@@ -1,9 +1,46 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createEmulator, type Emulator } from '@workos/emulate'
 import viewArchboardDig from './api/view-archboard-dig'
 import projectsApi from './api/projects'
 import profileApi from './api/profile'
 import projectShareApi from './api/project-share'
+
+function workosEmulatorDevApi(): Plugin {
+  let emulator: Emulator | undefined
+
+  return {
+    name: 'workos-emulator-dev-api',
+    apply: 'serve',
+    async configureServer(server) {
+      const clientId = 'client_01H000000000000000000000000'
+      emulator = await createEmulator({
+        port: 4100,
+        hostname: 'localhost',
+        seed: {
+          users: [{
+            email: 'dummy@archboard.test',
+            first_name: 'dummy',
+            email_verified: true,
+          }],
+          jwtTemplate: {
+            content: '{"email":"{{ user.email }}"}',
+          },
+        },
+      })
+
+      process.env.WORKOS_CLIENT_ID = clientId
+      process.env.WORKOS_API_BASE_URL = emulator.url
+      process.env.WORKOS_API_KEY = emulator.apiKey
+
+      server.httpServer?.once('close', () => {
+        void emulator?.close()
+      })
+
+      console.info(`[WorkOS Emulate] listening at ${emulator.url}`)
+    },
+  }
+}
 
 function viewArchboardDigDevApi(): Plugin {
   return {
@@ -71,6 +108,6 @@ function projectShareDevApi(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi()],
+  plugins: [react(), workosEmulatorDevApi(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi()],
   build: { sourcemap: true },
 })
