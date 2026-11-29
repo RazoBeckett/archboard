@@ -3343,7 +3343,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     else if (!frame && node.parentId) { snapshot(); setNodes((items) => arrangeFrame(node.parentId!, items.map((item) => item.id === node.id ? { ...item, parentId: undefined, position: absolute } : item))); }
   };
   useEffect(() => {
-    if (!exportOpen || !canvas.current) return;
+    if (!exportOpen || exportFormat === "json" || !canvas.current) return;
     const bounds = getExportBounds();
     if (!bounds) return;
     const margin = clampExportMargin(exportMargin), width = bounds.maxX - bounds.minX + margin * 2, height = bounds.maxY - bounds.minY + margin * 2, element = canvas.current, oldWidth = element.style.width, oldHeight = element.style.height, oldFlex = element.style.flex, oldOverflow = element.style.overflow, viewport = reactFlow.getViewport();
@@ -3355,7 +3355,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
     requestAnimationFrame(() => requestAnimationFrame(() => {
       void import("html-to-image")
-        .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent ? undefined : "#f8fafc", pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
+        .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? undefined : "#f8fafc", pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
         .then(setExportPreview)
         .catch(() => setExportPreview(""))
         .finally(() => {
@@ -3367,7 +3367,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
           reactFlow.setViewport(viewport);
         });
     }));
-  }, [exportOpen, exportTransparent, exportMargin, nodes, edges]);
+  }, [exportOpen, exportTransparent, exportMargin, exportFormat, nodes, edges]);
   useEffect(() => {
     if (!exportPreviewOpen) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setExportPreviewOpen(false); };
@@ -3384,7 +3384,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     setExportBusy(true);
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const margin = clampExportMargin(overrides.margin ?? exportMargin), minX = bounds.minX, minY = bounds.minY, exportWidth = Math.max(1, bounds.maxX - bounds.minX + margin * 2), exportHeight = Math.max(1, bounds.maxY - bounds.minY + margin * 2);
-    const transparent = overrides.transparent ?? exportTransparent, quality = overrides.quality ?? exportQuality, dpi = overrides.dpi ?? exportDpi;
+    const transparent = overrides.transparent ?? (exportTransparent && (format === "png" || format === "svg")), quality = overrides.quality ?? exportQuality, dpi = overrides.dpi ?? exportDpi;
     const backgroundColor = transparent ? undefined : "#f8fafc";
     try {
       canvas.current.classList.add("exporting");
@@ -3891,11 +3891,12 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
           <section className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
             <div className="export-dialog-head"><div><span className="eyebrow">Canvas export</span><h2 id="export-title">Export &amp; Share</h2></div><button className="quiet" onClick={() => setExportOpen(false)}><X size={17} /></button></div>
             <div className="export-tabs" role="tablist"><button className={exportTab === "export" ? "active" : ""} onClick={() => setExportTab("export")}>Export</button><button className={exportTab === "share" ? "active" : ""} onClick={() => setExportTab("share")}>Share</button></div>
-            {exportTab === "export" ? <>{exportPreview && <div className="export-preview"><img src={exportPreview} alt="Diagram export preview" /><button className="export-preview-expand" type="button" title="View the full export image" onClick={() => { setExportPreviewZoom(100); setExportPreviewOpen(true); }}><Maximize2 size={13} /> Full preview</button></div>}
+            {exportTab === "export" ? <>{exportFormat !== "json" && exportPreview && <div className="export-preview"><img src={exportPreview} alt="Diagram export preview" /><button className="export-preview-expand" type="button" title="View the full export image" onClick={() => { setExportPreviewZoom(100); setExportPreviewOpen(true); }}><Maximize2 size={13} /> Full preview</button></div>}
             <div className="export-options">
               <Field label="Format"><select value={exportFormat} onChange={(e) => setExportFormat(e.target.value as typeof exportFormat)}><option value="json">JSON</option><option value="png">PNG</option><option value="svg">SVG</option><option value="jpg">JPG</option></select></Field>
-              <Field label="DPI"><select value={exportDpi} onChange={(e) => setExportDpi(+e.target.value)}><option value="96">96 DPI</option><option value="144">144 DPI</option><option value="192">192 DPI</option><option value="300">300 DPI</option></select></Field>
-              {exportFormat !== "json" && <><Field label="Quality"><input type="range" min="40" max="100" value={exportQuality} onChange={(e) => setExportQuality(+e.target.value)} /><b>{exportQuality}%</b></Field><div className="export-check-row"><label className="export-check"><input type="checkbox" checked={exportTransparent} onChange={(e) => setExportTransparent(e.target.checked)} /> Transparent background</label><label className="export-margin" title="Space around the diagram in the exported image"><span>Margin</span><input type="number" min={0} max={400} step={4} value={exportMargin} aria-label="Export margin in pixels" onChange={(e) => setExportMargin(clampExportMargin(Number(e.target.value)))} /><span>px</span></label></div></>}
+              {(exportFormat === "png" || exportFormat === "jpg") && <Field label="DPI"><select value={exportDpi} onChange={(e) => setExportDpi(+e.target.value)}><option value="96">96 DPI</option><option value="144">144 DPI</option><option value="192">192 DPI</option><option value="300">300 DPI</option></select></Field>}
+              {exportFormat === "jpg" && <Field label="Quality"><input type="range" min="40" max="100" value={exportQuality} onChange={(e) => setExportQuality(+e.target.value)} /><b>{exportQuality}%</b></Field>}
+              {exportFormat !== "json" && <div className="export-check-row">{exportFormat !== "jpg" && <label className="export-check"><input type="checkbox" checked={exportTransparent} onChange={(e) => setExportTransparent(e.target.checked)} /> Transparent background</label>}<label className="export-margin" title="Space around the diagram in the exported image"><span>Margin</span><input type="number" min={0} max={400} step={4} value={exportMargin} aria-label="Export margin in pixels" onChange={(e) => setExportMargin(clampExportMargin(Number(e.target.value)))} /><span>px</span></label></div>}
             </div>
             <div className="export-actions"><button onClick={() => setExportOpen(false)}>Cancel</button><button className="primary" disabled={exportBusy} onClick={() => void exportImage()}><Download size={15} /> Download {exportFormat.toUpperCase()}</button></div></> : <div className="share-panel">
               <Field label="Image format"><select value={shareFormat} disabled={shareLoading || Boolean(shareUrl) || shareBusy || shareDeleteBusy} title={shareUrl ? "Delete the current public URL before changing format" : undefined} onChange={(event) => { setShareFormat(event.target.value as ShareFormat); setShareUrl(""); setShareError(""); }}><option value="png">PNG</option><option value="svg">SVG</option></select></Field>
