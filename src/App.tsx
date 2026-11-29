@@ -88,6 +88,9 @@ import {
   Undo2,
   Upload,
   Waypoints,
+  MessageCircle,
+  Send,
+  Settings2,
   X,
 } from "lucide-react";
 
@@ -641,6 +644,9 @@ async function downloadSkillFile() {
   const anchor = document.createElement("a"); anchor.href = href; anchor.download = "SKILL.md"; anchor.click(); URL.revokeObjectURL(href);
 }
 const inspectorTabKey = "archboard-inspector-tab";
+type AssistantProvider = "openai" | "anthropic" | "groq";
+type AssistantMessage = { role: "user" | "assistant"; content: string; status?: string };
+const assistantModels: Record<AssistantProvider, string[]> = { openai: ["gpt-4o-mini"], anthropic: ["claude-3-5-haiku-latest"], groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
 const inspectorScrollKey = "archboard-inspector-scroll";
 type InspectorTab = "text" | "appearance" | "themes" | "connector";
 const inspectorTabValues: InspectorTab[] = ["text", "appearance", "themes", "connector"];
@@ -2456,6 +2462,41 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
   </main>;
 }
 function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: { project: Project; profileHash: string; getAccessToken: () => Promise<string | null>; syncProjectToRemote: (project: Project) => Promise<void> }) {
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSettings, setChatSettings] = useState(false);
+  const [chatMessages, setChatMessages] = useState<AssistantMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatProvider, setChatProvider] = useState<AssistantProvider>("openai");
+  const [chatModel, setChatModel] = useState(assistantModels.openai[0]);
+  const [chatModels, setChatModels] = useState<Record<AssistantProvider, string[]>>(assistantModels);
+  const [chatKey, setChatKey] = useState(() => { try { return localStorage.getItem(`archboard-assistant-key-${chatProvider}`) || ""; } catch { return ""; } });
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState("");
+  const assistantRef = useRef<{ send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>; stop(): Promise<void>; close(): Promise<void> } | null>(null);
+  const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
+  const chatRequestActive = useRef(false);
+  const chatRequestEpoch = useRef(0);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatMessages, chatBusy]);
+  const stopAssistantRequest = (reason?: string, updateUi = true) => {
+    chatRequestEpoch.current += 1;
+    if (updateUi && chatRequestActive.current) {
+      chatRequestActive.current = false;
+      setChatBusy(false);
+      if (reason) setChatMessages((items) => {
+        let index = items.length - 1;
+        while (index >= 0 && items[index].role !== "user") index -= 1;
+        return index < 0 ? items : items.map((item, itemIndex) => itemIndex === index ? { ...item, status: reason } : item);
+      });
+      void assistantRef.current?.stop().catch((error: unknown) => setChatError(error instanceof Error ? error.message : "The assistant could not stop cleanly."));
+    }
+  };
+  useEffect(() => () => { stopAssistantRequest(undefined, false); void assistantRef.current?.close(); }, []);
+  const updateChatKey = (value: string) => {
+    setChatKey(value);
+    try { if (value) localStorage.setItem(`archboard-assistant-key-${chatProvider}`, value); else localStorage.removeItem(`archboard-assistant-key-${chatProvider}`); } catch { /* Keep the credential in component memory only. */ }
+    stopAssistantRequest("Interrupted because the API key changed. Your prompt is still visible; resend it when ready.");
+  };
   const state = useDiagram(),
     {
       snapshot,
@@ -2463,8 +2504,105 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       redo,
       setDiagram,
     } = state;
-   const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
+  const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
     [edges, setEdges, onEdgesChange] = useEdgesState(project.edges);
+  const assistantDiagramRef = useRef({ nodes, edges, projectName: project.name });
+  assistantDiagramRef.current = { nodes, edges, projectName: project.name };
+  const dispatchAssistantTool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const current = assistantDiagramRef.current;
+    if (name === "inspect_diagram") return { ok: true, project: current.projectName, nodes: current.nodes.map(({ id, position, data }) => ({ id, x: position.x, y: position.y, label: data.label })), connections: current.edges.map(({ id, source, target, label }) => ({ id, source, target, label })) };
+    if (name === "add_node") {
+      const label = String(args.label ?? "").trim().slice(0, 160);
+      if (!label) return { ok: false, error: "A non-empty label is required." };
+      const x = Number.isFinite(Number(args.x)) ? Math.max(-10000, Math.min(10000, Number(args.x))) : 100;
+      const y = Number.isFinite(Number(args.y)) ? Math.max(-10000, Math.min(10000, Number(args.y))) : 100;
+      const kind = args.kind === "diamond" || args.kind === "ellipse" || args.kind === "text" ? args.kind : "rectangle";
+      const nodeId = `${kind}-${crypto.randomUUID()}`;
+      const node: Node<NodeData> = { id: nodeId, type: "shape", position: { x, y }, data: { kind, label, html: false, fill: "#ffffff", border: "#17313d", textColor: "#17313d", borderWidth: 1, borderStyle: "solid", radius: 4, fontFamily: "Manrope", fontSize: 14, fontWeight: 500, align: "center", vertical: "center", padding: 12 } };
+      snapshot(); setNodes((items) => [...items, node]);
+      return { ok: true, change: "node_added", node: { id: nodeId, label, x, y } };
+    }
+    if (name === "update_node") {
+      const id = String(args.id ?? ""), label = String(args.label ?? "").trim().slice(0, 160);
+      const existing = current.nodes.find((node) => node.id === id);
+      if (!existing) return { ok: false, error: "Node not found.", id };
+      if (!label) return { ok: false, error: "A non-empty label is required.", id };
+      snapshot(); setNodes((items) => items.map((node) => node.id === id ? { ...node, data: { ...node.data, label } } : node));
+      return { ok: true, change: "node_renamed", node: { id, oldLabel: existing.data.label, label } };
+    }
+    if (name === "delete_node") {
+      const id = String(args.id ?? ""), existing = current.nodes.find((node) => node.id === id);
+      if (!existing) return { ok: false, error: "Node not found.", id };
+      if (!window.confirm(`Delete "${existing.data.label}" and its connections?`)) return { ok: false, canceled: true, id, label: existing.data.label };
+      const removedConnectionIds = current.edges.filter((edge) => edge.source === id || edge.target === id).map((edge) => edge.id);
+      snapshot(); setNodes((items) => items.filter((node) => node.id !== id)); setEdges((items) => items.filter((edge) => edge.source !== id && edge.target !== id));
+      return { ok: true, change: "node_deleted", node: { id, label: existing.data.label }, removedConnectionIds };
+    }
+    if (name === "connect_nodes") {
+      const source = String(args.source ?? ""), target = String(args.target ?? "");
+      if (source === target || !current.nodes.some((node) => node.id === source) || !current.nodes.some((node) => node.id === target)) return { ok: false, error: "Both distinct node IDs must exist.", source, target };
+      const label = typeof args.label === "string" ? args.label.trim().slice(0, 120) : "";
+      if (current.edges.some((edge) => edge.source === source && edge.target === target && (edge.label ?? "") === label)) return { ok: false, error: "That connection already exists.", source, target };
+      const id = `assistant-edge-${crypto.randomUUID()}`;
+      snapshot(); setEdges((items) => addEdge({ id, source, target, ...(label ? { label } : {}) }, items));
+      return { ok: true, change: "connection_added", connection: { id, source, target, label } };
+    }
+    return { ok: false, error: "Unknown Archboard diagram tool." };
+  };
+  const initializeAssistant = async () => {
+    if (assistantRef.current) return assistantRef.current;
+    try {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      assistantModuleRef.current = module;
+      const agent = await module.openArchboardAssistant({ projectName: project.name, dispatch: (name, args) => dispatchAssistantTool(name, args), onView: (view) => {
+        const next = view.entries.flatMap((entry) => {
+          const entryData = entry.data && typeof entry.data === "object" ? entry.data as Record<string, unknown> : undefined;
+          const messages = entry.model ?? [];
+          return messages.filter((message) => message.role === "user" || message.role === "assistant").map((message) => {
+          const parts = Array.isArray(message.content) ? message.content as Array<{ type?: string; text?: string; name?: string; arguments?: unknown }> : [];
+          const content = typeof message.content === "string" ? message.content : parts.map((part) => part.type === "text" ? part.text ?? "" : part.type === "toolCall" ? `Using ${part.name ?? "a diagram tool"} ${JSON.stringify(part.arguments ?? {})}` : "").filter(Boolean).join("\n");
+          return { role: message.role as "user" | "assistant", content };
+          }).filter((message) => message.content);
+        });
+        setChatMessages((previous) => next.map((message) => {
+          const old = previous.find((item) => item.role === message.role && item.content === message.content && item.status);
+          return old ? { ...message, status: old.status } : message;
+        }));
+      } });
+      assistantRef.current = agent;
+      const lists = Object.fromEntries((Object.keys(assistantModels) as AssistantProvider[]).map((provider) => [provider, module.availableAssistantModels(provider)])) as Record<AssistantProvider, string[]>;
+      setChatModels(lists);
+      const defaultModel = lists[chatProvider].includes(chatModel) ? chatModel : module.assistantDefaultModel(chatProvider);
+      setChatModel(defaultModel);
+      const savedKey = module.savedAssistantKey(chatProvider);
+      setChatKey(savedKey);
+      return agent;
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "The assistant could not start.");
+      throw error;
+    }
+  };
+  const sendChatMessage = async () => {
+    const content = chatInput.trim();
+    if (!content || chatBusy) return;
+    if (!chatKey.trim()) { setChatError(`Add a ${chatProvider} API key in chat settings first.`); setChatSettings(true); return; }
+    const epoch = ++chatRequestEpoch.current;
+    chatRequestActive.current = true;
+    setChatMessages((items) => [...items, { role: "user", content }]);
+    setChatInput(""); setChatError(""); setChatBusy(true);
+    try {
+      const agent = await initializeAssistant();
+      if (epoch !== chatRequestEpoch.current) return;
+      await agent.send(content, chatProvider, chatModel);
+    } catch (error) {
+      if (epoch === chatRequestEpoch.current) {
+        setChatError(error instanceof Error ? error.message : "The request failed.");
+        setChatMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "user" ? { ...item, status: "The request did not complete. Your prompt remains visible; retry it after addressing the error." } : item));
+      }
+    } finally {
+      if (epoch === chatRequestEpoch.current) { chatRequestActive.current = false; setChatBusy(false); }
+    }
+  };
   const [selectedId, setSelectedId] = useState(project.nodes[0]?.id ?? ""),
     [editingName, setEditingName] = useState(false),
     [nameDraft, setNameDraft] = useState(project.name),
@@ -3645,6 +3783,25 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   };
   return (
     <main className="app-shell">
+      <button className="assistant-launcher" onClick={() => { const opening = !chatOpen; setChatOpen(opening); if (opening) void initializeAssistant().catch(() => {}); }} aria-label={chatOpen ? "Close assistant chat" : "Open assistant chat"} title="Assistant chat"><MessageCircle size={17} /> Assistant</button>
+      {chatOpen && <aside className="assistant-sidebar" aria-label="Assistant chat">
+        <header className="assistant-head"><div className="assistant-brand"><span className="assistant-mark"><Waypoints size={17} /></span><div><span className="eyebrow">Archboard</span><strong>Diagram assistant</strong></div></div><div><button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => setChatSettings((open) => !open)}><Settings2 size={17} /></button><button className="assistant-close" title="Close chat" aria-label="Close chat" onClick={() => { setChatOpen(false); setChatSettings(false); }}><X size={17} /></button></div></header>
+        {chatSettings && <section className="assistant-settings">
+          <div className="assistant-settings-title"><strong>Connection</strong><span>Direct from this browser</span></div>
+          <label>Provider<select value={chatProvider} onChange={(event) => { const provider = event.target.value as AssistantProvider; stopAssistantRequest("Interrupted because the provider changed. Your prompt is still visible; resend it when ready."); setChatProvider(provider); setChatKey(() => { try { return localStorage.getItem(`archboard-assistant-key-${provider}`) || ""; } catch { return ""; } }); setChatModel(chatModels[provider][0] || assistantModels[provider][0]); setChatError(""); }}><option value="openai">OpenAI API</option><option value="anthropic">Anthropic</option><option value="groq">Groq</option></select></label>
+          <label>Model<select value={chatModel} onChange={(event) => { stopAssistantRequest("Interrupted because the model changed. Your prompt is still visible; resend it when ready."); setChatModel(event.target.value); }} >{chatModels[chatProvider].map((model) => <option key={model}>{model}</option>)}</select></label>
+          <label>API key<input type="password" autoComplete="off" value={chatKey} onChange={(event) => updateChatKey(event.target.value)} placeholder="Paste provider API key" /></label>
+          <p>Your key is stored in this browser and sent directly to the provider. Archboard does not receive it. ChatGPT sign-in and ChatGPT plan usage are not supported. Plan usage requires a participating app with Sign in with ChatGPT, and Archboard does not claim that status.</p>
+          <button className="assistant-settings-done" onClick={() => setChatSettings(false)}>Done</button>
+        </section>}
+        <div className="assistant-messages" aria-live="polite">{chatMessages.length === 0 && <p className="assistant-empty">Ask about your architecture or request a focused diagram edit.</p>}
+          {chatMessages.map((message, index) => <div key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}><span>{message.role === "user" ? "You" : "Assistant"}</span><div>{message.content.split("\n").map((line, lineIndex) => <Fragment key={lineIndex}>{lineIndex > 0 && <br />}{line}</Fragment>)}{message.status && <small className="assistant-interrupted">{message.status}</small>}</div></div>)}
+          {chatBusy && <span className="assistant-status">Working on your diagram… <button onClick={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}>Stop</button></span>}<div ref={chatEndRef} />
+        </div>
+        {chatError && <p className="assistant-error" role="alert">{chatError}</p>}
+        <form className="assistant-compose" onSubmit={(event) => { event.preventDefault(); void sendChatMessage(); }}><textarea aria-label="Message" placeholder="Message the assistant..." value={chatInput} onChange={(event) => setChatInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendChatMessage(); } }} /><button className="primary" disabled={chatBusy || !chatInput.trim()} aria-label="Send message"><Send size={16} /></button></form>
+        <p className="assistant-privacy">One durable conversation in this browser · diagram edits stay in Archboard</p>
+      </aside>}
       <header className="topbar">
         <div className="document-title">
           <div className="document-name-group">
