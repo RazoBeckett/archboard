@@ -35,15 +35,19 @@ function env() {
   if (!process.env.WORKOS_CLIENT_ID && !process.env.VITE_WORKOS_CLIENT_ID) {
     try { for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) { const m = line.match(/^([A-Z0-9_]+)=(.*)$/); if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, ""); } } catch { /* hosting env */ }
   }
-  return { clientId: process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "", hostname: process.env.WORKOS_API_HOSTNAME ?? "api.workos.com" };
+  const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
+  return {
+    clientId: process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "",
+    baseUrl: process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`,
+  };
 }
-let jwks: { id: string; issuer: string; keys: ReturnType<typeof createRemoteJWKSet> } | null = null;
+let jwks: { id: string; baseUrl: string; issuer: string; keys: ReturnType<typeof createRemoteJWKSet> } | null = null;
 async function authenticate(req: ApiRequest) {
   const config = env(); if (!config.clientId) throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
-  if (!jwks || jwks.id !== config.clientId) {
-    let issuer = `https://${config.hostname}/`, url = `https://${config.hostname}/sso/jwks/${config.clientId}`;
-    try { const response = await fetch(`https://${config.hostname}/user_management/${config.clientId}/.well-known/openid-configuration`); if (response.ok) { const metadata = await response.json() as { issuer?: string; jwks_uri?: string }; issuer = metadata.issuer ?? issuer; url = metadata.jwks_uri ?? url; } } catch { /* fallback */ }
-    jwks = { id: config.clientId, issuer, keys: createRemoteJWKSet(new URL(url)) };
+  if (!jwks || jwks.id !== config.clientId || jwks.baseUrl !== config.baseUrl) {
+    let issuer = `${config.baseUrl}/`, url = `${config.baseUrl}/sso/jwks/${config.clientId}`;
+    try { const response = await fetch(`${config.baseUrl}/user_management/${config.clientId}/.well-known/openid-configuration`); if (response.ok) { const metadata = await response.json() as { issuer?: string; jwks_uri?: string }; issuer = metadata.issuer ?? issuer; url = metadata.jwks_uri ?? url; } } catch { /* fallback */ }
+    jwks = { id: config.clientId, baseUrl: config.baseUrl, issuer, keys: createRemoteJWKSet(new URL(url)) };
   }
   const token = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) throw Object.assign(new Error("Authentication required."), { status: 401 });
