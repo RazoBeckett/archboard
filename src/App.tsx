@@ -4,6 +4,7 @@ import type { OnMount } from "@monaco-editor/react";
 import { create } from "zustand";
 import DOMPurify from "dompurify";
 import { deflateCompress, deflateDecompress, type CompressedProject } from "./compression";
+import { bytesToBase64 } from "./base64";
 import { huffmanDecompress, type HuffmanCompressed } from "./huffman";
 import {
   addEdge,
@@ -612,6 +613,22 @@ function clearLegacySharedProjectStorage() {
 }
 type ExportFormat = "png" | "svg" | "jpg" | "json";
 type ExportSettings = { format: ExportFormat; transparent: boolean; quality: number; dpi: number; margin: number };
+type LiveShareSettings = { enabled: boolean; tools: boolean };
+const liveShareSettingsKey = (projectId: string) => `archboard-live-share-${projectId}`;
+function readLiveShareSettings(projectId: string): LiveShareSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(liveShareSettingsKey(projectId)) || "null") as Partial<LiveShareSettings> | null;
+    return { enabled: saved?.enabled === true, tools: saved?.tools === true };
+  } catch {
+    return { enabled: false, tools: false };
+  }
+}
+function encodeLiveSharePayload(value: unknown) {
+  return bytesToBase64(new TextEncoder().encode(JSON.stringify(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function escapeHtmlAttribute(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 const exportSettingsKey = "archboard-export-settings";
 const defaultExportSettings: ExportSettings = { format: "png", transparent: false, quality: 90, dpi: 144, margin: 40 };
 const clampExportMargin = (value: number) => Math.max(0, Math.min(400, Math.round(value)));
@@ -2438,7 +2455,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
      [rightWidth, setRightWidth] = useState(250),
      [rightPanelOpen, setRightPanelOpen] = useState(true),
     [exportOpen, setExportOpen] = useState(false),
-    [exportTab, setExportTab] = useState<"export" | "share">("export"),
+    [exportTab, setExportTab] = useState<"export" | "link" | "share">("export"),
     [exportBusy, setExportBusy] = useState(false),
      [exportFormat, setExportFormat] = useState<ExportFormat>(() => readExportSettings().format),
      [exportTransparent, setExportTransparent] = useState(() => readExportSettings().transparent),
@@ -2450,6 +2467,9 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     [exportPreviewFailed, setExportPreviewFailed] = useState(false),
     [exportPreviewOpen, setExportPreviewOpen] = useState(false),
     [exportPreviewZoom, setExportPreviewZoom] = useState(100),
+    [liveShareEnabled, setLiveShareEnabled] = useState(() => readLiveShareSettings(project.id).enabled),
+    [liveShareTools, setLiveShareTools] = useState(() => readLiveShareSettings(project.id).tools),
+    [liveShareCopied, setLiveShareCopied] = useState<"" | "link" | "iframe">(""),
     [copyPngBusy, setCopyPngBusy] = useState(false),
     [copyPngDone, setCopyPngDone] = useState(false),
     [shareFormat, setShareFormat] = useState<ShareFormat>("png"),
@@ -2534,6 +2554,11 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
    useEffect(() => {
      localStorage.setItem(exportSettingsKey, JSON.stringify({ format: exportFormat, transparent: exportTransparent, quality: exportQuality, dpi: exportDpi, margin: exportMargin } satisfies ExportSettings));
    }, [exportFormat, exportTransparent, exportQuality, exportDpi, exportMargin]);
+   useEffect(() => {
+     localStorage.setItem(liveShareSettingsKey(project.id), JSON.stringify({ enabled: liveShareEnabled, tools: liveShareTools } satisfies LiveShareSettings));
+   }, [project.id, liveShareEnabled, liveShareTools]);
+   const liveShareUrl = useMemo(() => liveShareEnabled && exportOpen && exportTab === "share" ? `${window.location.origin}/view-archboard-dig#data=${encodeLiveSharePayload({ name: project.name, presentation: liveShareTools, nodes, edges })}` : "", [liveShareEnabled, exportOpen, exportTab, liveShareTools, project.name, nodes, edges]);
+   const liveShareIframe = useMemo(() => liveShareUrl ? `<iframe src="${liveShareUrl}" title="${escapeHtmlAttribute(`${project.name} — Archboard presentation`)}" width="960" height="600" loading="lazy" allowfullscreen style="border:0;width:100%;height:600px"></iframe>` : "", [liveShareUrl, project.name]);
    const undoDiagram = () => { const previous = undo(); if (previous) { setNodes(previous.nodes); setEdges(previous.edges); } };
   const redoDiagram = () => { const next = redo(); if (next) { setNodes(next.nodes); setEdges(next.edges); } };
   const saveProjectName = () => {
@@ -3466,6 +3491,22 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       setCopyPngBusy(false);
     }
   };
+  const copyLiveShare = async (value: string, kind: "link" | "iframe") => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    setLiveShareCopied(kind);
+    window.setTimeout(() => setLiveShareCopied(""), 1600);
+  };
   const exportJson = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
@@ -3613,7 +3654,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               </button>
             ))}
            </div>
-           {sharedImageStale && <div className="share-stale-banner" role="status"><strong>Shared image is stale.</strong><span>Your public image no longer matches this canvas.</span><button onClick={() => { setExportOpen(true); setExportTab("share"); }}>Publish updated image</button></div>}
+           {sharedImageStale && <div className="share-stale-banner" role="status"><strong>Shared image is stale.</strong><span>Your public image no longer matches this canvas.</span><button onClick={() => { setExportOpen(true); setExportTab("link"); }}>Publish updated image</button></div>}
           </div>
            </>}
              {leftTab === "code" && <div className="code-panel">
@@ -3919,7 +3960,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         <div className="export-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setExportOpen(false)}>
           <section className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
             <div className="export-dialog-head"><div><span className="eyebrow">Canvas export</span><h2 id="export-title">Export &amp; Share</h2></div><button className="quiet" onClick={() => setExportOpen(false)}><X size={17} /></button></div>
-            <div className="export-tabs" role="tablist"><button className={exportTab === "export" ? "active" : ""} onClick={() => setExportTab("export")}>Export</button><button className={exportTab === "share" ? "active" : ""} onClick={() => setExportTab("share")}>Share</button></div>
+            <div className="export-tabs" role="tablist"><button className={exportTab === "export" ? "active" : ""} onClick={() => setExportTab("export")}>Export</button><button className={exportTab === "link" ? "active" : ""} onClick={() => setExportTab("link")}>Link</button><button className={exportTab === "share" ? "active" : ""} onClick={() => setExportTab("share")}>Share</button></div>
             {exportTab === "export" ? <>{exportFormat !== "json" && <div className="export-preview">{exportPreviewLoading || (!exportPreview && !exportPreviewFailed) ? <div className="export-preview-loading" role="status" aria-live="polite"><span className="export-preview-spinner" aria-hidden="true" /><span>Rendering preview…</span></div> : exportPreviewFailed ? <div className="export-preview-loading export-preview-failed">Preview unavailable</div> : <><img src={exportPreview} alt="Diagram export preview" /><button className="export-preview-expand" type="button" title="View the full export image" onClick={() => { setExportPreviewZoom(100); setExportPreviewOpen(true); }}><Maximize2 size={13} /> Full preview</button></>}</div>}
             <div className="export-options">
               <Field label="Format"><select value={exportFormat} onChange={(e) => setExportFormat(e.target.value as typeof exportFormat)}><option value="json">JSON</option><option value="png">PNG</option><option value="svg">SVG</option><option value="jpg">JPG</option></select></Field>
@@ -3927,13 +3968,39 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               {exportFormat === "jpg" && <Field label="Quality"><input type="range" min="40" max="100" value={exportQuality} onChange={(e) => setExportQuality(+e.target.value)} /><b>{exportQuality}%</b></Field>}
               {exportFormat !== "json" && <div className="export-check-row">{exportFormat !== "jpg" && <label className="export-check"><input type="checkbox" checked={exportTransparent} onChange={(e) => setExportTransparent(e.target.checked)} /> Transparent background</label>}<label className="export-margin" title="Space around the diagram in the exported image"><span>Margin</span><input type="number" min={0} max={400} step={4} value={exportMargin} aria-label="Export margin in pixels" onChange={(e) => setExportMargin(clampExportMargin(Number(e.target.value)))} /><span>px</span></label></div>}
             </div>
-            <div className="export-actions"><button onClick={() => setExportOpen(false)}>Cancel</button><button className="primary" disabled={exportBusy} onClick={() => void exportImage()}><Download size={15} /> Download {exportFormat.toUpperCase()}</button></div></> : <div className="share-panel">
+            <div className="export-actions"><button onClick={() => setExportOpen(false)}>Cancel</button><button className="primary" disabled={exportBusy} onClick={() => void exportImage()}><Download size={15} /> Download {exportFormat.toUpperCase()}</button></div></> : exportTab === "link" ? <div className="share-panel">
               <Field label="Image format"><select value={shareFormat} disabled={shareLoading || Boolean(shareUrl) || shareBusy || shareDeleteBusy} title={shareUrl ? "Delete the current public URL before changing format" : undefined} onChange={(event) => { setShareFormat(event.target.value as ShareFormat); setShareUrl(""); setShareError(""); }}><option value="png">PNG</option><option value="svg">SVG</option></select></Field>
               <p className="helper">Create a public, read-only image URL for this project.</p>
               {sharedImageStale && <div className="share-stale-banner share-dialog-stale" role="status"><strong>Shared image is stale.</strong><span>Your public image no longer matches this canvas.</span><button disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>{shareBusy ? "Publishing…" : "Update public URL"}</button></div>}
               {shareUrl && <div className="share-url"><code>{window.location.origin}{shareUrl}</code><div className="share-url-actions"><button onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}${shareUrl}`)}><Copy size={14} /> Copy public URL</button><button className="share-delete-button" disabled={shareBusy || shareDeleteBusy} onClick={() => void stopSharing()}>{shareDeleteBusy ? "Stopping…" : "Delete public URL"}</button></div></div>}
               {shareError && <p className="code-error">{shareError}</p>}
               <div className="export-actions"><button onClick={() => setExportOpen(false)}>Cancel</button>{shareLoading ? <span className="share-active-status" role="status">Checking public URL…</span> : shareUrl ? sharedImageStale ? <button className="primary" disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>{shareBusy ? "Publishing…" : "Update public URL"}</button> : <span className="share-active-status" role="status">Public URL active</span> : <button className="primary" disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>{shareBusy ? "Publishing…" : "Create public URL"}</button>}</div>
+            </div> : <div className="live-share-panel">
+              <p className="helper">Embed this diagram in presentation mode anywhere with an iframe. The link carries the diagram, so viewers do not need an account.</p>
+              <button type="button" role="switch" aria-checked={liveShareEnabled} className={`live-toggle${liveShareEnabled ? " is-on" : ""}`} onClick={() => setLiveShareEnabled((value) => !value)}>
+                <span className="live-toggle-track" aria-hidden="true"><span className="live-toggle-thumb" /></span>
+                <span className="live-toggle-copy"><strong>Public sharing</strong><small>Anyone with the link can open this diagram.</small></span>
+              </button>
+              <button type="button" role="switch" aria-checked={liveShareTools} className={`live-toggle${liveShareTools ? " is-on" : ""}`} onClick={() => setLiveShareTools((value) => !value)}>
+                <span className="live-toggle-track" aria-hidden="true"><span className="live-toggle-thumb" /></span>
+                <span className="live-toggle-copy"><strong>Presentation tools</strong><small>Show the toolbar, laser pointer, and annotation tools.</small></span>
+              </button>
+              {liveShareEnabled ? <>
+                <div className="live-share-url">
+                  <span className="live-share-label">Public link</span>
+                  <code>{liveShareUrl}</code>
+                  <div className="live-share-url-actions">
+                    <button type="button" onClick={() => void copyLiveShare(liveShareUrl, "link")}><Copy size={13} /> {liveShareCopied === "link" ? "Copied" : "Copy link"}</button>
+                    <button type="button" onClick={() => window.open(liveShareUrl, "_blank", "noopener,noreferrer")}><PresentationIcon size={13} /> Open preview</button>
+                  </div>
+                </div>
+                <div className="live-share-code">
+                  <div className="live-share-code-head"><span>Iframe embed</span><button type="button" onClick={() => void copyLiveShare(liveShareIframe, "iframe")}><Copy size={12} /> {liveShareCopied === "iframe" ? "Copied" : "Copy code"}</button></div>
+                  <pre><code>{liveShareIframe}</code></pre>
+                </div>
+                <p className="helper">Paste the snippet into any page. {liveShareTools ? "Presentation tools are on." : "Presentation tools are hidden."}</p>
+              </> : <div className="live-share-off"><Link2 size={16} /><span>Turn on public sharing to generate a presentation link and iframe embed.</span></div>}
+              <div className="export-actions"><button onClick={() => setExportOpen(false)}>Close</button></div>
             </div>}
           </section>
         </div>
