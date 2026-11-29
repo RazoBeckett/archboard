@@ -6,6 +6,9 @@
     "api/view-archboard-dig.ts": {
       "includeFiles": "{data/*.sqlite,dist/index.html}"
     },
+    "api/live-presentation.ts": {
+      "includeFiles": "{data/*.sqlite,dist/index.html}"
+    },
     "api/projects.ts": {
       "includeFiles": "data/*.sqlite"
     },
@@ -17,6 +20,10 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/live/presentation/(.+)",
+      "destination": "/api/live-presentation?shareId=$1"
+    },
     {
       "source": "/view-archboard-dig",
       "destination": "/api/view-archboard-dig"

@@ -4,6 +4,7 @@ import viewArchboardDig from './api/view-archboard-dig'
 import projectsApi from './api/projects'
 import profileApi from './api/profile'
 import projectShareApi from './api/project-share'
+import livePresentationApi from './api/live-presentation'
 
 function viewArchboardDigDevApi(): Plugin {
   return {
@@ -70,7 +71,24 @@ function projectShareDevApi(): Plugin {
   } }
 }
 
+function livePresentationDevApi(): Plugin {
+  return { name: 'live-presentation-dev-api', configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      const pathname = (req.url ?? '').split('?')[0]
+      const isSettings = pathname === '/api/live-presentation'
+      const isPage = /^\/live\/presentation\/[^/]+\/?$/.test(pathname)
+      if (!isSettings && !isPage) return next()
+      const wantsJson = String(req.headers.accept ?? '').includes('application/json') || (req.url ?? '').includes('response=json')
+      if (isPage && req.method === 'GET' && !wantsJson) return next()
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept')
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      await livePresentationApi(req as never, res as never)
+    })
+  } }
+}
+
 export default defineConfig({
-  plugins: [react(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi()],
+  plugins: [react(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi(), livePresentationDevApi()],
   build: { sourcemap: true },
 })

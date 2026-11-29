@@ -4,7 +4,6 @@ import type { OnMount } from "@monaco-editor/react";
 import { create } from "zustand";
 import DOMPurify from "dompurify";
 import { deflateCompress, deflateDecompress, type CompressedProject } from "./compression";
-import { bytesToBase64 } from "./base64";
 import { huffmanDecompress, type HuffmanCompressed } from "./huffman";
 import {
   addEdge,
@@ -35,7 +34,7 @@ import {
 } from "@xyflow/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import md5 from "md5";
-import { authenticatedProjectRequest, deleteProjectShare, deleteRemoteProjects, getProjectShares, listRemoteProjects, publishProjectShare, saveRemoteProject, type RemoteProject, type ShareFormat } from "./project-api";
+import { authenticatedProjectRequest, deleteProjectShare, deleteRemoteProjects, fetchLivePresentation, getLiveShareSettings, getProjectShares, listRemoteProjects, publishProjectShare, saveRemoteProject, setLiveShareSettings, type RemoteProject, type ShareFormat } from "./project-api";
 import GradientWaves from "./components/react-bits/GradientWaves/GradientWaves";
 import TechText from "./components/react-bits/TechText/TechText";
 import {
@@ -613,19 +612,6 @@ function clearLegacySharedProjectStorage() {
 }
 type ExportFormat = "png" | "svg" | "jpg" | "json";
 type ExportSettings = { format: ExportFormat; transparent: boolean; quality: number; dpi: number; margin: number };
-type LiveShareSettings = { enabled: boolean; tools: boolean };
-const liveShareSettingsKey = (projectId: string) => `archboard-live-share-${projectId}`;
-function readLiveShareSettings(projectId: string): LiveShareSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(liveShareSettingsKey(projectId)) || "null") as Partial<LiveShareSettings> | null;
-    return { enabled: saved?.enabled === true, tools: saved?.tools === true };
-  } catch {
-    return { enabled: false, tools: false };
-  }
-}
-function encodeLiveSharePayload(value: unknown) {
-  return bytesToBase64(new TextEncoder().encode(JSON.stringify(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
 function escapeHtmlAttribute(value: string) {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -1004,16 +990,20 @@ function decodeViewPayload(value: string) {
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
 }
+function projectFromViewPayload(payload: unknown, id: string): Project | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as { name?: unknown; presentation?: unknown; nodes?: unknown; edges?: unknown };
+  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) return null;
+  const nodes = normalizeLoadedNodes(normalizeDiagramNodes(record.nodes));
+  const edges = normalizeDiagramEdges(record.edges.map((edge, index) => edge && typeof edge === "object" && typeof (edge as { id?: unknown }).id !== "string" ? { ...edge, id: `view-edge-${index}` } : edge));
+  const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : "Uploaded architecture";
+  return { id, name, presentation: record.presentation === true, nodes, edges, createdAt: Date.now(), updatedAt: Date.now() };
+}
 function readViewProject(hash: string): Project | null {
   const encoded = new URLSearchParams(hash.replace(/^#/, "")).get("data");
   if (!encoded) return null;
   try {
-    const payload = decodeViewPayload(encoded) as { name?: unknown; presentation?: unknown; nodes?: unknown; edges?: unknown };
-    if (!Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) return null;
-    const nodes = normalizeLoadedNodes(normalizeDiagramNodes(payload.nodes));
-    const edges = normalizeDiagramEdges(payload.edges.map((edge, index) => edge && typeof edge === "object" && typeof (edge as { id?: unknown }).id !== "string" ? { ...edge, id: `view-edge-${index}` } : edge));
-    const name = typeof payload.name === "string" && payload.name.trim() ? payload.name.trim() : "Uploaded architecture";
-    return { id: "view-archboard-dig", name, presentation: payload.presentation === true, nodes, edges, createdAt: Date.now(), updatedAt: Date.now() };
+    return projectFromViewPayload(decodeViewPayload(encoded), "view-archboard-dig");
   } catch {
     return null;
   }
@@ -1534,11 +1524,12 @@ function App() {
       : null)
     : legacyProjectId;
   const presentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1];
+  const livePresentationId = path.match(/^\/live\/presentation\/([^/]+)\/?$/)?.[1] ?? null;
   const profileId = !hashedProjectRoute ? path.match(/^\/([a-f0-9]{32})\/?$/)?.[1] : undefined;
   const isAuth = path === '/auth';
   const isRoot = path === '/';
   const isProfilePage = path === '/profile';
-  const isHome = (profileId != null || (!projectId && !presentationId && !hashedProjectRoute && !isAuth && !isRoot && !isProfilePage && !/^\/view-archboard-dig\/?$/.test(path)));
+  const isHome = (profileId != null || (!projectId && !presentationId && !livePresentationId && !hashedProjectRoute && !isAuth && !isRoot && !isProfilePage && !/^\/view-archboard-dig\/?$/.test(path)));
   useEffect(() => {
     if (isHome) {
       closeActiveProject();
@@ -1557,6 +1548,7 @@ function App() {
     }
     setLoadedProject(project);
   }, [isHome, projectId]);
+  if (livePresentationId) return <LivePresentationView shareId={livePresentationId} />;
   if (/^\/view-archboard-dig\/?$/.test(path)) {
     const project = readViewProject(hash);
     return project ? <ReactFlowProvider><PresentationView project={project} showExit={false} showToolbar={project.presentation === true} /></ReactFlowProvider> : <div className="presentation-missing">No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and auth_token.</div>;
@@ -1822,6 +1814,31 @@ function PresentationView({ project, showExit = true, showToolbar = true }: { pr
       </>}
     </section>
   </main>;
+}
+function LivePresentationView({ shareId }: { shareId: string }) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading");
+  useEffect(() => {
+    let active = true;
+    setStatus("loading");
+    setProject(null);
+    void fetchLivePresentation(shareId)
+      .then((payload) => {
+        if (!active) return;
+        const next = projectFromViewPayload(payload, `live-${shareId}`);
+        if (!next) {
+          setStatus("missing");
+          return;
+        }
+        setProject(next);
+        setStatus("ready");
+      })
+      .catch(() => { if (active) setStatus("missing"); });
+    return () => { active = false; };
+  }, [shareId]);
+  if (status === "loading") return <div className="auth-loading"><span>Loading presentation…</span></div>;
+  if (status === "missing" || !project) return <div className="presentation-missing">This presentation link is not available.</div>;
+  return <ReactFlowProvider><PresentationView project={project} showExit={false} showToolbar={project.presentation === true} /></ReactFlowProvider>;
 }
 function formatStorageSize(bytes: number) {
   const units = ["B", "KB", "MB", "GB"];
@@ -2467,8 +2484,12 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     [exportPreviewFailed, setExportPreviewFailed] = useState(false),
     [exportPreviewOpen, setExportPreviewOpen] = useState(false),
     [exportPreviewZoom, setExportPreviewZoom] = useState(100),
-    [liveShareEnabled, setLiveShareEnabled] = useState(() => readLiveShareSettings(project.id).enabled),
-    [liveShareTools, setLiveShareTools] = useState(() => readLiveShareSettings(project.id).tools),
+    [liveShareEnabled, setLiveShareEnabled] = useState(false),
+    [liveShareTools, setLiveShareTools] = useState(false),
+    [liveSharePath, setLiveSharePath] = useState(""),
+    [liveShareLoading, setLiveShareLoading] = useState(true),
+    [liveShareBusy, setLiveShareBusy] = useState(false),
+    [liveShareError, setLiveShareError] = useState(""),
     [liveShareCopied, setLiveShareCopied] = useState<"" | "link" | "iframe">(""),
     [copyPngBusy, setCopyPngBusy] = useState(false),
     [copyPngDone, setCopyPngDone] = useState(false),
@@ -2555,10 +2576,22 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
      localStorage.setItem(exportSettingsKey, JSON.stringify({ format: exportFormat, transparent: exportTransparent, quality: exportQuality, dpi: exportDpi, margin: exportMargin } satisfies ExportSettings));
    }, [exportFormat, exportTransparent, exportQuality, exportDpi, exportMargin]);
    useEffect(() => {
-     localStorage.setItem(liveShareSettingsKey(project.id), JSON.stringify({ enabled: liveShareEnabled, tools: liveShareTools } satisfies LiveShareSettings));
-   }, [project.id, liveShareEnabled, liveShareTools]);
-   const liveShareUrl = useMemo(() => liveShareEnabled && exportOpen && exportTab === "share" ? `${window.location.origin}/view-archboard-dig#data=${encodeLiveSharePayload({ name: project.name, presentation: liveShareTools, nodes, edges })}` : "", [liveShareEnabled, exportOpen, exportTab, liveShareTools, project.name, nodes, edges]);
-   const liveShareIframe = useMemo(() => liveShareUrl ? `<iframe src="${liveShareUrl}" title="${escapeHtmlAttribute(`${project.name} — Archboard presentation`)}" width="960" height="600" loading="lazy" allowfullscreen style="border:0;width:100%;height:600px"></iframe>` : "", [liveShareUrl, project.name]);
+     let active = true;
+     setLiveShareLoading(true);
+     setLiveShareError("");
+     void getLiveShareSettings(getAccessToken, project.id)
+       .then((settings) => {
+         if (!active) return;
+         setLiveShareEnabled(settings.enabled);
+         setLiveShareTools(settings.tools);
+         setLiveSharePath(settings.sharePath);
+       })
+       .catch(() => { if (active) setLiveShareError("Could not load sharing settings."); })
+       .finally(() => { if (active) setLiveShareLoading(false); });
+     return () => { active = false; };
+   }, [getAccessToken, project.id]);
+   const liveShareUrl = liveShareEnabled && liveSharePath ? `${window.location.origin}${liveSharePath}` : "";
+   const liveShareIframe = liveShareUrl ? `<iframe src="${liveShareUrl}" title="${escapeHtmlAttribute(`${project.name} — Archboard presentation`)}" width="960" height="600" loading="lazy" allowfullscreen style="border:0;width:100%;height:600px"></iframe>` : "";
    const undoDiagram = () => { const previous = undo(); if (previous) { setNodes(previous.nodes); setEdges(previous.edges); } };
   const redoDiagram = () => { const next = redo(); if (next) { setNodes(next.nodes); setEdges(next.edges); } };
   const saveProjectName = () => {
@@ -3491,6 +3524,28 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       setCopyPngBusy(false);
     }
   };
+  const updateLiveShare = async (enabled: boolean, tools: boolean) => {
+    if (liveShareBusy || liveShareLoading) return;
+    setLiveShareEnabled(enabled);
+    setLiveShareTools(tools);
+    setLiveShareBusy(true);
+    setLiveShareError("");
+    try {
+      const settings = await setLiveShareSettings(getAccessToken, project.id, enabled, tools);
+      setLiveSharePath(settings.sharePath);
+    } catch (error) {
+      setLiveShareError(error instanceof Error ? error.message : "Could not update sharing settings.");
+      void getLiveShareSettings(getAccessToken, project.id)
+        .then((settings) => {
+          setLiveShareEnabled(settings.enabled);
+          setLiveShareTools(settings.tools);
+          setLiveSharePath(settings.sharePath);
+        })
+        .catch(() => undefined);
+    } finally {
+      setLiveShareBusy(false);
+    }
+  };
   const copyLiveShare = async (value: string, kind: "link" | "iframe") => {
     try {
       await navigator.clipboard.writeText(value);
@@ -3976,16 +4031,17 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               {shareError && <p className="code-error">{shareError}</p>}
               <div className="export-actions"><button onClick={() => setExportOpen(false)}>Cancel</button>{shareLoading ? <span className="share-active-status" role="status">Checking public URL…</span> : shareUrl ? sharedImageStale ? <button className="primary" disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>{shareBusy ? "Publishing…" : "Update public URL"}</button> : <span className="share-active-status" role="status">Public URL active</span> : <button className="primary" disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>{shareBusy ? "Publishing…" : "Create public URL"}</button>}</div>
             </div> : <div className="live-share-panel">
-              <p className="helper">Embed this diagram in presentation mode anywhere with an iframe. The link carries the diagram, so viewers do not need an account.</p>
-              <button type="button" role="switch" aria-checked={liveShareEnabled} className={`live-toggle${liveShareEnabled ? " is-on" : ""}`} onClick={() => setLiveShareEnabled((value) => !value)}>
+              <p className="helper">Embed this diagram in presentation mode anywhere with an iframe. The link always shows the latest saved version and needs no account.</p>
+              <button type="button" role="switch" aria-checked={liveShareEnabled} aria-busy={liveShareBusy} disabled={liveShareLoading || liveShareBusy} className={`live-toggle${liveShareEnabled ? " is-on" : ""}`} onClick={() => void updateLiveShare(!liveShareEnabled, liveShareTools)}>
                 <span className="live-toggle-track" aria-hidden="true"><span className="live-toggle-thumb" /></span>
                 <span className="live-toggle-copy"><strong>Public sharing</strong><small>Anyone with the link can open this diagram.</small></span>
               </button>
-              <button type="button" role="switch" aria-checked={liveShareTools} className={`live-toggle${liveShareTools ? " is-on" : ""}`} onClick={() => setLiveShareTools((value) => !value)}>
+              <button type="button" role="switch" aria-checked={liveShareTools} aria-busy={liveShareBusy} disabled={liveShareLoading || liveShareBusy} className={`live-toggle${liveShareTools ? " is-on" : ""}`} onClick={() => void updateLiveShare(liveShareEnabled, !liveShareTools)}>
                 <span className="live-toggle-track" aria-hidden="true"><span className="live-toggle-thumb" /></span>
                 <span className="live-toggle-copy"><strong>Presentation tools</strong><small>Show the toolbar, laser pointer, and annotation tools.</small></span>
               </button>
-              {liveShareEnabled ? <>
+              {liveShareError && <p className="code-error">{liveShareError}</p>}
+              {liveShareEnabled && liveShareUrl ? <>
                 <div className="live-share-url">
                   <span className="live-share-label">Public link</span>
                   <code>{liveShareUrl}</code>
@@ -3999,7 +4055,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
                   <pre><code>{liveShareIframe}</code></pre>
                 </div>
                 <p className="helper">Paste the snippet into any page. {liveShareTools ? "Presentation tools are on." : "Presentation tools are hidden."}</p>
-              </> : <div className="live-share-off"><Link2 size={16} /><span>Turn on public sharing to generate a presentation link and iframe embed.</span></div>}
+              </> : <div className="live-share-off"><Link2 size={16} /><span>{liveShareLoading ? "Loading sharing settings…" : "Turn on public sharing to generate a presentation link and iframe embed."}</span></div>}
               <div className="export-actions"><button onClick={() => setExportOpen(false)}>Close</button></div>
             </div>}
           </section>

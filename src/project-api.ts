@@ -79,3 +79,32 @@ export const deleteProjectShare = (getAccessToken: () => Promise<string | null>,
     method: "DELETE",
     body: JSON.stringify({ projectId, format }),
   });
+
+export type LiveShareSettings = { enabled: boolean; tools: boolean; sharePath: string };
+
+export const getLiveShareSettings = (getAccessToken: () => Promise<string | null>, projectId: string) =>
+  authenticatedProjectRequest<LiveShareSettings>(getAccessToken, `/api/live-presentation?projectId=${encodeURIComponent(projectId)}`);
+
+export const setLiveShareSettings = (
+  getAccessToken: () => Promise<string | null>,
+  projectId: string,
+  enabled: boolean,
+  tools: boolean,
+) => authenticatedProjectRequest<LiveShareSettings>(getAccessToken, "/api/live-presentation", {
+  method: "POST",
+  body: JSON.stringify({ projectId, enabled, tools }),
+});
+
+export type LivePresentationPayload = { ok: true; name: string; presentation: boolean; nodes: unknown[]; edges: unknown[] };
+
+export async function fetchLivePresentation(shareId: string): Promise<LivePresentationPayload> {
+  const response = await fetch(`/live/presentation/${encodeURIComponent(shareId)}?response=json`, {
+    headers: { Accept: "application/json" },
+  });
+  const payload = await response.json().catch(() => ({ ok: false, error: "Presentation server returned invalid data." })) as {
+    ok?: boolean;
+    error?: string;
+  } & Partial<LivePresentationPayload>;
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `Presentation request failed (${response.status}).`);
+  return payload as LivePresentationPayload;
+}
