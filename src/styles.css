@@ -152,6 +152,8 @@ button {
   box-shadow: 0 0 0 2px rgb(125 184 194 / 22%);
 }
 .document-name {
+  display: inline-flex;
+  align-items: center;
   padding: 4px 10px;
   color: #415762;
   border: none;
@@ -160,16 +162,23 @@ button {
   font-size: 13px;
   text-align: left;
   cursor: text;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .document-name:hover { background: transparent; border-color: transparent; }
 .document-edit {
-  width: 30px;
+  width: 32px;
   height: 100%;
   padding: 0;
-  color: #8fb2b8;
+  color: #2a7a8c;
   background: transparent;
   border: none;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .document-edit:hover { color: #0c5d70; background: #eef7f8; }
 .document-title-input { width: min(300px, 30vw); padding: 4px 8px; color: #314e58; background: #fff; border: none; outline: none; font-size: 13px; text-align: left; }
