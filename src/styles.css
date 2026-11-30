@@ -198,7 +198,7 @@ button {
   justify-content: center;
 }
 .document-edit svg { width: 14px; height: 14px; }
-.document-edit:hover { color: #176b7d; background: #eef7f8; }
+.document-edit:hover, .document-edit:active { color: #7db8c2; background: transparent; }
 .document-title-input { width: min(300px, 30vw); padding: 5px 10px; color: #314e58; background: #fff; border: none; outline: none; font-size: 14px; font-weight: 600; text-align: left; }
 .live-dot {
   width: 7px;
