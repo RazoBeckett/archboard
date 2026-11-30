@@ -147,8 +147,7 @@ button {
 .saved {
   color: #9aa8ac;
   font-size: 11px;
-}
-.top-actions,
+}.top-actions,
 .toolbar-group {
   display: flex;
   align-items: center;

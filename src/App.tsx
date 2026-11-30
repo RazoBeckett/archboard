@@ -3645,7 +3645,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         <BrandMark onClick={goHome} />
         <div className="document-title">
           <span className="live-dot" /> {editingName ? <input className="document-title-input" autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onBlur={saveProjectName} onKeyDown={(event) => { if (event.key === "Enter") saveProjectName(); if (event.key === "Escape") { setNameDraft(project.name); setEditingName(false); } }} /> : <button className="document-name" onClick={() => setEditingName(true)} title="Rename project">{nameDraft}</button>}{" "}
-          <span className="saved">Saved locally</span>
+
         </div>
         <div className="top-actions">
           <button className="icon-button" onClick={goHome} title="Home">
