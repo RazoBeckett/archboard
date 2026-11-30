@@ -1482,6 +1482,11 @@ button:not(:disabled) { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 button:focus-visible { outline: 2px solid rgb(74 157 179 / 55%); outline-offset: 1px; }
 button.profile-circle { border-radius: 50%; }
+/* Underline tabs stay square so the active indicator is a flat line, not a pill. */
+.left-tabs button,
+.inspector-tabs button,
+.panel-tabs button,
+.export-tabs button { border-radius: 0; }
 .segmented { overflow: hidden; border-radius: var(--control-radius); }
 .segmented button { border-radius: 0; }
 .react-flow__controls { overflow: hidden; border-radius: var(--control-radius); }
