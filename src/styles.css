@@ -130,7 +130,8 @@ button {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 8px;
+  padding-left: 2px;
   color: #415762;
   font-size: 13px;
 }
@@ -138,28 +139,31 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 0;
-  border: 1px solid transparent;
-  border-radius: 4px;
+  border: 1px solid #d2e0e2;
+  border-radius: 6px;
   overflow: hidden;
   background: #fff;
+  box-shadow: 0 1px 3px rgb(24 58 67 / 6%);
 }
 .document-name-group:hover {
-  border-color: #b9dce1;
-  background: #f4f8f9;
+  border-color: #7db8c2;
+  background: #fbfefe;
 }
 .document-name-group:focus-within {
-  border-color: #7db8c2;
-  box-shadow: 0 0 0 2px rgb(125 184 194 / 22%);
+  border-color: #4a9db3;
+  box-shadow: 0 0 0 2px rgb(74 157 179 / 20%);
 }
 .document-name {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  color: #415762;
+  padding: 5px 12px;
+  color: #314e58;
   border: none;
-  border-right: 1px solid transparent;
+  border-right: 1px solid #e4eeef;
   background: transparent;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
   text-align: left;
   cursor: text;
   line-height: 1;
@@ -172,7 +176,7 @@ button {
   width: 32px;
   height: 100%;
   padding: 0;
-  color: #2a7a8c;
+  color: #7db8c2;
   background: transparent;
   border: none;
   cursor: pointer;
@@ -180,8 +184,9 @@ button {
   align-items: center;
   justify-content: center;
 }
-.document-edit:hover { color: #0c5d70; background: #eef7f8; }
-.document-title-input { width: min(300px, 30vw); padding: 4px 8px; color: #314e58; background: #fff; border: none; outline: none; font-size: 13px; text-align: left; }
+.document-edit svg { width: 14px; height: 14px; }
+.document-edit:hover { color: #176b7d; background: #eef7f8; }
+.document-title-input { width: min(300px, 30vw); padding: 5px 10px; color: #314e58; background: #fff; border: none; outline: none; font-size: 14px; font-weight: 600; text-align: left; }
 .live-dot {
   width: 7px;
   height: 7px;
@@ -196,22 +201,34 @@ button {
 .toolbar-group {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 .top-actions button,
 .icon-button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 11px;
+  gap: 6px;
+  padding: 7px 11px;
   color: #64777f;
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
   border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
 }
+.top-actions button svg,
+.icon-button svg { flex-shrink: 0; }
 .top-actions button:hover,
 .icon-button:hover {
   border-color: #cbd9dc;
   background: #f7fafb;
+  color: #176b7d;
+}
+.top-actions-separator {
+  width: 1px;
+  height: 22px;
+  background: #d2e0e2;
+  margin: 0 6px;
 }
 .top-actions .primary {
   color: #fff;
@@ -220,8 +237,11 @@ button {
   font-weight: 700;
 }
 .top-actions .primary:hover { color: #fff; background: #006c88; border-color: #006c88; }
+.top-actions .presentation-button { color: #176b7d; background: #edf7f8; border-color: #b9dce1; }
+.top-actions .presentation-button:hover { color: #0c5d70; background: #dff1f3; border-color: #9fc6cd; }
 .top-actions .quick-png-button { color: #176b7d; background: #edf7f8; border-color: #b9dce1; font-weight: 700; }
-.top-actions .quick-png-button:hover { background: #dff1f3; border-color: #b9dce1; }
+.top-actions .quick-png-button:hover { color: #0c5d70; background: #dff1f3; border-color: #9fc6cd; }
+.top-actions .quick-png-button:disabled { color: #9aa8ac; background: #f2f7f7; border-color: transparent; cursor: not-allowed; }
 .skill-button { white-space: nowrap; }
 .share-stale-banner { display: grid; gap: 7px; margin-top: 16px; padding: 10px 11px; color: #714b22; background: #fff8e9; border: 1px solid #ecd39e; border-radius: 5px; font-size: 10px; line-height: 1.45; }
 .share-stale-banner strong { font-size: 10px; }

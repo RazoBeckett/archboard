@@ -3657,8 +3657,9 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
           <button className="icon-button" disabled={copyPngBusy || exportBusy} onClick={() => void copyPngToClipboard()} title={copyPngDone ? "Copied PNG to clipboard" : "Copy diagram as PNG to clipboard"} aria-label="Copy diagram as PNG to clipboard">
             {copyPngDone ? <Check size={17} /> : <Copy size={17} />}
           </button>
+          <div className="top-actions-separator" />
           <button className="presentation-button" onClick={() => window.open(`/present/${project.id}`, "_blank", "noopener,noreferrer")} title="Open presentation in a new tab">
-            <PresentationIcon size={16} />
+            <PresentationIcon size={15} />
             Present
           </button>
           <button className="quick-png-button" disabled={exportBusy} onClick={() => void exportImage("png", { dpi: 300, transparent: true })} title="Download a 300 DPI PNG with a transparent background">
