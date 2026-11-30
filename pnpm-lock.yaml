@@ -50,6 +50,9 @@ importers:
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.3.1)
+      marked:
+        specifier: ^14.0.0
+        version: 14.0.0
       md5:
         specifier: ^2.3.0
         version: 2.3.0

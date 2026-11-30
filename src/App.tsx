@@ -89,10 +89,10 @@ import {
   Upload,
   Waypoints,
   MessageCircle,
-  Send,
   Settings2,
   X,
 } from "lucide-react";
+import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -645,8 +645,18 @@ async function downloadSkillFile() {
 }
 const inspectorTabKey = "archboard-inspector-tab";
 type AssistantProvider = "openai" | "anthropic" | "groq";
-type AssistantMessage = { role: "user" | "assistant"; content: string; status?: string };
 const assistantModels: Record<AssistantProvider, string[]> = { openai: ["gpt-4o-mini"], anthropic: ["claude-3-5-haiku-latest"], groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
+function assistantTextParts(text: string): ChatPart[] {
+  const blocks = text.split(/\n\[Attached file: ([^\]]+)\]\n/);
+  if (blocks.length === 1) return text ? [{ type: "text", text }] : [];
+  const parts: ChatPart[] = [];
+  if (blocks[0]) parts.push({ type: "text", text: blocks[0].replace(/\n+$/, "") });
+  for (let index = 1; index + 1 < blocks.length; index += 2) {
+    const fileText = blocks[index + 1].split(/\n\[End attached file\]/)[0] ?? "";
+    parts.push({ type: "file", name: blocks[index], mimeType: "text/plain", size: new TextEncoder().encode(fileText).length });
+  }
+  return parts;
+}
 const inspectorScrollKey = "archboard-inspector-scroll";
 type InspectorTab = "text" | "appearance" | "themes" | "connector";
 const inspectorTabValues: InspectorTab[] = ["text", "appearance", "themes", "connector"];
@@ -2464,8 +2474,9 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
 function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: { project: Project; profileHash: string; getAccessToken: () => Promise<string | null>; syncProjectToRemote: (project: Project) => Promise<void> }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatSettings, setChatSettings] = useState(false);
-  const [chatMessages, setChatMessages] = useState<AssistantMessage[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
+  const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
   const [chatProvider, setChatProvider] = useState<AssistantProvider>("openai");
   const [chatModel, setChatModel] = useState(assistantModels.openai[0]);
   const [chatModels, setChatModels] = useState<Record<AssistantProvider, string[]>>(assistantModels);
@@ -2511,8 +2522,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
   const chatRequestActive = useRef(false);
   const chatRequestEpoch = useRef(0);
-  const chatEndRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [chatMessages, chatBusy]);
   const stopAssistantRequest = (reason?: string, updateUi = true) => {
     chatRequestEpoch.current += 1;
     if (updateUi && chatRequestActive.current) {
@@ -2738,7 +2747,25 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   assistantDiagramRef.current = { nodes, edges, projectName: project.name };
   const dispatchAssistantTool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const current = assistantDiagramRef.current;
-    if (name === "inspect_diagram") return { ok: true, project: current.projectName, nodes: current.nodes.map(({ id, position, data }) => ({ id, x: position.x, y: position.y, label: data.label, kind: data.kind })), connections: current.edges.map(({ id, source, target, label, data }) => ({ id, source, target, label: data?.label ?? label ?? "" })) };
+    if (name === "inspect_diagram") return {
+      ok: true,
+      project: current.projectName,
+      nodes: current.nodes.map((node) => {
+        const position = absolutePosition(node, current.nodes);
+        return {
+          id: node.id, x: position.x, y: position.y,
+          width: Number(node.style?.width ?? node.data.width ?? 170),
+          height: Number(node.style?.height ?? node.data.height ?? 76),
+          label: node.data.label, kind: node.data.kind, parentId: node.parentId ?? null,
+          zIndex: node.zIndex ?? 0, fill: node.data.fill, border: node.data.border, textColor: node.data.textColor,
+          layout: node.data.layout, clipContent: node.data.clipContent ?? false, borderStyle: node.data.borderStyle,
+        };
+      }),
+      connections: current.edges.map(({ id, source, target, label, data }) => ({
+        id, source, target, label: data?.label ?? label ?? "", route: data?.route ?? "straight",
+        arrow: data?.arrow ?? "single", stroke: data?.stroke, width: data?.width, dashed: data?.dashed ?? false,
+      })),
+    };
     if (name === "export_diagram_image") {
       if (!assistantImageExportRef.current) return { ok: false, error: "The diagram image exporter is not ready." };
       const image = await assistantImageExportRef.current();
@@ -2756,9 +2783,14 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       if (!label) return { ok: false, error: "A non-empty label is required." };
       const x = Number.isFinite(Number(args.x)) ? Math.max(-10000, Math.min(10000, Number(args.x))) : 100;
       const y = Number.isFinite(Number(args.y)) ? Math.max(-10000, Math.min(10000, Number(args.y))) : 100;
-      const kind = args.kind === "rounded" || args.kind === "diamond" || args.kind === "ellipse" || args.kind === "text" ? args.kind : "rectangle";
+      const kind = args.kind === "rounded" || args.kind === "diamond" || args.kind === "ellipse" || args.kind === "text" || args.kind === "image" || args.kind === "container" || args.kind === "line" ? args.kind : "rectangle";
       const nodeId = `${kind}-${crypto.randomUUID()}`;
-      const node: Node<NodeData> = { id: nodeId, type: "shape", position: { x, y }, data: { kind, label, html: false, fill: "#ffffff", border: "#17313d", textColor: "#17313d", borderWidth: 1, borderStyle: "solid", radius: 4, fontFamily: "Manrope", fontSize: 14, fontWeight: 500, align: "center", vertical: "center", padding: 12 } };
+      const width = kind === "container" ? 330 : kind === "diamond" ? 120 : kind === "line" ? 170 : kind === "image" ? 300 : kind === "text" ? 180 : 170;
+      const height = kind === "container" ? 220 : kind === "diamond" ? 120 : kind === "line" ? 32 : kind === "image" ? 180 : kind === "text" ? 48 : 76;
+      const imageUrl = typeof args.imageUrl === "string" ? args.imageUrl.trim() : "";
+      if (imageUrl && !/^https:\/\//i.test(imageUrl)) return { ok: false, error: "Image shapes require an HTTPS image URL." };
+      const data = { ...baseData(kind, label), width, height, ...(kind === "image" && imageUrl ? { imageUrl } : {}) };
+      const node: Node<NodeData> = { id: nodeId, type: "shape", position: { x, y }, zIndex: kind === "container" ? 0 : 2, style: { width, height }, data };
       snapshot(); setNodes((items) => [...items, node]);
       return { ok: true, change: "node_added", node: { id: nodeId, label, x, y } };
     }
@@ -2772,17 +2804,41 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         if (!label) return { ok: false, error: "A non-empty label is required.", id };
         patch.label = label;
       }
-      if (args.kind === "rectangle" || args.kind === "rounded" || args.kind === "ellipse" || args.kind === "diamond" || args.kind === "text") patch.kind = args.kind;
+      if (args.kind === "rectangle" || args.kind === "rounded" || args.kind === "ellipse" || args.kind === "diamond" || args.kind === "text" || args.kind === "image" || args.kind === "line") patch.kind = args.kind;
       for (const key of ["fill", "border", "textColor"] as const) {
         if (typeof args[key] === "string" && args[key].trim()) patch[key] = args[key].trim().slice(0, 64);
       }
-      for (const key of ["width", "height"] as const) {
+      for (const key of ["width", "height", "borderWidth", "radius", "fontSize", "fontWeight", "padding", "fillOpacity", "borderOpacity", "textOpacity", "lineWidth", "lineDash", "lineGap"] as const) {
         const value = Number(args[key]);
-        if (args[key] !== undefined && Number.isFinite(value)) patch[key] = Math.max(key === "width" ? 40 : 30, Math.min(2000, value));
+        if (args[key] !== undefined && Number.isFinite(value)) {
+          const limits = key === "width" ? [40, 2000] : key === "height" ? [30, 2000] : key === "radius" ? [0, 120] : key === "fontSize" ? [6, 96] : key === "fontWeight" ? [100, 900] : key === "padding" ? [0, 100] : key.endsWith("Opacity") ? [0, 100] : key === "lineWidth" ? [0.5, 24] : key === "lineDash" || key === "lineGap" ? [1, 40] : [0, 24];
+          (patch as Record<string, unknown>)[key] = Math.max(limits[0], Math.min(limits[1], value));
+        }
+      }
+      if (args.borderStyle === "solid" || args.borderStyle === "dashed") patch.borderStyle = args.borderStyle;
+      if (args.align === "left" || args.align === "center" || args.align === "right") patch.align = args.align;
+      if (args.vertical === "top" || args.vertical === "center" || args.vertical === "bottom") patch.vertical = args.vertical;
+      if (args.layout === "free" || args.layout === "grid" || args.layout === "horizontal" || args.layout === "vertical") patch.layout = args.layout;
+      if (args.connectionPoints === 4 || args.connectionPoints === 8 || args.connectionPoints === 12 || args.connectionPoints === 16) patch.connectionPoints = args.connectionPoints;
+      if (typeof args.clipContent === "boolean") patch.clipContent = args.clipContent;
+      if (args.lineArrow === "none" || args.lineArrow === "single" || args.lineArrow === "double") patch.lineArrow = args.lineArrow;
+      if (args.lineRoute === "straight" || args.lineRoute === "orthogonal" || args.lineRoute === "free") patch.lineRoute = args.lineRoute;
+      if (args.lineDashed !== undefined && typeof args.lineDashed === "boolean") patch.lineDashed = args.lineDashed;
+      if (typeof args.lineStroke === "string" && args.lineStroke.trim()) patch.lineStroke = args.lineStroke.trim().slice(0, 64);
+      if (typeof args.fontFamily === "string" && args.fontFamily.trim()) patch.fontFamily = args.fontFamily.trim().slice(0, 80);
+      if (typeof args.imageUrl === "string" && args.imageUrl.trim()) {
+        const imageUrl = args.imageUrl.trim();
+        if (!/^https:\/\//i.test(imageUrl)) return { ok: false, error: "Image shapes require an HTTPS image URL.", id };
+        patch.imageUrl = imageUrl.slice(0, 2048);
       }
       if (!Object.keys(patch).length) return { ok: false, error: "Provide at least one node property to update.", id };
       snapshot();
-      setNodes((items) => items.map((node) => node.id === id ? { ...node, data: { ...node.data, ...patch } } : node));
+      setNodes((items) => items.map((node) => node.id === id ? {
+        ...node,
+        style: { ...node.style, ...(patch.width !== undefined ? { width: patch.width } : {}), ...(patch.height !== undefined ? { height: patch.height } : {}) },
+        zIndex: patch.kind === "container" ? 0 : node.zIndex,
+        data: { ...node.data, ...patch },
+      } : node));
       return { ok: true, change: "node_updated", node: { id, old: existing.data, updated: { ...existing.data, ...patch } } };
     }
     if (name === "move_nodes") {
@@ -2798,10 +2854,92 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       }
       snapshot();
       setNodes((items) => items.map((node) => {
-        const position = updates.get(node.id);
-        return position ? { ...node, position } : node;
+        const absolute = updates.get(node.id);
+        if (!absolute) return node;
+        const parent = node.parentId ? items.find((item) => item.id === node.parentId) : undefined;
+        if (!parent) return { ...node, position: absolute };
+        const parentAbsolute = updates.get(parent.id) ?? absolutePosition(parent, items);
+        return { ...node, position: { x: absolute.x - parentAbsolute.x, y: absolute.y - parentAbsolute.y } };
       }));
       return { ok: true, change: "nodes_moved", count: updates.size, positions: [...updates].map(([id, position]) => ({ id, ...position })) };
+    }
+    if (name === "create_container") {
+      const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map((id) => String(id)))];
+      const label = String(args.label ?? "").trim().slice(0, 120);
+      if (!ids.length || ids.length > 200 || !label) return { ok: false, error: "Provide node IDs and a container label." };
+      const selected = current.nodes.filter((node) => ids.includes(node.id));
+      const missingIds = ids.filter((id) => !selected.some((node) => node.id === id));
+      if (missingIds.length) return { ok: false, error: "Some nodes were not found; no container was created.", missingIds };
+      if (selected.some((node) => node.data.kind === "container")) return { ok: false, error: "Select shapes, not existing containers. Containers cannot be nested." };
+      const padding = Math.max(16, Math.min(120, Number(args.padding) || 24));
+      const absolute = selected.map((node) => ({ node, position: absolutePosition(node, current.nodes), width: Number(node.style?.width ?? node.data.width ?? 170), height: Number(node.style?.height ?? node.data.height ?? 76) }));
+      const contentLeft = Math.min(...absolute.map((item) => item.position.x));
+      const contentTop = Math.min(...absolute.map((item) => item.position.y));
+      const contentRight = Math.max(...absolute.map((item) => item.position.x + item.width));
+      const contentBottom = Math.max(...absolute.map((item) => item.position.y + item.height));
+      const left = Number.isFinite(Number(args.x)) ? Number(args.x) : contentLeft - padding;
+      const top = Number.isFinite(Number(args.y)) ? Number(args.y) : contentTop - padding - 32;
+      const width = Number.isFinite(Number(args.width)) && Number(args.width) >= 80 ? Number(args.width) : contentRight - contentLeft + padding * 2;
+      const height = Number.isFinite(Number(args.height)) && Number(args.height) >= 80 ? Number(args.height) : contentBottom - contentTop + padding * 2 + 32;
+      if (left > contentLeft - 8 || top > contentTop - 8 || left + width < contentRight + 8 || top + height < contentBottom + 8) {
+        return { ok: false, error: "The requested container bounds must fully include all selected nodes. No container was created." };
+      }
+      const id = `container-${crypto.randomUUID()}`;
+      const layout = args.layout === "grid" || args.layout === "horizontal" || args.layout === "vertical" ? args.layout : "free";
+      const container: Node<NodeData> = { id, type: "shape", position: { x: left, y: top }, zIndex: 0, style: { width, height }, data: { ...baseData("container", label), width, height, layout } };
+      snapshot();
+      const groupedNodes = [container, ...current.nodes.map((node) => {
+        const item = absolute.find((entry) => entry.node.id === node.id);
+        return item ? { ...node, parentId: id, extent: "parent" as const, position: { x: item.position.x - left, y: item.position.y - top }, zIndex: 2 } : node;
+      })];
+      setNodes(layout === "free" ? groupedNodes : arrangeFrame(id, groupedNodes));
+      return { ok: true, change: "container_created", container: { id, label, x: left, y: top, width, height, layout }, nodeIds: ids };
+    }
+    if (name === "move_nodes_to_container") {
+      const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map((id) => String(id)))];
+      if (!ids.length || ids.length > 200) return { ok: false, error: "Provide between 1 and 200 node IDs." };
+      const selected = current.nodes.filter((node) => ids.includes(node.id));
+      const missingIds = ids.filter((id) => !selected.some((node) => node.id === id));
+      if (missingIds.length) return { ok: false, error: "Some nodes were not found; nothing was regrouped.", missingIds };
+      if (selected.some((node) => node.data.kind === "container")) return { ok: false, error: "Move shapes into containers; containers cannot be nested." };
+      const containerId = typeof args.containerId === "string" ? args.containerId : "";
+      const container = containerId ? current.nodes.find((node) => node.id === containerId && node.data.kind === "container") : undefined;
+      if (containerId && !container) return { ok: false, error: "Container not found.", containerId };
+      const containerPosition = container ? absolutePosition(container, current.nodes) : { x: 0, y: 0 };
+      const selectedIds = new Set(ids);
+      const next = current.nodes.map((node) => {
+        if (!selectedIds.has(node.id)) return node;
+        const position = absolutePosition(node, current.nodes);
+        return {
+          ...node,
+          parentId: container?.id,
+          extent: container ? "parent" as const : undefined,
+          position: container ? { x: position.x - containerPosition.x, y: position.y - containerPosition.y } : position,
+          zIndex: node.zIndex ?? 2,
+        };
+      });
+      snapshot();
+      if (container && container.data.layout !== "free") setNodes(arrangeFrame(container.id, next));
+      else setNodes(next);
+      return { ok: true, change: container ? "nodes_grouped" : "nodes_ungrouped", containerId: container?.id ?? null, nodeIds: ids };
+    }
+    if (name === "arrange_container") {
+      const containerId = String(args.containerId ?? "");
+      const container = current.nodes.find((node) => node.id === containerId && node.data.kind === "container");
+      if (!container) return { ok: false, error: "Container not found.", containerId };
+      const childIds = current.nodes.filter((node) => node.parentId === containerId).map((node) => node.id);
+      if (!childIds.length) return { ok: false, error: "This container has no grouped shapes to arrange.", containerId };
+      snapshot();
+      setNodes(arrangeFrame(containerId, current.nodes));
+      return { ok: true, change: "container_arranged", container: { id: containerId, label: container.data.label, layout: container.data.layout ?? "grid" }, nodeIds: childIds };
+    }
+    if (name === "set_layer_order") {
+      const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map((id) => String(id)))];
+      const missingIds = ids.filter((id) => !current.nodes.some((node) => node.id === id));
+      if (!ids.length || missingIds.length) return { ok: false, error: "Provide existing node IDs.", missingIds };
+      if (args.mode !== "front" && args.mode !== "back" && args.mode !== "forward" && args.mode !== "backward") return { ok: false, error: "Choose front, back, forward, or backward." };
+      changeLayerOrder(ids, args.mode);
+      return { ok: true, change: "layer_order_changed", mode: args.mode, nodeIds: ids };
     }
     if (name === "delete_nodes") {
       const ids = [...new Set((Array.isArray(args.ids) ? args.ids : []).map((id) => String(id)))];
@@ -2828,10 +2966,24 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       const id = String(args.id ?? "");
       const edge = current.edges.find((item) => item.id === id);
       if (!edge) return { ok: false, error: "Connection not found.", id };
-      const label = String(args.label ?? "").trim().slice(0, 120);
+      const patch: Partial<EdgeData> = {};
+      if (typeof args.label === "string") patch.label = args.label.trim().slice(0, 120);
+      if (args.route === "straight" || args.route === "orthogonal" || args.route === "free") patch.route = args.route;
+      if (args.arrow === "none" || args.arrow === "single" || args.arrow === "double") patch.arrow = args.arrow;
+      if (typeof args.stroke === "string" && args.stroke.trim()) patch.stroke = args.stroke.trim().slice(0, 64);
+      if (typeof args.width === "number" && Number.isFinite(args.width)) patch.width = Math.max(0.5, Math.min(24, args.width));
+      if (typeof args.dashed === "boolean") patch.dashed = args.dashed;
+      if (typeof args.dash === "number" && Number.isFinite(args.dash)) patch.dash = Math.max(1, Math.min(40, args.dash));
+      if (typeof args.gap === "number" && Number.isFinite(args.gap)) patch.gap = Math.max(1, Math.min(40, args.gap));
+      if (!Object.keys(patch).length) return { ok: false, error: "Provide at least one connection property to update.", id };
+      const oldLabel = edge.data?.label ?? edge.label ?? "";
       snapshot();
-      setEdges((items) => items.map((item) => item.id === id ? { ...item, label, data: { route: "straight", arrow: "single", stroke: "#17313d", width: 1.5, dashed: false, dash: 8, gap: 5, ...item.data, label } } : item));
-      return { ok: true, change: "connection_updated", connection: { id, oldLabel: edge.data?.label ?? edge.label ?? "", label } };
+      setEdges((items) => items.map((item) => item.id === id ? {
+        ...item,
+        ...(patch.label !== undefined ? { label: patch.label } : {}),
+        data: { route: "straight", arrow: "single", stroke: "#17313d", width: 1.5, dashed: false, dash: 8, gap: 5, ...item.data, ...patch },
+      } : item));
+      return { ok: true, change: "connection_updated", connection: { id, oldLabel, ...patch } };
     }
     if (name === "delete_connection") {
       const id = String(args.id ?? "");
@@ -2849,18 +3001,58 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       const module = assistantModuleRef.current ?? await import("./assistantAgent");
       assistantModuleRef.current = module;
       const agent = await module.openArchboardAssistant({ projectName: project.name, dispatch: (name, args) => dispatchAssistantTool(name, args), onView: (view) => {
-        const next = view.entries.flatMap((entry) => {
-          const entryData = entry.data && typeof entry.data === "object" ? entry.data as Record<string, unknown> : undefined;
-          const messages = entry.model ?? [];
-          return messages.filter((message) => message.role === "user" || message.role === "assistant").map((message) => {
-          const parts = Array.isArray(message.content) ? message.content as Array<{ type?: string; text?: string; name?: string; arguments?: unknown }> : [];
-          const content = typeof message.content === "string" ? message.content : parts.map((part) => part.type === "text" ? part.text ?? "" : part.type === "toolCall" ? `Using ${part.name ?? "a diagram tool"} ${JSON.stringify(part.arguments ?? {})}` : "").filter(Boolean).join("\n");
-          return { role: message.role as "user" | "assistant", content };
-          }).filter((message) => message.content);
-        });
+        const next: ChatMessage[] = [];
+        for (const entry of view.entries) {
+          for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
+            const message = rawMessage as { role: string; content: unknown; toolCallId?: string; toolName?: string; isError?: boolean };
+            const rawParts = Array.isArray(message.content) ? message.content as Array<Record<string, unknown>> : [];
+            if (message.role === "user" || message.role === "assistant") {
+              const parts: ChatPart[] = [];
+              if (typeof message.content === "string") {
+                parts.push(...assistantTextParts(message.content));
+              } else {
+                for (const part of rawParts) {
+                  if (part.type === "text" && typeof part.text === "string") {
+                    parts.push(...assistantTextParts(part.text));
+                  } else if ((part.type === "thinking" || part.type === "reasoning") && (typeof part.thinking === "string" || typeof part.text === "string")) {
+                    parts.push({ type: "reasoning", text: String(part.thinking ?? part.text) });
+                  } else if (part.type === "toolCall") {
+                    parts.push({ type: "tool-call", id: String(part.id ?? `${entry.id}-${messageIndex}-${parts.length}`), name: String(part.name ?? "unknown_tool"), args: part.arguments ?? {}, status: "running" });
+                  } else if (part.type === "image" && typeof part.data === "string") {
+                    parts.push({ type: "image", data: part.data, mimeType: String(part.mimeType ?? "image/png"), alt: "Attached image" });
+                  } else if (part.type === "file") {
+                    parts.push({ type: "file", name: String(part.name ?? "Attachment"), mimeType: String(part.mimeType ?? ""), size: Number(part.size) || undefined });
+                  }
+                }
+              }
+              if (parts.length) next.push({ id: `${entry.id}-${messageIndex}`, role: message.role, parts });
+              continue;
+            }
+            if (message.role === "toolResult") {
+              const result: ChatPart[] = rawParts.flatMap((part): ChatPart[] => {
+                if (part.type === "text" && typeof part.text === "string") return [{ type: "text", text: part.text }];
+                if (part.type === "image" && typeof part.data === "string") return [{ type: "image", data: part.data, mimeType: String(part.mimeType ?? "image/png"), alt: "Diagram export" }];
+                return [];
+              });
+              const toolFailed = Boolean(message.isError) || result.some((part) => part.type === "text" && /"ok"\s*:\s*false/.test(part.text));
+              const callId = String(message.toolCallId ?? "");
+              let found = false;
+              for (let index = next.length - 1; index >= 0 && !found; index--) {
+                const assistant = next[index];
+                if (assistant.role !== "assistant") continue;
+                const callIndex = assistant.parts.findIndex((part) => part.type === "tool-call" && part.id === callId);
+                if (callIndex < 0) continue;
+                const call = assistant.parts[callIndex] as Extract<ChatPart, { type: "tool-call" }>;
+                assistant.parts[callIndex] = { ...call, result, status: toolFailed ? "error" : "done" };
+                found = true;
+              }
+              if (!found) next.push({ id: `${entry.id}-${messageIndex}`, role: "assistant", parts: [{ type: "tool-call", id: callId || `${entry.id}-${messageIndex}`, name: String(message.toolName ?? "tool"), args: {}, result, status: toolFailed ? "error" : "done" }] });
+            }
+          }
+        }
         setChatMessages((previous) => next.map((message) => {
-          const old = previous.find((item) => item.role === message.role && item.content === message.content && item.status);
-          return old ? { ...message, status: old.status } : message;
+          const old = previous.find((item) => item.id === message.id);
+          return old?.status ? { ...message, status: old.status } : message;
         }));
       } });
       assistantRef.current = agent;
@@ -2903,20 +3095,43 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       throw error;
     }
   };
-  const sendChatMessage = async () => {
-    const content = chatInput.trim();
-    if (!content || chatBusy) return;
+  const sendChatMessage = async (rawText = chatInput, includedAttachments = chatAttachments) => {
+    const prompt = rawText.trim();
+    if ((!prompt && includedAttachments.length === 0) || chatBusy) return;
     const usingChatGPT = chatProvider === "openai" && openAIAuthMethod === "chatgpt";
     if (usingChatGPT ? !chatGPTConnected : !chatKey.trim()) { setChatError(usingChatGPT ? "Sign in with ChatGPT in assistant settings first." : `Add a ${chatProvider} API key in chat settings first.`); setChatSettings(true); return; }
     if (usingChatGPT && !chatModels.openai.length) { setChatError("No ChatGPT-plan models supported by Archboard are available for this account."); setChatSettings(true); return; }
+    const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
+    const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
+    if (images.length) {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      if (!module.assistantModelSupportsImages(chatProvider, chatModel)) {
+        setChatError(`${chatModel} does not accept image attachments. Choose a vision-capable model or remove the image.`);
+        return;
+      }
+    }
+    const attachedText = textFiles.map((attachment) => `\n[Attached file: ${attachment.name}]\n${attachment.textContent ?? ""}\n[End attached file]`).join("\n");
+    const requestText = `${prompt || (images.length ? "Please inspect the attached image." : "Please review the attached files.")}${attachedText}`;
+    const requestContent = images.length
+      ? [
+          { type: "text" as const, text: requestText },
+          ...images.map((attachment) => ({ type: "image" as const, data: attachment.dataUrl.split(",")[1] ?? "", mimeType: attachment.mimeType })),
+        ]
+      : requestText;
+    const messageParts: ChatPart[] = [
+      ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
+      ...includedAttachments.map((attachment): ChatPart => attachment.mimeType.startsWith("image/")
+        ? { type: "image", data: attachment.dataUrl.split(",")[1] ?? "", mimeType: attachment.mimeType, alt: attachment.name }
+        : { type: "file", name: attachment.name, mimeType: attachment.mimeType, size: attachment.size, dataUrl: attachment.dataUrl }),
+    ];
     const epoch = ++chatRequestEpoch.current;
     chatRequestActive.current = true;
-    setChatMessages((items) => [...items, { role: "user", content }]);
-    setChatInput(""); setChatError(""); setChatBusy(true);
+    setChatMessages((items) => [...items, { id: `pending-${crypto.randomUUID()}`, role: "user", parts: messageParts }]);
+    setChatInput(""); setChatAttachments([]); setChatError(""); setChatBusy(true);
     try {
       const agent = await initializeAssistant();
       if (epoch !== chatRequestEpoch.current) return;
-      await agent.send(content, chatProvider, chatModel);
+      await agent.send(requestContent, chatProvider, chatModel);
     } catch (error) {
       if (epoch === chatRequestEpoch.current) {
         setChatError(error instanceof Error ? error.message : "The request failed.");
@@ -4156,13 +4371,18 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
             </section>
           </div>
         </section> : <>
-        <div className="assistant-messages" aria-live="polite">{chatMessages.length === 0 && <p className="assistant-empty">Ask about your architecture or request a focused diagram edit.</p>}
-          {chatMessages.map((message, index) => <div key={`${message.role}-${index}`} className={`assistant-message ${message.role}`}><span>{message.role === "user" ? "You" : "Assistant"}</span><div>{message.content.split("\n").map((line, lineIndex) => <Fragment key={lineIndex}>{lineIndex > 0 && <br />}{line}</Fragment>)}{message.status && <small className="assistant-interrupted">{message.status}</small>}</div></div>)}
-          {chatBusy && <span className="assistant-status">Working on your diagram… <button onClick={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}>Stop</button></span>}<div ref={chatEndRef} />
-        </div>
-        {chatError && <p className="assistant-error" role="alert">{chatError}</p>}
-        <form className="assistant-compose" onSubmit={(event) => { event.preventDefault(); void sendChatMessage(); }}><textarea aria-label="Message" placeholder="Message the assistant..." value={chatInput} onChange={(event) => setChatInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendChatMessage(); } }} /><button className="primary" disabled={chatBusy || !chatInput.trim()} aria-label="Send message"><Send size={16} /></button></form>
-        <p className="assistant-privacy">One durable conversation in this browser · diagram edits stay in Archboard</p>
+        <AssistantChat
+          messages={chatMessages}
+          busy={chatBusy}
+          input={chatInput}
+          attachments={chatAttachments}
+          error={chatError}
+          onInputChange={setChatInput}
+          onAttachmentsChange={setChatAttachments}
+          onSend={(text, attachments) => void sendChatMessage(text, attachments)}
+          onStop={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}
+        />
+        <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
         </>}
         {chatSettings && chatError && <p className="assistant-error" role="alert">{chatError}</p>}
       </aside>}

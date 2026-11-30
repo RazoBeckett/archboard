@@ -30,6 +30,10 @@ export type AssistantToolName =
   | "add_node"
   | "update_node"
   | "move_nodes"
+  | "create_container"
+  | "move_nodes_to_container"
+  | "arrange_container"
+  | "set_layer_order"
   | "delete_nodes"
   | "connect_nodes"
   | "update_connection"
@@ -86,7 +90,7 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
   const tools = [
     defineTool({
       name: "inspect_diagram",
-      description: "Read the currently open Archboard diagram. Use this when element IDs or structure are unknown. Read-only.",
+      description: "Read the full current diagram, including absolute bounds, container membership, stacking order, node styling, and connection routes. Use this before planning visual edits. Read-only.",
       replay: "safe",
       parameters: Type.Object({}),
       execute: async (_args, _api, _context) => textResult(await dispatch("inspect_diagram", {})),
@@ -112,40 +116,107 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
     }),
     defineTool({
       name: "add_node",
-      description: "Add one labeled shape to the open diagram at an optional canvas position. Supported kinds: rectangle, rounded, ellipse, diamond, text. Returns its stable node ID.",
+      description: "Add one labeled Archboard shape, image, line, or container at an optional canvas position. Returns its stable node ID. Use create_container to wrap and group existing shapes.",
       replay: "unsafe",
       parameters: Type.Object({
         label: Type.String({ minLength: 1, maxLength: 160 }),
         x: Type.Optional(Type.Number()),
         y: Type.Optional(Type.Number()),
-        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text")])),
+        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text"), Type.Literal("image"), Type.Literal("container"), Type.Literal("line")])),
+        imageUrl: Type.Optional(Type.String({ maxLength: 2048 })),
       }),
       execute: async (args, _api, _context) => invoke("add_node")(args),
     }),
     defineTool({
       name: "update_node",
-      description: "Update a node's label, shape kind, fill, border, text color, or width and height. Only supplied fields change. Use move_nodes for coordinates.",
+      description: "Edit shape or container properties including colors, typography, size, padding, borders, opacity, clipping, layout, connection-point density, and line style/routing. Only supplied fields change. Use move_nodes for absolute coordinates and container tools for grouping.",
       replay: "unsafe",
       parameters: Type.Object({
         id: Type.String({ minLength: 1, maxLength: 200 }),
         label: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
-        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text")])),
+        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text"), Type.Literal("image"), Type.Literal("line")])),
         fill: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
         border: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
         textColor: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        borderWidth: Type.Optional(Type.Number({ minimum: 0, maximum: 24 })),
+        borderStyle: Type.Optional(Type.Union([Type.Literal("solid"), Type.Literal("dashed")])),
+        radius: Type.Optional(Type.Number({ minimum: 0, maximum: 120 })),
         width: Type.Optional(Type.Number({ minimum: 40, maximum: 2000 })),
         height: Type.Optional(Type.Number({ minimum: 30, maximum: 2000 })),
+        fontSize: Type.Optional(Type.Number({ minimum: 6, maximum: 96 })),
+        fontWeight: Type.Optional(Type.Number({ minimum: 100, maximum: 900 })),
+        fontFamily: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+        align: Type.Optional(Type.Union([Type.Literal("left"), Type.Literal("center"), Type.Literal("right")])),
+        vertical: Type.Optional(Type.Union([Type.Literal("top"), Type.Literal("center"), Type.Literal("bottom")])),
+        padding: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+        fillOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+        borderOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+        textOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
+        clipContent: Type.Optional(Type.Boolean()),
+        layout: Type.Optional(Type.Union([Type.Literal("free"), Type.Literal("grid"), Type.Literal("horizontal"), Type.Literal("vertical")])),
+        connectionPoints: Type.Optional(Type.Union([Type.Literal(4), Type.Literal(8), Type.Literal(12), Type.Literal(16)])),
+        imageUrl: Type.Optional(Type.String({ maxLength: 2048 })),
+        lineArrow: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("single"), Type.Literal("double")])),
+        lineStroke: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        lineWidth: Type.Optional(Type.Number({ minimum: 0.5, maximum: 24 })),
+        lineDashed: Type.Optional(Type.Boolean()),
+        lineDash: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
+        lineGap: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
+        lineRoute: Type.Optional(Type.Union([Type.Literal("straight"), Type.Literal("orthogonal"), Type.Literal("free")])),
       }),
       execute: async (args, _api, _context) => invoke("update_node")(args),
     }),
     defineTool({
       name: "move_nodes",
-      description: "Move several existing nodes to exact canvas coordinates in one undoable operation. Inspect the diagram first and preserve relative spacing unless the user asks for a new layout.",
+      description: "Move several existing nodes to exact absolute canvas coordinates in one undoable operation. Coordinates are canvas coordinates even for shapes grouped inside containers.",
       replay: "unsafe",
       parameters: Type.Object({
         positions: Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), x: Type.Number(), y: Type.Number() }), { minItems: 1, maxItems: 200 }),
       }),
       execute: async (args, _api, _context) => invoke("move_nodes")(args),
+    }),
+    defineTool({
+      name: "create_container",
+      description: "Create a labeled frame around existing nodes and group them inside it. Omit geometry to fit the selected nodes, or supply x/y/width/height to make a full-width layer boundary. Existing connections remain attached; layout free preserves positions.",
+      replay: "unsafe",
+      parameters: Type.Object({
+        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
+        label: Type.String({ minLength: 1, maxLength: 120 }),
+        x: Type.Optional(Type.Number()),
+        y: Type.Optional(Type.Number()),
+        width: Type.Optional(Type.Number({ minimum: 80, maximum: 10000 })),
+        height: Type.Optional(Type.Number({ minimum: 80, maximum: 10000 })),
+        layout: Type.Optional(Type.Union([Type.Literal("free"), Type.Literal("grid"), Type.Literal("horizontal"), Type.Literal("vertical")])),
+        padding: Type.Optional(Type.Number({ minimum: 16, maximum: 120 })),
+      }),
+      execute: async (args, _api, _context) => invoke("create_container")(args),
+    }),
+    defineTool({
+      name: "move_nodes_to_container",
+      description: "Group existing nodes in a container or ungroup them. A free-layout container preserves positions; grid, horizontal, and vertical containers arrange their children. Set containerId to null to ungroup while preserving canvas coordinates. Containers cannot be nested.",
+      replay: "unsafe",
+      parameters: Type.Object({
+        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
+        containerId: Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()]),
+      }),
+      execute: async (args, _api, _context) => invoke("move_nodes_to_container")(args),
+    }),
+    defineTool({
+      name: "arrange_container",
+      description: "Apply a container's current free, grid, horizontal, or vertical layout to all its children and resize the boundary to fit.",
+      replay: "unsafe",
+      parameters: Type.Object({ containerId: Type.String({ minLength: 1, maxLength: 200 }) }),
+      execute: async (args, _api, _context) => invoke("arrange_container")(args),
+    }),
+    defineTool({
+      name: "set_layer_order",
+      description: "Change selected nodes' stacking order: front, back, one step forward, or one step backward. Keep containers behind their contents.",
+      replay: "unsafe",
+      parameters: Type.Object({
+        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
+        mode: Type.Union([Type.Literal("front"), Type.Literal("back"), Type.Literal("forward"), Type.Literal("backward")]),
+      }),
+      execute: async (args, _api, _context) => invoke("set_layer_order")(args),
     }),
     defineTool({
       name: "delete_nodes",
@@ -163,9 +234,19 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
     }),
     defineTool({
       name: "update_connection",
-      description: "Change the label of an existing connection using its stable connection ID. Use an empty label to clear it.",
+      description: "Edit an existing connection's label, routing (straight, orthogonal, or curved), arrowheads, stroke color, width, and dash style using its stable ID. Only supplied fields change.",
       replay: "unsafe",
-      parameters: Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), label: Type.String({ maxLength: 120 }) }),
+      parameters: Type.Object({
+        id: Type.String({ minLength: 1, maxLength: 200 }),
+        label: Type.Optional(Type.String({ maxLength: 120 })),
+        route: Type.Optional(Type.Union([Type.Literal("straight"), Type.Literal("orthogonal"), Type.Literal("free")])),
+        arrow: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("single"), Type.Literal("double")])),
+        stroke: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        width: Type.Optional(Type.Number({ minimum: 0.5, maximum: 24 })),
+        dashed: Type.Optional(Type.Boolean()),
+        dash: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
+        gap: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
+      }),
       execute: async (args, _api, _context) => invoke("update_connection")(args),
     }),
     defineTool({
@@ -178,13 +259,13 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
   ];
   return defineExtension({
     name: "archboard-diagram",
-    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. The current document is "${projectName}". You can inspect the diagram, export and view its rendered PNG, add and edit shapes, reposition many nodes, delete user-identified nodes and their connected edges, and create, rename, or delete connections. For layout or cleanup requests, inspect first, make a complete plan, apply the changes with the batch tools, then call export_diagram_image to visually check the result. If the image shows remaining overlap or poor spacing, adjust positions and export again. Never guess IDs. Preserve intended connections and choose the best-positioned/most-connected duplicate as canonical unless the user says otherwise. A direct request to fix, remove, or reorganize diagram content authorizes those changes; do not ask for a second confirmation. Every edit is undoable in Archboard. Work only on the currently open diagram and report what changed. No code execution, page access, or server-side editing is available.`, { tag: false })],
+    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. The current document is "${projectName}". You have tools for the full set of diagram operations: inspect absolute geometry, containers, stacking order, styles, and connector routes; create, group, resize, restyle, and arrange containers; move multiple nodes in canvas coordinates; update shape styling, text, dimensions, and line properties; manage connector routes, arrows, stroke, and dash styles; delete requested nodes; and export a rendered PNG for visual review. For visual cleanup, inspect first, export the starting image when useful, plan the edits, use containers and layers where appropriate, fix overlaps and connector crossings, then export again and inspect the result. Continue adjusting until the layout is visually clear and matches the user's reference as closely as Archboard's shapes allow. Do not claim a tool limitation without checking available tools. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report completed changes and any remaining visual differences plainly.`, { tag: false })],
     tools,
   });
 }
 
 type AssistantInstance = {
-  send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>;
+  send(content: string | Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>, provider: AssistantProvider, modelId: string): Promise<unknown>;
   reset(): Promise<void>;
   spendToDate(): Promise<number>;
   forget(): Promise<void>;
@@ -310,6 +391,9 @@ export function saveAssistantModel(provider: AssistantProvider, modelId: string)
 export function availableAssistantModels(provider: AssistantProvider) {
   const models = buildModels();
   return models.getModels(provider).map((model) => model.id);
+}
+export function assistantModelSupportsImages(provider: AssistantProvider, modelId: string) {
+  return buildModels().getModel(provider, modelId)?.input.includes("image") ?? false;
 }
 export function assistantDefaultModel(provider: AssistantProvider) {
   const preferred = provider === "openai" ? ["gpt-4o-mini", "gpt-4o"] : provider === "anthropic" ? ["claude-3-5-haiku-latest", "claude-3-7-sonnet-latest"] : ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"];
