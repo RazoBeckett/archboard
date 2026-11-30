@@ -2348,7 +2348,7 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
     setHomeMenu({ x: event.clientX, y: event.clientY });
   }}>
     <header className="home-header">
-      <BrandMark />
+      <strong className="home-brand">Archboard</strong>
       <div className="home-actions">
         <button className="home-multi-import" onClick={() => importInput.current?.click()}><Upload size={16} /> Import</button>
         <button className="home-multi-import skill-button" onClick={() => void downloadSkillFile()} title="Download SKILL"><FileJson size={16} /> Download SKILL</button>
