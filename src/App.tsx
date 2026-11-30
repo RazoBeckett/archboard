@@ -2348,7 +2348,7 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
     setHomeMenu({ x: event.clientX, y: event.clientY });
   }}>
     <header className="home-header">
-      <strong className="home-brand">Archboard</strong>
+      <BrandMark />
       <div className="home-actions">
         <button className="home-multi-import" onClick={() => importInput.current?.click()}><Upload size={16} /> Import</button>
         <button className="home-multi-import skill-button" onClick={() => void downloadSkillFile()} title="Download SKILL"><FileJson size={16} /> Download SKILL</button>
@@ -3642,10 +3642,8 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <BrandMark onClick={goHome} />
         <div className="document-title">
-          <span className="live-dot" /> {editingName ? <input className="document-title-input" autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onBlur={saveProjectName} onKeyDown={(event) => { if (event.key === "Enter") saveProjectName(); if (event.key === "Escape") { setNameDraft(project.name); setEditingName(false); } }} /> : <button className="document-name" onClick={() => setEditingName(true)} title="Rename project">{nameDraft}</button>}{" "}
-
+          {editingName ? <input className="document-title-input" autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onBlur={saveProjectName} onKeyDown={(event) => { if (event.key === "Enter") saveProjectName(); if (event.key === "Escape") { setNameDraft(project.name); setEditingName(false); } }} /> : <button className="document-name" onClick={() => setEditingName(true)} title="Rename project">{nameDraft}</button>}{" "}
         </div>
         <div className="top-actions">
           <button className="icon-button" onClick={goHome} title="Home">
