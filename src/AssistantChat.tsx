@@ -100,19 +100,10 @@ function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }>
 
 function toolLabel(name: string) {
   const labels: Record<string, string> = {
-    inspect_diagram: "Inspected diagram",
-    add_node: "Added shape",
-    update_node: "Updated shape",
-    move_nodes: "Repositioned shapes",
-    create_container: "Created layer boundary",
-    move_nodes_to_container: "Grouped shapes",
-    arrange_container: "Arranged container",
-    set_layer_order: "Changed layer order",
-    delete_nodes: "Removed shapes",
-    connect_nodes: "Added connection",
-    update_connection: "Updated connection",
-    delete_connection: "Removed connection",
-    export_diagram_image: "Exported diagram preview",
+    read_skill: "Read diagram skill",
+    read_diagram: "Read diagram",
+    edit_diagram: "Edited diagram",
+    look_diagram: "Viewed diagram",
   };
   return labels[name] ?? `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
 }

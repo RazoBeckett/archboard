@@ -12,6 +12,10 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
+import engineeringDiagramsSkill from "../.agents/skills/engineering-diagrams/SKILL.md?raw";
+import diagramTypesReference from "../.agents/skills/engineering-diagrams/references/diagram-types.md?raw";
+import diagramLayoutReference from "../.agents/skills/engineering-diagrams/references/visual-layout.md?raw";
+import diagramExamplesReference from "../.agents/skills/engineering-diagrams/references/examples.md?raw";
 import {
   beginChatGPTSignIn,
   chatGPTAccessToken,
@@ -25,20 +29,7 @@ import {
 import { idbVolume, openFiles } from "./assistantFiles";
 
 export type AssistantProvider = "openai" | "anthropic" | "groq";
-export type AssistantToolName =
-  | "inspect_diagram"
-  | "add_node"
-  | "update_node"
-  | "move_nodes"
-  | "create_container"
-  | "move_nodes_to_container"
-  | "arrange_container"
-  | "set_layer_order"
-  | "delete_nodes"
-  | "connect_nodes"
-  | "update_connection"
-  | "delete_connection"
-  | "export_diagram_image";
+export type AssistantToolName = "read_diagram" | "edit_diagram" | "look_diagram";
 export type AssistantToolAction = (name: AssistantToolName, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
 export type AssistantView = { entries: ReadonlyArray<{ id: number; kind: string; data?: unknown; model?: ReadonlyArray<{ role: string; content: unknown }> }> };
 
@@ -85,181 +76,90 @@ const textResult = (value: Record<string, unknown>) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
 });
 
+const patchOperationSchema = Type.Object({
+  op: Type.Union(["add", "remove", "replace", "move", "copy", "test"].map((value) => Type.Literal(value))),
+  path: Type.String(),
+  from: Type.Optional(Type.String()),
+  value: Type.Optional(Type.Unknown()),
+});
+
 function createDiagramExtension(projectName: string, dispatch: AssistantToolAction) {
   const invoke = (name: AssistantToolName) => async (args: Record<string, unknown>) => textResult(await dispatch(name, args));
   const tools = [
     defineTool({
-      name: "inspect_diagram",
-      description: "Read the full current diagram, including absolute bounds, container membership, stacking order, node styling, and connection routes. Use this before planning visual edits. Read-only.",
+      name: "read_skill",
+      description: "Read the built-in engineering-diagrams skill or one of its reference files. Use it before creating or revising an engineering diagram.",
       replay: "safe",
-      parameters: Type.Object({}),
-      execute: async (_args, _api, _context) => textResult(await dispatch("inspect_diagram", {})),
-    }),
-    defineTool({
-      name: "export_diagram_image",
-      description: "Render the current diagram as a PNG and return the actual image for visual inspection. Use after layout changes to check spacing, overlaps, alignment, and readability. You can inspect it and then reposition nodes with move_nodes.",
-      replay: "safe",
-      parameters: Type.Object({}),
-      execute: async (_args, _api, _context) => {
-        const result = await dispatch("export_diagram_image", {});
-        const image = typeof result.image === "string" ? result.image : "";
-        if (!image.startsWith("data:image/png;base64,")) {
-          return { content: [{ type: "text" as const, text: JSON.stringify({ ok: false, error: "The diagram image could not be exported." }) }], isError: true };
-        }
-        return {
-          content: [
-            { type: "text" as const, text: `Rendered the current diagram as a PNG (${String(result.width)} × ${String(result.height)} pixels). Inspect the image for overlap, spacing, alignment, and readability before making any further layout changes.` },
-            { type: "image" as const, data: image.slice("data:image/png;base64,".length), mimeType: "image/png" },
-          ],
+      parameters: Type.Object({ file: Type.Optional(Type.String()) }),
+      execute: async (args) => {
+        const files: Record<string, string> = {
+          "SKILL.md": engineeringDiagramsSkill,
+          "references/diagram-types.md": diagramTypesReference,
+          "references/visual-layout.md": diagramLayoutReference,
+          "references/examples.md": diagramExamplesReference,
         };
+        const file = typeof args.file === "string" ? args.file : "SKILL.md";
+        const content = files[file];
+        return content
+          ? textResult({ ok: true, file, content })
+          : textResult({ ok: false, error: `Unknown skill file "${file}".`, availableFiles: Object.keys(files) });
       },
     }),
     defineTool({
-      name: "add_node",
-      description: "Add one labeled Archboard shape, image, line, or container at an optional canvas position. Returns its stable node ID. Use create_container to wrap and group existing shapes.",
+      name: "read_diagram",
+      description: "Read the current diagram JSON exactly as stored: { nodes, edges }, with transient measured, selected, and dragging fields removed. Node positions are relative to parentId, and root nodes use absolute coordinates. Size lives in both style.width/height and data.width/height. Parents appear before their children in the nodes array.",
+      replay: "safe",
+      parameters: Type.Object({}),
+      execute: async (args, _api, _context) => invoke("read_diagram")(args as Record<string, unknown>),
+    }),
+    defineTool({
+      name: "edit_diagram",
+      description: `Apply an RFC 6902 JSON Patch array to the diagram. The editor deep-clones the diagram, applies the patch to the clone, and runs the linter. If the patch fails or the linter returns any errors, nothing changes and all errors are returned. A successful patch commits as one undo entry. Use add, replace, remove, move, copy, and test operations. You can change any field, including whole nodes and edges.
+
+Rules the linter enforces:
+- Node positions are relative to parentId; root nodes use absolute coordinates. Edge waypoints are absolute canvas coordinates.
+- Size lives in both style.width/height and data.width/height, and the two must match.
+- Node ids are unique, edge ids are unique, and every edge source and target exists.
+- parentId must exist, parent chains cannot cycle, and a parent must appear before its children in the nodes array.
+- Child nodes need extent:"parent" and their relative box (x, y, x+width, y+height) must fit inside the parent's width and height.
+- sourceHandle uses top, right, bottom, left, or indexed names such as top-0 or e0. targetHandle uses the same names with a -target suffix. Line nodes use end for source and start for target.
+- markerEnd.color must equal data.stroke.
+- Valid values: data.kind is rectangle, rounded, ellipse, diamond, text, image, container, or line; data.borderStyle is solid or dashed; edge data.route is straight, orthogonal, or free; edge data.arrow is none, single, or double. Other enum fields use the values already present in the diagram.
+- Required node fields are id, position, data.kind, data.label, style.width/height, and data.width/height. Required edge fields are id, source, target, and data.route/arrow/stroke/width.
+- Siblings with the same parent, and root nodes, must not overlap. A container may overlap its own children.
+- A container's zIndex must be lower than its children's zIndex.
+- Transient measured, selected, and dragging fields are ignored on write.
+
+Example patch: {"patch":[{"op":"add","path":"/nodes/-","value":{"id":"cache","type":"shape","position":{"x":420,"y":80},"zIndex":2,"style":{"width":170,"height":76},"data":{"kind":"rounded","label":"Cache","width":170,"height":76,"borderStyle":"solid","align":"center","vertical":"center"}}}]}`,
       replay: "unsafe",
+      parameters: Type.Object({ patch: Type.Array(patchOperationSchema, { minItems: 1 }) }),
+      execute: async (args, _api, _context) => invoke("edit_diagram")(args),
+    }),
+    defineTool({
+      name: "look_diagram",
+      description: "Render at the requested pixel size and scale without fitting to the viewport. Defaults are 1200x800 pixels, scale 1, origin (0,0). The result returns the actual transform mapping canvas coordinates to image pixels and renderer-measured text overflow node IDs.",
+      replay: "safe",
       parameters: Type.Object({
-        label: Type.String({ minLength: 1, maxLength: 160 }),
-        x: Type.Optional(Type.Number()),
-        y: Type.Optional(Type.Number()),
-        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text"), Type.Literal("image"), Type.Literal("container"), Type.Literal("line")])),
-        imageUrl: Type.Optional(Type.String({ maxLength: 2048 })),
+        showIds: Type.Optional(Type.Boolean()),
+        region: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number() })),
+        width: Type.Optional(Type.Number({ minimum: 1, maximum: 8192 })),
+        height: Type.Optional(Type.Number({ minimum: 1, maximum: 8192 })),
+        scale: Type.Optional(Type.Number({ minimum: 0.05, maximum: 8 })),
+        originX: Type.Optional(Type.Number()),
+        originY: Type.Optional(Type.Number()),
+        showReference: Type.Optional(Type.Boolean()),
       }),
-      execute: async (args, _api, _context) => invoke("add_node")(args),
-    }),
-    defineTool({
-      name: "update_node",
-      description: "Edit shape or container properties including colors, typography, size, padding, borders, opacity, clipping, layout, connection-point density, and line style/routing. Only supplied fields change. Use move_nodes for absolute coordinates and container tools for grouping.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        id: Type.String({ minLength: 1, maxLength: 200 }),
-        label: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
-        kind: Type.Optional(Type.Union([Type.Literal("rectangle"), Type.Literal("rounded"), Type.Literal("ellipse"), Type.Literal("diamond"), Type.Literal("text"), Type.Literal("image"), Type.Literal("line")])),
-        fill: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-        border: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-        textColor: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-        borderWidth: Type.Optional(Type.Number({ minimum: 0, maximum: 24 })),
-        borderStyle: Type.Optional(Type.Union([Type.Literal("solid"), Type.Literal("dashed")])),
-        radius: Type.Optional(Type.Number({ minimum: 0, maximum: 120 })),
-        width: Type.Optional(Type.Number({ minimum: 40, maximum: 2000 })),
-        height: Type.Optional(Type.Number({ minimum: 30, maximum: 2000 })),
-        fontSize: Type.Optional(Type.Number({ minimum: 6, maximum: 96 })),
-        fontWeight: Type.Optional(Type.Number({ minimum: 100, maximum: 900 })),
-        fontFamily: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
-        align: Type.Optional(Type.Union([Type.Literal("left"), Type.Literal("center"), Type.Literal("right")])),
-        vertical: Type.Optional(Type.Union([Type.Literal("top"), Type.Literal("center"), Type.Literal("bottom")])),
-        padding: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
-        fillOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
-        borderOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
-        textOpacity: Type.Optional(Type.Number({ minimum: 0, maximum: 100 })),
-        clipContent: Type.Optional(Type.Boolean()),
-        layout: Type.Optional(Type.Union([Type.Literal("free"), Type.Literal("grid"), Type.Literal("horizontal"), Type.Literal("vertical")])),
-        connectionPoints: Type.Optional(Type.Union([Type.Literal(4), Type.Literal(8), Type.Literal(12), Type.Literal(16)])),
-        imageUrl: Type.Optional(Type.String({ maxLength: 2048 })),
-        lineArrow: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("single"), Type.Literal("double")])),
-        lineStroke: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-        lineWidth: Type.Optional(Type.Number({ minimum: 0.5, maximum: 24 })),
-        lineDashed: Type.Optional(Type.Boolean()),
-        lineDash: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
-        lineGap: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
-        lineRoute: Type.Optional(Type.Union([Type.Literal("straight"), Type.Literal("orthogonal"), Type.Literal("free")])),
-      }),
-      execute: async (args, _api, _context) => invoke("update_node")(args),
-    }),
-    defineTool({
-      name: "move_nodes",
-      description: "Move several existing nodes to exact absolute canvas coordinates in one undoable operation. Coordinates are canvas coordinates even for shapes grouped inside containers.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        positions: Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), x: Type.Number(), y: Type.Number() }), { minItems: 1, maxItems: 200 }),
-      }),
-      execute: async (args, _api, _context) => invoke("move_nodes")(args),
-    }),
-    defineTool({
-      name: "create_container",
-      description: "Create a labeled frame around existing nodes and group them inside it. Omit geometry to fit the selected nodes, or supply x/y/width/height to make a full-width layer boundary. Existing connections remain attached; layout free preserves positions.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
-        label: Type.String({ minLength: 1, maxLength: 120 }),
-        x: Type.Optional(Type.Number()),
-        y: Type.Optional(Type.Number()),
-        width: Type.Optional(Type.Number({ minimum: 80, maximum: 10000 })),
-        height: Type.Optional(Type.Number({ minimum: 80, maximum: 10000 })),
-        layout: Type.Optional(Type.Union([Type.Literal("free"), Type.Literal("grid"), Type.Literal("horizontal"), Type.Literal("vertical")])),
-        padding: Type.Optional(Type.Number({ minimum: 16, maximum: 120 })),
-      }),
-      execute: async (args, _api, _context) => invoke("create_container")(args),
-    }),
-    defineTool({
-      name: "move_nodes_to_container",
-      description: "Group existing nodes in a container or ungroup them. A free-layout container preserves positions; grid, horizontal, and vertical containers arrange their children. Set containerId to null to ungroup while preserving canvas coordinates. Containers cannot be nested.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
-        containerId: Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()]),
-      }),
-      execute: async (args, _api, _context) => invoke("move_nodes_to_container")(args),
-    }),
-    defineTool({
-      name: "arrange_container",
-      description: "Apply a container's current free, grid, horizontal, or vertical layout to all its children and resize the boundary to fit.",
-      replay: "unsafe",
-      parameters: Type.Object({ containerId: Type.String({ minLength: 1, maxLength: 200 }) }),
-      execute: async (args, _api, _context) => invoke("arrange_container")(args),
-    }),
-    defineTool({
-      name: "set_layer_order",
-      description: "Change selected nodes' stacking order: front, back, one step forward, or one step backward. Keep containers behind their contents.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }),
-        mode: Type.Union([Type.Literal("front"), Type.Literal("back"), Type.Literal("forward"), Type.Literal("backward")]),
-      }),
-      execute: async (args, _api, _context) => invoke("set_layer_order")(args),
-    }),
-    defineTool({
-      name: "delete_nodes",
-      description: "Delete a user-requested set of nodes and all their connected edges in one undoable operation. The user must have asked for these deletions. Inspect first, identify exact duplicate IDs, and preserve the connected/canonical node.",
-      replay: "unsafe",
-      parameters: Type.Object({ ids: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 200 }) }),
-      execute: async (args, _api, _context) => invoke("delete_nodes")(args),
-    }),
-    defineTool({
-      name: "connect_nodes",
-      description: "Connect two existing nodes by stable ID. Returns the new edge ID.",
-      replay: "unsafe",
-      parameters: Type.Object({ source: Type.String({ minLength: 1, maxLength: 200 }), target: Type.String({ minLength: 1, maxLength: 200 }), label: Type.Optional(Type.String({ maxLength: 120 })) }),
-      execute: async (args, _api, _context) => invoke("connect_nodes")(args),
-    }),
-    defineTool({
-      name: "update_connection",
-      description: "Edit an existing connection's label, routing (straight, orthogonal, or curved), arrowheads, stroke color, width, and dash style using its stable ID. Only supplied fields change.",
-      replay: "unsafe",
-      parameters: Type.Object({
-        id: Type.String({ minLength: 1, maxLength: 200 }),
-        label: Type.Optional(Type.String({ maxLength: 120 })),
-        route: Type.Optional(Type.Union([Type.Literal("straight"), Type.Literal("orthogonal"), Type.Literal("free")])),
-        arrow: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("single"), Type.Literal("double")])),
-        stroke: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-        width: Type.Optional(Type.Number({ minimum: 0.5, maximum: 24 })),
-        dashed: Type.Optional(Type.Boolean()),
-        dash: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
-        gap: Type.Optional(Type.Number({ minimum: 1, maximum: 40 })),
-      }),
-      execute: async (args, _api, _context) => invoke("update_connection")(args),
-    }),
-    defineTool({
-      name: "delete_connection",
-      description: "Delete one existing connection by its stable ID when the user asks to remove it.",
-      replay: "unsafe",
-      parameters: Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }) }),
-      execute: async (args, _api, _context) => invoke("delete_connection")(args),
+      execute: async (args, _api, _context) => {
+        const result = await dispatch("look_diagram", args);
+        const image = typeof result.image === "string" ? result.image : "";
+        if (!image.startsWith("data:image/png;base64,")) return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: true };
+        return { content: [{ type: "text" as const, text: JSON.stringify({ ...result, image: undefined }) }, { type: "image" as const, data: image.slice("data:image/png;base64,".length), mimeType: "image/png" }] };
+      },
     }),
   ];
   return defineExtension({
     name: "archboard-diagram",
-    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. The current document is "${projectName}". You have tools for the full set of diagram operations: inspect absolute geometry, containers, stacking order, styles, and connector routes; create, group, resize, restyle, and arrange containers; move multiple nodes in canvas coordinates; update shape styling, text, dimensions, and line properties; manage connector routes, arrows, stroke, and dash styles; delete requested nodes; and export a rendered PNG for visual review. For visual cleanup, inspect first, export the starting image when useful, plan the edits, use containers and layers where appropriate, fix overlaps and connector crossings, then export again and inspect the result. Continue adjusting until the layout is visually clear and matches the user's reference as closely as Archboard's shapes allow. Do not claim a tool limitation without checking available tools. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report completed changes and any remaining visual differences plainly.`, { tag: false })],
+    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. When creating or revising an engineering diagram, first read_skill "SKILL.md", then load the relevant diagram-type, visual-layout, and example references. Follow that workflow. The current document is "${projectName}". Use read_diagram before edits. Use edit_diagram with an RFC 6902 JSON Patch array for all edits. Node positions are relative to parentId; root nodes and edge waypoints use absolute canvas coordinates. Use data.kind "container" for a layer boundary. For connectors, use data.waypoints to control bends and data.labelPosition (0 to 1) plus data.labelOffset to place labels along the path. The linter rejects the whole patch and returns every error when a rule is broken, so fix all errors and retry. Use look_diagram with explicit output width, height, scale, and origin or region. Its transform maps canvas coordinates to image pixels. When recreating or revising a reference, treat the first render as a draft. Keep iterating until edit_diagram succeeds, rendererLint reports no text overflow, and look_diagram visually matches the reference. If the reference is absent or a problem cannot be resolved without changing intended content, state that limitation rather than claiming completion. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report changes and unresolved visual differences plainly.`, { tag: false })],
     tools,
   });
 }

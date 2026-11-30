@@ -21,6 +21,7 @@
     "@xyflow/react": "^12.8.6",
     "better-sqlite3": "^13.2.0",
     "dompurify": "^3.2.6",
+    "fast-json-patch": "^3.1.2",
     "fflate": "^0.8.3",
     "html-to-image": "^1.11.13",
     "jose": "^6.2.18",

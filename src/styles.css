@@ -1140,6 +1140,14 @@ h2 {
 .react-flow__edge path {
   cursor: pointer;
 }
+.diagram-reference-layer {
+  display: block;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  pointer-events: none;
+  user-select: none;
+}
 .react-flow__edgelabel-renderer { z-index: 1000 !important; pointer-events: none; }
 .edge-selected path {
   stroke-width: 3;
