@@ -3643,8 +3643,9 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     <main className="app-shell">
       <header className="topbar">
         <div className="document-title">
-          {editingName ? <input className="document-title-input" autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onBlur={saveProjectName} onKeyDown={(event) => { if (event.key === "Enter") saveProjectName(); if (event.key === "Escape") { setNameDraft(project.name); setEditingName(false); } }} /> : <button className="document-name" onClick={() => setEditingName(true)} title="Rename project">{nameDraft}</button>}{" "}
-          <button className="icon-button" type="button" onClick={() => setEditingName(true)} title="Rename project" aria-label="Rename project"><Pencil size={14} /></button>
+          <div className="document-name-group">
+            {editingName ? <input className="document-title-input" autoFocus value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onBlur={saveProjectName} onKeyDown={(event) => { if (event.key === "Enter") saveProjectName(); if (event.key === "Escape") { setNameDraft(project.name); setEditingName(false); } }} /> : <><button className="document-name" onClick={() => setEditingName(true)} title="Rename project">{nameDraft}</button><button className="document-edit" type="button" onClick={() => setEditingName(true)} title="Rename project" aria-label="Rename project"><Pencil size={13} /></button></>}
+          </div>
         </div>
         <div className="top-actions">
           <button className="icon-button" onClick={goHome} title="Home">

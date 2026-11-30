@@ -130,13 +130,49 @@ button {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 0;
   color: #415762;
   font-size: 13px;
 }
-.document-name { padding: 3px 5px; color: #415762; border: 1px solid transparent; border-radius: 3px; font-size: 13px; }
-.document-name:hover { background: #f4f8f9; border-color: #d8e4e6; }
-.document-title-input { width: min(300px, 30vw); padding: 4px 6px; color: #314e58; background: #fff; border: 1px solid #7db8c2; border-radius: 3px; outline: none; font-size: 13px; }
+.document-name-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #fff;
+}
+.document-name-group:hover {
+  border-color: #b9dce1;
+  background: #f4f8f9;
+}
+.document-name-group:focus-within {
+  border-color: #7db8c2;
+  box-shadow: 0 0 0 2px rgb(125 184 194 / 22%);
+}
+.document-name {
+  padding: 4px 10px;
+  color: #415762;
+  border: none;
+  border-right: 1px solid transparent;
+  background: transparent;
+  font-size: 13px;
+  text-align: left;
+  cursor: text;
+}
+.document-name:hover { background: transparent; border-color: transparent; }
+.document-edit {
+  width: 30px;
+  height: 100%;
+  padding: 0;
+  color: #8fb2b8;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.document-edit:hover { color: #0c5d70; background: #eef7f8; }
+.document-title-input { width: min(300px, 30vw); padding: 4px 8px; color: #314e58; background: #fff; border: none; outline: none; font-size: 13px; text-align: left; }
 .live-dot {
   width: 7px;
   height: 7px;
