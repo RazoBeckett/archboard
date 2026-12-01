@@ -187,11 +187,13 @@ type AssistantInstance = {
   stop(): Promise<void>;
   close(): Promise<void>;
 };
-let instance: AssistantInstance | undefined;
+const instances = new Map<string, AssistantInstance>();
 
-export async function openArchboardAssistant(options: { projectName: string; dispatch: AssistantToolAction; onView: (view: AssistantView) => void }): Promise<AssistantInstance> {
-  if (instance) return instance;
-  const lockName = "archboard-pi-durable-assistant-v1";
+export async function openArchboardAssistant(options: { projectId: string; projectName: string; dispatch: AssistantToolAction; onView: (view: AssistantView) => void }): Promise<AssistantInstance> {
+  const existing = instances.get(options.projectId);
+  if (existing) return existing;
+  const storageName = `archboard-pi-durable-assistant-v1-${encodeURIComponent(options.projectId)}`;
+  const lockName = `${storageName}-lock`;
   let releaseLock: (() => void) | undefined;
   let acquireLock: (() => void) | undefined;
   const lockReady = new Promise<void>((resolve) => { acquireLock = resolve; });
@@ -209,7 +211,7 @@ export async function openArchboardAssistant(options: { projectName: string; dis
   let volume: Awaited<ReturnType<typeof idbVolume>> | undefined;
   let harness: Harness | undefined;
   try {
-    volume = await idbVolume("archboard-pi-durable-v1");
+    volume = await idbVolume(storageName);
     const fs = await openFiles(volume);
     const models = buildModels();
     const registry = createRegistry();
@@ -264,7 +266,7 @@ export async function openArchboardAssistant(options: { projectName: string; dis
         volume?.close();
         releaseLock?.();
         await lockRequest;
-        instance = undefined;
+        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
       },
       async forget() {
         unsubscribeView();
@@ -274,10 +276,10 @@ export async function openArchboardAssistant(options: { projectName: string; dis
         await volume?.destroy();
         releaseLock?.();
         await lockRequest;
-        instance = undefined;
+        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
       },
     };
-    instance = opened;
+    instances.set(options.projectId, opened);
     return opened;
   } catch (error) {
     volume?.close();

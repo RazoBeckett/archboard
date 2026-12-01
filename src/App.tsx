@@ -2871,7 +2871,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     try {
       const module = assistantModuleRef.current ?? await import("./assistantAgent");
       assistantModuleRef.current = module;
-      const agent = await module.openArchboardAssistant({ projectName: project.name, dispatch: (name, args) => dispatchAssistantTool(name, args), onView: (view) => {
+      const agent = await module.openArchboardAssistant({ projectId: project.id, projectName: project.name, dispatch: (name, args) => dispatchAssistantTool(name, args), onView: (view) => {
         const next: ChatMessage[] = [];
         for (const entry of view.entries) {
           for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
