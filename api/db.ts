@@ -1,9 +1,13 @@
-import { createClient, type Client, type InArgs, type ResultSet, type Row } from "@tursodatabase/serverless/compat";
+import { connect, type BatchStatement, type Connection } from "@tursodatabase/serverless";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ensureSchema } from "./schema";
 
-let client: Client | undefined;
+type ResultSet = Awaited<ReturnType<Connection["batch"]>>[number];
+type Row = ResultSet["rows"][number];
+type InArgs = NonNullable<Exclude<BatchStatement, string>["args"]>;
+
+let client: Connection | undefined;
 let schemaPromise: Promise<void> | undefined;
 let localEnvLoaded = false;
 const tursoEnvNames = new Set(["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"]);
@@ -38,7 +42,7 @@ function requiredEnv(name: string) {
 
 export async function getDb() {
   if (!client) {
-    client = createClient({
+    client = connect({
       url: requiredEnv("TURSO_DATABASE_URL"),
       authToken: requiredEnv("TURSO_AUTH_TOKEN"),
     });
@@ -52,7 +56,8 @@ export async function getDb() {
 }
 
 export async function execute(sql: string, args: InArgs = []): Promise<ResultSet> {
-  return (await getDb()).execute(sql, args);
+  const [result] = await (await getDb()).batch([{ sql, args }]);
+  return result;
 }
 
 export function row<T extends Record<string, unknown>>(value: Row | undefined): T | undefined {

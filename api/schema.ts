@@ -1,4 +1,4 @@
-import type { Client } from "@tursodatabase/serverless/compat";
+import type { Connection } from "@tursodatabase/serverless";
 
 const schemaStatements = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -56,6 +56,6 @@ const schemaStatements = [
   "CREATE INDEX IF NOT EXISTS idx_project_live_shares_share ON project_live_shares(share_id, enabled)",
 ];
 
-export async function ensureSchema(client: Client) {
+export async function ensureSchema(client: Connection) {
   await client.batch(schemaStatements, { mode: "write" });
 }
