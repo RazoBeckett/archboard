@@ -5,6 +5,7 @@ import { create } from "zustand";
 import DOMPurify from "dompurify";
 import { deflateCompress, deflateDecompress, type CompressedProject } from "./compression";
 import { huffmanDecompress, type HuffmanCompressed } from "./huffman";
+import { applyDiagramPatch, readDiagram, type Diagram, type DiagramReference } from "./diagram";
 import {
   addEdge,
   Background,
@@ -18,6 +19,7 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  ViewportPortal,
   reconnectEdge,
   SelectionMode,
   useEdgesState,
@@ -88,8 +90,11 @@ import {
   Undo2,
   Upload,
   Waypoints,
+  MessageCircle,
+  Settings2,
   X,
 } from "lucide-react";
+import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -150,6 +155,9 @@ type NodeData = {
   lineRoute?: "straight" | "orthogonal" | "free";
   lineLabelDirection?: "horizontal" | "along" | "vertical";
   lineLabelHtml?: boolean;
+  wrapMode?: "wrap" | "nowrap" | "break-word";
+  lineHeight?: number;
+  labelPadding?: number;
 };
 type EdgeData = {
   route: "straight" | "orthogonal" | "free";
@@ -172,11 +180,16 @@ type EdgeData = {
   labelFontSize?: number;
   labelFontWeight?: number;
   labelAlign?: "left" | "center" | "right";
+  waypoints?: { x: number; y: number }[];
+  labelPosition?: number;
+  labelOffset?: { x: number; y: number };
+  labelLineHeight?: number;
 };
 type Theme = { name: string; fill: string; border: string; text: string };
-type DiagramSnapshot = { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] };
+type DiagramSnapshot = { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[]; referenceImage?: DiagramReference | null };
 type Project = DiagramSnapshot & { id: string; name: string; createdAt: number; updatedAt: number; presentation?: boolean };
 type CanvasFlow = Pick<ReactFlowInstance, "getViewport" | "setViewport">;
+type AssistantRenderOptions = { width?: number; height?: number; scale?: number; originX?: number; originY?: number };
 type WheelEventWithLegacyDeltas = WheelEvent & { wheelDeltaY?: number };
 const clampZoom = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 function isTrackpadWheel(event: WheelEvent) {
@@ -237,12 +250,14 @@ function useCanvasWheelNavigation(reactFlow: CanvasFlow, target: { current: HTML
     };
   }, [maxZoom, minZoom, reactFlow, target]);
 }
-const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
-  if (node.data.kind !== "diamond") return node;
-  const width = Number(node.style?.width ?? node.data.width ?? 120), height = Number(node.style?.height ?? node.data.height ?? 120), size = Math.max(60, width, height);
-  return { ...node, style: { ...node.style, width: size, height: size }, data: { ...node.data, width: size, height: size } };
-};
 const shapeKinds = new Set<ShapeKind>(["rectangle", "rounded", "ellipse", "diamond", "text", "image", "container", "line"]);
+const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
+  const kind = shapeKinds.has(node.data?.kind) ? node.data.kind : "rectangle";
+  const data = { ...baseData(kind), ...node.data, kind };
+  if (kind !== "diamond") return { ...node, type: node.type ?? "shape", data };
+  const width = Number(node.style?.width ?? node.data.width ?? 120), height = Number(node.style?.height ?? node.data.height ?? 120), size = Math.max(60, width, height);
+  return { ...node, type: node.type ?? "shape", style: { ...node.style, width: size, height: size }, data: { ...data, width: size, height: size } };
+};
 function normalizeDiagramNodes(input: unknown[]): Node<NodeData>[] {
   return input.map((raw, index) => {
     if (!raw || typeof raw !== "object") throw new Error(`Node ${index + 1} must be an object.`);
@@ -261,16 +276,18 @@ function normalizeDiagramEdges(input: unknown[]): Edge<EdgeData>[] {
     const edge = raw as Partial<Edge<EdgeData>>;
     if (typeof edge.id !== "string" || !edge.id || typeof edge.source !== "string" || typeof edge.target !== "string") throw new Error(`Edge ${index + 1} is missing an id, source, or target.`);
     const sourceData = edge.data && typeof edge.data === "object" ? edge.data as Partial<EdgeData> : {};
-    const data: EdgeData = { route: "straight", arrow: "single", stroke: "#27576B", width: 1.5, dashed: false, dash: 6, gap: 5, ...sourceData };
+    const data: EdgeData = { route: "straight", arrow: "single", stroke: "#27576B", width: 1.5, dashed: false, dash: 6, gap: 5, labelPosition: 0.5, labelOffset: { x: 0, y: 0 }, waypoints: [], ...sourceData };
     return { ...edge, type: edge.type ?? "smart", data } as Edge<EdgeData>;
   });
 }
 type DiagramState = {
   nodes: Node<NodeData>[];
   edges: Edge<EdgeData>[];
+  referenceImage: DiagramReference | null;
   past: DiagramSnapshot[];
   future: DiagramSnapshot[];
   setDiagram: (nodes: Node<NodeData>[], edges: Edge<EdgeData>[]) => void;
+  setReferenceImage: (referenceImage: DiagramReference | null) => void;
   snapshot: () => void;
   undo: () => DiagramSnapshot | null;
   redo: () => DiagramSnapshot | null;
@@ -331,6 +348,8 @@ const baseData = (kind: ShapeKind, label?: string): NodeData => ({
   align: kind === "text" ? "left" : "center",
   vertical: "center",
   padding: 12,
+  wrapMode: "wrap",
+  lineHeight: 1.35,
   layout: kind === "container" ? "grid" : "free",
   connectionPoints: 4,
   imageUrl: "https://placehold.co/640x360/e8f7f8/176b7d?text=Image",
@@ -641,6 +660,23 @@ async function downloadSkillFile() {
   const anchor = document.createElement("a"); anchor.href = href; anchor.download = "SKILL.md"; anchor.click(); URL.revokeObjectURL(href);
 }
 const inspectorTabKey = "archboard-inspector-tab";
+type AssistantProvider = "openai" | "anthropic" | "groq";
+const assistantModels: Record<AssistantProvider, string[]> = { openai: ["gpt-4o-mini"], anthropic: ["claude-3-5-haiku-latest"], groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"] };
+function assistantTextParts(text: string): ChatPart[] {
+  const blocks = text.split(/\n\[Attached file: ([^\]]+)\]\n/);
+  if (blocks.length === 1) return text ? [{ type: "text", text }] : [];
+  const parts: ChatPart[] = [];
+  if (blocks[0]) parts.push({ type: "text", text: blocks[0].replace(/\n+$/, "") });
+  for (let index = 1; index + 1 < blocks.length; index += 2) {
+    const fileText = blocks[index + 1].split(/\n\[End attached file\]/)[0] ?? "";
+    parts.push({ type: "file", name: blocks[index], mimeType: "text/plain", size: new TextEncoder().encode(fileText).length });
+  }
+  return parts;
+}
+function assistantContentParts(content: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(content)) return content.filter((part): part is Record<string, unknown> => Boolean(part && typeof part === "object"));
+  return content && typeof content === "object" ? [content as Record<string, unknown>] : [];
+}
 const inspectorScrollKey = "archboard-inspector-scroll";
 type InspectorTab = "text" | "appearance" | "themes" | "connector";
 const inspectorTabValues: InspectorTab[] = ["text", "appearance", "themes", "connector"];
@@ -1012,16 +1048,18 @@ function readViewProject(hash: string): Project | null {
 const useDiagram = create<DiagramState>((set, get) => ({
   nodes: loadSavedDiagram().nodes,
   edges: loadSavedDiagram().edges,
+  referenceImage: null,
   past: [],
   future: [],
   snapshot: () => {
     const s = get();
     set({
-      past: [...s.past.slice(-30), { nodes: s.nodes, edges: s.edges }],
+      past: [...s.past.slice(-30), { nodes: s.nodes, edges: s.edges, referenceImage: s.referenceImage }],
       future: [],
     });
   },
   setDiagram: (nodes, edges) => set({ nodes, edges }),
+  setReferenceImage: (referenceImage) => set({ referenceImage }),
   undo: () => {
     const s = get();
     const previous = s.past.at(-1);
@@ -1029,8 +1067,9 @@ const useDiagram = create<DiagramState>((set, get) => ({
     set({
       nodes: previous.nodes,
       edges: previous.edges,
+      referenceImage: previous.referenceImage ?? null,
       past: s.past.slice(0, -1),
-      future: [{ nodes: s.nodes, edges: s.edges }, ...s.future],
+      future: [{ nodes: s.nodes, edges: s.edges, referenceImage: s.referenceImage }, ...s.future],
     });
     return previous;
   },
@@ -1041,15 +1080,59 @@ const useDiagram = create<DiagramState>((set, get) => ({
     set({
       nodes: next.nodes,
       edges: next.edges,
+      referenceImage: next.referenceImage ?? null,
       future: s.future.slice(1),
-      past: [...s.past, { nodes: s.nodes, edges: s.edges }],
+      past: [...s.past, { nodes: s.nodes, edges: s.edges, referenceImage: s.referenceImage }],
     });
     return next;
   },
 }));
 
+function ReferenceImageLayer({ reference, visible, onDimensions }: { reference: DiagramReference | null; visible: boolean; onDimensions: (width: number, height: number) => void }) {
+  if (!reference || !visible) return null;
+  return <ViewportPortal>
+    <img
+      className="diagram-reference-layer"
+      src={reference.src}
+      alt=""
+      draggable={false}
+      style={{
+        position: "absolute",
+        left: reference.position.x,
+        top: reference.position.y,
+        ...(reference.width && reference.height ? { width: reference.width, height: reference.height } : {}),
+        opacity: reference.opacity,
+        objectFit: "fill",
+        pointerEvents: "none",
+        userSelect: "none",
+        zIndex: -1,
+      }}
+      onLoad={(event) => {
+        const image = event.currentTarget;
+        if (image.naturalWidth !== reference.width || image.naturalHeight !== reference.height) onDimensions(image.naturalWidth, image.naturalHeight);
+      }}
+    />
+  </ViewportPortal>;
+}
+
+function getTextOverflowNodeIds(root: HTMLElement | null) {
+  if (!root) return [];
+  return [...root.querySelectorAll<HTMLElement>(".react-flow__node[data-id]")].flatMap((node) => {
+    const copy = node.querySelector<HTMLElement>(".node-copy");
+    if (!copy) return [];
+    const nodeRect = node.querySelector<HTMLElement>(".diagram-node")?.getBoundingClientRect() ?? node.getBoundingClientRect();
+    const copyRect = copy.getBoundingClientRect();
+    const overflow = copy.scrollWidth > copy.clientWidth + 1 || copy.scrollHeight > copy.clientHeight + 1 ||
+      copyRect.left < nodeRect.left - 1 || copyRect.right > nodeRect.right + 1 ||
+      copyRect.top < nodeRect.top - 1 || copyRect.bottom > nodeRect.bottom + 1;
+    const id = node.dataset.id;
+    return overflow && id ? [id] : [];
+  });
+}
+
 function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const update = useDiagram((s) => s.setDiagram);
+  const snapshot = useDiagram((s) => s.snapshot);
   const nodes = useDiagram((s) => s.nodes),
     edges = useDiagram((s) => s.edges);
   const updateNodeInternals = useUpdateNodeInternals();
@@ -1109,20 +1192,21 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
             : data.vertical === "bottom"
               ? "flex-end"
               : "center",
-         padding: data.kind === "line" ? 0 : `${data.padding}px ${data.paddingX ?? data.padding}px`,
+          lineHeight: data.lineHeight ?? 1.35,
+          padding: data.kind === "line" ? 0 : `${data.labelPadding ?? data.paddingY ?? data.padding}px ${data.labelPadding ?? data.paddingX ?? data.padding}px`,
         overflow: data.kind === "container" && data.clipContent ? "hidden" : "visible",
       }}
      >
         {data.kind === "line" && <div className="line-face" aria-hidden="true"><span className="line-stroke" style={{ left: lineStart, right: lineWidth - lineEnd, top: "50%", borderTopWidth: data.lineWidth, borderTopStyle: data.lineDashed ? "dashed" : "solid", borderTopColor: data.lineStroke }} />{data.lineArrow !== "none" && <span className="line-arrow line-arrow-end" style={{ borderLeftColor: data.lineStroke }} />}{data.lineArrow === "double" && <span className="line-arrow line-arrow-start" style={{ borderLeftColor: data.lineStroke }} />}</div>}
-        {data.kind === "line" && data.label && <div className="line-label-box node-copy" style={{ background: rgba(data.fill, data.fillOpacity), borderColor: rgba(data.border, data.borderOpacity), borderWidth: data.borderWidth, borderStyle: data.borderStyle, borderRadius: data.radius, color: rgba(data.textColor, data.textOpacity), fontFamily: data.fontFamily, fontSize: data.fontSize, fontWeight: data.fontWeight, textAlign: data.align, padding: `${data.padding}px ${data.paddingX ?? data.padding}px` }} contentEditable suppressContentEditableWarning dangerouslySetInnerHTML={{ __html: data.lineLabelHtml ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />") }} onBlur={(event) => updateLabel(data.lineLabelHtml ? event.currentTarget.innerHTML : event.currentTarget.textContent || "")} />}
+         {data.kind === "line" && data.label && <div className="line-label-box node-copy" style={{ background: rgba(data.fill, data.fillOpacity), borderColor: rgba(data.border, data.borderOpacity), borderWidth: data.borderWidth, borderStyle: data.borderStyle, borderRadius: data.radius, color: rgba(data.textColor, data.textOpacity), fontFamily: data.fontFamily, fontSize: data.fontSize, fontWeight: data.fontWeight, textAlign: data.align, padding: `${data.labelPadding ?? data.padding}px`, lineHeight: data.lineHeight ?? 1.35, whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap", overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal" }} contentEditable suppressContentEditableWarning dangerouslySetInnerHTML={{ __html: data.lineLabelHtml ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />") }} onBlur={(event) => updateLabel(data.lineLabelHtml ? event.currentTarget.innerHTML : event.currentTarget.textContent || "")} />}
         {data.kind === "diamond" && <svg className="diamond-face" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,1 99,50 50,99 1,50" fill={rgba(data.fill, data.fillOpacity)} stroke={rgba(data.border, data.borderOpacity)} strokeWidth={Math.max(1, data.borderWidth * 2)} strokeDasharray={data.borderStyle === "dashed" ? `${data.dashLength ?? 8} ${data.dashGap ?? 5}` : undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" /></svg>}
        {data.kind === "container" && data.borderWidth > 0 && (
         <svg className="container-border" aria-hidden="true" width="100%" height="100%" preserveAspectRatio="none">
           <rect
             x={data.borderWidth / 2}
             y={data.borderWidth / 2}
-            width={`calc(100% - ${data.borderWidth}px)`}
-            height={`calc(100% - ${data.borderWidth}px)`}
+            width="100%"
+            height="100%"
             rx={data.radius}
             fill="none"
             stroke={rgba(data.border, data.borderOpacity)}
@@ -1142,28 +1226,14 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           minHeight={32}
           color="#1c8da5"
           lineStyle={{ borderStyle: "dashed" }}
-          onResizeEnd={(_, params) =>
-            update(
-              nodes.map((n) =>
-                n.id === id
-                  ? {
-                      ...n,
-                      data: {
-                        ...n.data,
-                        width: n.data.kind === "diamond" ? Math.max(60, Math.abs(params.width - Number(n.style?.width ?? n.data.width ?? 120)) >= Math.abs(params.height - Number(n.style?.height ?? n.data.height ?? 120)) ? params.width : params.height) : params.width,
-                        height: n.data.kind === "diamond" ? Math.max(60, Math.abs(params.width - Number(n.style?.width ?? n.data.width ?? 120)) >= Math.abs(params.height - Number(n.style?.height ?? n.data.height ?? 120)) ? params.width : params.height) : params.height,
-                      },
-                      style: {
-                        ...n.style,
-                        width: n.data.kind === "diamond" ? Math.max(60, Math.abs(params.width - Number(n.style?.width ?? n.data.width ?? 120)) >= Math.abs(params.height - Number(n.style?.height ?? n.data.height ?? 120)) ? params.width : params.height) : params.width,
-                        height: n.data.kind === "diamond" ? Math.max(60, Math.abs(params.width - Number(n.style?.width ?? n.data.width ?? 120)) >= Math.abs(params.height - Number(n.style?.height ?? n.data.height ?? 120)) ? params.width : params.height) : params.height,
-                      },
-                    }
-                  : n,
-              ),
-              edges,
-            )
-          }
+          onResizeEnd={(_, params) => {
+            const node = nodes.find((item) => item.id === id);
+            if (!node) return;
+            const width = node.data.kind === "diamond" ? Math.max(60, Math.abs(params.width - Number(node.style?.width ?? node.data.width ?? 120)) >= Math.abs(params.height - Number(node.style?.height ?? node.data.height ?? 120)) ? params.width : params.height) : params.width;
+            const height = node.data.kind === "diamond" ? width : params.height;
+            snapshot();
+            update(nodes.map((item) => item.id === id ? { ...item, style: { ...item.style, width, height }, data: { ...item.data, width, height } } : item), edges);
+          }}
         />
       )}
       {data.kind === "line" ? (
@@ -1180,7 +1250,7 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
       {data.kind !== "line" && !(data.kind === "image" && !data.label.trim()) && <div
         ref={input}
         className="node-copy"
-        style={data.kind === "image" ? { display: "flex", flex: "1 1 auto", width: "auto", minWidth: 0, minHeight: 0, alignItems: textAlignItems, justifyContent: textJustifyContent } : undefined}
+         style={{ whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap", overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal", lineHeight: data.lineHeight ?? 1.35, ...(data.kind === "image" ? { display: "flex", flex: "1 1 auto", width: "auto", minWidth: 0, minHeight: 0, alignItems: textAlignItems, justifyContent: textJustifyContent } : {}) }}
         contentEditable
         suppressContentEditableWarning
          dangerouslySetInnerHTML={{ __html: content }}
@@ -1235,21 +1305,32 @@ function SmartEdge({
     ? [lineSource, { x: lineSource.x, y: midY }, { x: lineTarget.x, y: midY }, lineTarget]
     : [lineSource, { x: midX, y: lineSource.y }, { x: midX, y: lineTarget.y }, lineTarget];
   const orthogonalPath = orthogonalPoints.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
-  const path = data?.route === "orthogonal" ? orthogonalPath : data?.route === "free" ? `M ${lineSource.x} ${lineSource.y} C ${controlOne.x} ${controlOne.y}, ${controlTwo.x} ${controlTwo.y}, ${lineTarget.x} ${lineTarget.y}` : `M ${lineSource.x} ${lineSource.y} L ${lineTarget.x} ${lineTarget.y}`;
-  const labelX = data?.route === "orthogonal" ? midX : data?.route === "free" ? (lineSource.x + 2 * controlOne.x + 2 * controlTwo.x + lineTarget.x) / 6 : lineSource.x + (lineTarget.x - lineSource.x) / 2;
-  const labelY = data?.route === "orthogonal" ? (lineSource.y + lineTarget.y) / 2 - 10 : data?.route === "free" ? (lineSource.y + 2 * controlOne.y + 2 * controlTwo.y + lineTarget.y) / 6 - 12 : lineSource.y + (lineTarget.y - lineSource.y) / 2 - 8;
-  const orthogonalEnd = orthogonalPoints[orthogonalPoints.length - 1], orthogonalBeforeEnd = orthogonalPoints[orthogonalPoints.length - 2], orthogonalAfterStart = orthogonalPoints[1];
-  const endAngle = data?.route === "orthogonal"
-    ? Math.atan2(orthogonalEnd.y - orthogonalBeforeEnd.y, orthogonalEnd.x - orthogonalBeforeEnd.x) * 180 / Math.PI
+  const bezierPoints = Array.from({ length: 33 }, (_, index) => {
+    const t = index / 32, inverse = 1 - t;
+    return {
+      x: inverse ** 3 * lineSource.x + 3 * inverse ** 2 * t * controlOne.x + 3 * inverse * t ** 2 * controlTwo.x + t ** 3 * lineTarget.x,
+      y: inverse ** 3 * lineSource.y + 3 * inverse ** 2 * t * controlOne.y + 3 * inverse * t ** 2 * controlTwo.y + t ** 3 * lineTarget.y,
+    };
+  });
+  const explicitWaypoints = data?.waypoints?.length ? data.waypoints : undefined;
+  const routePoints = explicitWaypoints ? [lineSource, ...explicitWaypoints, lineTarget] : data?.route === "orthogonal" ? orthogonalPoints : data?.route === "free" ? bezierPoints : [lineSource, lineTarget];
+  const path = explicitWaypoints || data?.route === "orthogonal"
+    ? routePoints.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
     : data?.route === "free"
-      ? Math.atan2(lineTarget.y - controlTwo.y, lineTarget.x - controlTwo.x) * 180 / Math.PI
-      : Math.atan2(lineTarget.y - lineSource.y, lineTarget.x - lineSource.x) * 180 / Math.PI;
-  const startAngle = data?.route === "orthogonal"
-    ? Math.atan2(orthogonalAfterStart.y - lineSource.y, orthogonalAfterStart.x - lineSource.x) * 180 / Math.PI
-    : data?.route === "free"
-      ? Math.atan2(controlOne.y - lineSource.y, controlOne.x - lineSource.x) * 180 / Math.PI
-      : endAngle + 180;
-  const labelAngle = data?.labelDirection === "vertical" ? 90 : data?.labelDirection === "along" ? Math.atan2(lineTarget.y - lineSource.y, lineTarget.x - lineSource.x) * 180 / Math.PI : 0;
+      ? `M ${lineSource.x} ${lineSource.y} C ${controlOne.x} ${controlOne.y}, ${controlTwo.x} ${controlTwo.y}, ${lineTarget.x} ${lineTarget.y}`
+      : `M ${lineSource.x} ${lineSource.y} L ${lineTarget.x} ${lineTarget.y}`;
+  const segmentLengths = routePoints.slice(1).map((point, index) => Math.hypot(point.x - routePoints[index].x, point.y - routePoints[index].y));
+  const totalLength = segmentLengths.reduce((total, length) => total + length, 0);
+  let remaining = totalLength * Math.max(0, Math.min(1, data?.labelPosition ?? 0.5)), labelSegment = 0;
+  while (labelSegment < segmentLengths.length - 1 && remaining > segmentLengths[labelSegment]) remaining -= segmentLengths[labelSegment++];
+  const segmentLength = segmentLengths[labelSegment] || 1, segmentStart = routePoints[labelSegment], segmentEnd = routePoints[labelSegment + 1] ?? lineTarget;
+  const labelFraction = remaining / segmentLength, labelOffset = data?.labelOffset ?? { x: 0, y: 0 };
+  const labelX = segmentStart.x + (segmentEnd.x - segmentStart.x) * labelFraction + labelOffset.x;
+  const labelY = segmentStart.y + (segmentEnd.y - segmentStart.y) * labelFraction + labelOffset.y;
+  const firstPoint = routePoints[1] ?? lineTarget, lastPoint = routePoints.at(-2) ?? lineSource;
+  const endAngle = Math.atan2(lineTarget.y - lastPoint.y, lineTarget.x - lastPoint.x) * 180 / Math.PI;
+  const startAngle = Math.atan2(firstPoint.y - lineSource.y, firstPoint.x - lineSource.x) * 180 / Math.PI;
+  const labelAngle = data?.labelDirection === "vertical" ? 90 : data?.labelDirection === "along" ? Math.atan2(segmentEnd.y - segmentStart.y, segmentEnd.x - segmentStart.x) * 180 / Math.PI : 0;
   const arrow = (x: number, y: number, angle: number) => (
     <polygon
       points="0,0 -12,-6 -12,6"
@@ -1295,8 +1376,8 @@ function SmartEdge({
                borderRadius: data?.labelRadius ?? 0,
                padding: `${data?.labelPadding ?? 3}px ${Math.max(4, (data?.labelPadding ?? 3) + 3)}px`,
                fontFamily: data?.labelFontFamily ?? "DM Mono",
-               fontSize: data?.labelFontSize ?? 10,
-               lineHeight: 1.25,
+                fontSize: data?.labelFontSize ?? 10,
+                lineHeight: data?.labelLineHeight ?? 1.25,
                height: "auto",
                minHeight: "auto",
                whiteSpace: "pre-wrap",
@@ -1315,7 +1396,7 @@ function SmartEdge({
                   ),
                 );
             }}
-          ><span className="edge-label-text" style={{ display: "inline-block", width: "max-content", maxWidth: "none", lineHeight: 1.25 }}>{data.labelHtml ? <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }} /> : data.label}</span></div>
+          ><span className="edge-label-text" style={{ display: "inline-block", width: "max-content", maxWidth: "none", lineHeight: data.labelLineHeight ?? 1.25 }}>{data.labelHtml ? <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }} /> : data.label}</span></div>
         </EdgeLabelRenderer>
       )}
     </>
@@ -2456,6 +2537,268 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
   </main>;
 }
 function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: { project: Project; profileHash: string; getAccessToken: () => Promise<string | null>; syncProjectToRemote: (project: Project) => Promise<void> }) {
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSettings, setChatSettings] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
+  const [chatProvider, setChatProvider] = useState<AssistantProvider>("openai");
+  const [chatModel, setChatModel] = useState(assistantModels.openai[0]);
+  const [chatModels, setChatModels] = useState<Record<AssistantProvider, string[]>>(assistantModels);
+  const [chatModelByProvider, setChatModelByProvider] = useState<Record<AssistantProvider, string>>(() => {
+    const initial = { openai: assistantModels.openai[0], anthropic: assistantModels.anthropic[0], groq: assistantModels.groq[0] };
+    try {
+      return Object.fromEntries((Object.keys(initial) as AssistantProvider[]).map((provider) => [
+        provider,
+        localStorage.getItem(`archboard-assistant-model-${provider}`) || initial[provider],
+      ])) as Record<AssistantProvider, string>;
+    } catch { return initial; }
+  });
+  const [chatKey, setChatKey] = useState(() => { try { return localStorage.getItem(`archboard-assistant-key-${chatProvider}`) || ""; } catch { return ""; } });
+  const [chatSavedKeys, setChatSavedKeys] = useState<Record<AssistantProvider, boolean>>(() => {
+    try {
+      return {
+        openai: Boolean(localStorage.getItem("archboard-assistant-key-openai")),
+        anthropic: Boolean(localStorage.getItem("archboard-assistant-key-anthropic")),
+        groq: Boolean(localStorage.getItem("archboard-assistant-key-groq")),
+      };
+    } catch { return { openai: false, anthropic: false, groq: false }; }
+  });
+  const [chatKeyDrafts, setChatKeyDrafts] = useState<Record<AssistantProvider, string>>({ openai: "", anthropic: "", groq: "" });
+  const [chatGPTConnected, setChatGPTConnected] = useState(false);
+  const [chatGPTEmail, setChatGPTEmail] = useState("");
+  const [openAIAuthMethod, setOpenAIAuthMethod] = useState<"api_key" | "chatgpt">("api_key");
+  const [chatGPTAuthUrl, setChatGPTAuthUrl] = useState("");
+  const [chatGPTRedirectUri, setChatGPTRedirectUri] = useState("");
+  const [chatGPTCallbackUrl, setChatGPTCallbackUrl] = useState("");
+  const [chatGPTFlowBusy, setChatGPTFlowBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatError, setChatError] = useState("");
+  const [chatSpend, setChatSpend] = useState<number | null>(null);
+  const [chatSettingsLoading, setChatSettingsLoading] = useState(false);
+  const assistantRef = useRef<{
+    send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>;
+    spendToDate(): Promise<number>;
+    reset(): Promise<void>;
+    forget(): Promise<void>;
+    stop(): Promise<void>;
+    close(): Promise<void>;
+  } | null>(null);
+  const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
+  const chatRequestActive = useRef(false);
+  const chatRequestEpoch = useRef(0);
+  const stopAssistantRequest = (reason?: string, updateUi = true) => {
+    chatRequestEpoch.current += 1;
+    if (updateUi && chatRequestActive.current) {
+      chatRequestActive.current = false;
+      setChatBusy(false);
+      if (reason) setChatMessages((items) => {
+        let index = items.length - 1;
+        while (index >= 0 && items[index].role !== "user") index -= 1;
+        return index < 0 ? items : items.map((item, itemIndex) => itemIndex === index ? { ...item, status: reason } : item);
+      });
+      void assistantRef.current?.stop().catch((error: unknown) => setChatError(error instanceof Error ? error.message : "The assistant could not stop cleanly."));
+    }
+  };
+  useEffect(() => () => { stopAssistantRequest(undefined, false); void assistantRef.current?.close(); }, []);
+  const openAssistantSettings = async () => {
+    setChatSettings(true);
+    setChatSettingsLoading(true);
+    setChatError("");
+    try {
+      const agent = await initializeAssistant();
+      const module = assistantModuleRef.current;
+      if (!module) return;
+      const providers = Object.keys(assistantModels) as AssistantProvider[];
+      const models = Object.fromEntries(providers.map((provider) => {
+        const available = module.availableAssistantModels(provider);
+        const saved = module.savedAssistantModel(provider);
+        return [provider, available.includes(saved) ? saved : module.assistantDefaultModel(provider)];
+      })) as Record<AssistantProvider, string>;
+      const modelLists = Object.fromEntries(providers.map((provider) => [provider, module.availableAssistantModels(provider)])) as Record<AssistantProvider, string[]>;
+      const keys = Object.fromEntries(providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))])) as Record<AssistantProvider, boolean>;
+      const chatGPT = module.chatGPTConnection();
+      const authMethod = module.openAIAuthMethod();
+      let openAIModels = modelLists.openai;
+      if (chatGPT.connected && authMethod === "chatgpt") {
+        try {
+          const accountModels = await module.availableChatGPTAssistantModels();
+          openAIModels = accountModels;
+        } catch (error) {
+          setChatError(error instanceof Error ? error.message : "Couldn't load the models for this ChatGPT account.");
+        }
+      }
+      const selectedOpenAIModel = openAIModels.includes(models.openai) ? models.openai : openAIModels[0] ?? models.openai;
+      setChatModels({ ...modelLists, openai: openAIModels });
+      setChatModelByProvider({ ...models, openai: selectedOpenAIModel });
+      if (chatProvider === "openai") setChatModel(selectedOpenAIModel);
+      setChatKey(module.savedAssistantKey(chatProvider));
+      setChatSavedKeys(keys);
+      setChatGPTConnected(chatGPT.connected);
+      setChatGPTEmail(chatGPT.email);
+      setOpenAIAuthMethod(authMethod);
+      setChatSpend(await agent.spendToDate());
+    } catch {
+      // initializeAssistant reports the failure in chatError.
+    } finally {
+      setChatSettingsLoading(false);
+    }
+  };
+  const saveProviderKey = (provider: AssistantProvider) => {
+    const module = assistantModuleRef.current;
+    const saved = module?.saveAssistantKey(provider, chatKeyDrafts[provider]) ?? false;
+    if (!saved) {
+      setChatError("The key could not be saved in this browser. Check your browser storage settings.");
+      return;
+    }
+    setChatSavedKeys((keys) => ({ ...keys, [provider]: Boolean(chatKeyDrafts[provider].trim()) }));
+    setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: "" }));
+    if (provider === chatProvider) {
+      stopAssistantRequest("Interrupted because the API key changed. Your prompt is still visible; resend it when ready.");
+      setChatKey(module?.savedAssistantKey(provider) ?? "");
+    }
+    setChatError("");
+  };
+  const removeProviderKey = (provider: AssistantProvider) => {
+    const module = assistantModuleRef.current;
+    if (!module?.saveAssistantKey(provider, "")) {
+      setChatError("The key could not be removed from this browser.");
+      return;
+    }
+    setChatSavedKeys((keys) => ({ ...keys, [provider]: false }));
+    setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: "" }));
+    if (provider === chatProvider) {
+      stopAssistantRequest("Interrupted because the API key was removed. Your prompt is still visible; add a key before resending.");
+      setChatKey("");
+    }
+    setChatError("");
+  };
+  const chooseAssistantModel = (provider: AssistantProvider, modelId: string) => {
+    const module = assistantModuleRef.current;
+    if (module && !module.saveAssistantModel(provider, modelId)) {
+      setChatError("The model preference could not be saved in this browser.");
+      return;
+    }
+    setChatModelByProvider((models) => ({ ...models, [provider]: modelId }));
+    setChatProvider(provider);
+    setChatModel(modelId);
+    if (provider !== chatProvider || modelId !== chatModel) {
+      stopAssistantRequest("Interrupted because the provider changed. Your prompt is still visible; resend it when ready.");
+    }
+    if (provider !== chatProvider) setChatKey(assistantModuleRef.current?.savedAssistantKey(provider) ?? "");
+    setChatError("");
+  };
+  const prepareChatGPTSignIn = async () => {
+    setChatGPTFlowBusy(true);
+    setChatError("");
+    try {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      assistantModuleRef.current = module;
+      const { authorizationUrl, redirectUri } = await module.beginChatGPTSignIn();
+      setChatGPTAuthUrl(authorizationUrl);
+      setChatGPTRedirectUri(redirectUri);
+      setChatGPTCallbackUrl("");
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "ChatGPT sign-in couldn't start.");
+    } finally {
+      setChatGPTFlowBusy(false);
+    }
+  };
+  const finishChatGPTSignIn = async () => {
+    setChatGPTFlowBusy(true);
+    setChatError("");
+    try {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      assistantModuleRef.current = module;
+      const result = await module.completeChatGPTSignIn(chatGPTCallbackUrl);
+      setChatGPTConnected(true);
+      setChatGPTEmail(result.email);
+      setOpenAIAuthMethod("chatgpt");
+      setChatProvider("openai");
+      setChatKey("");
+      setChatGPTAuthUrl("");
+      setChatGPTRedirectUri("");
+      setChatGPTCallbackUrl("");
+      const accountModels = await module.availableChatGPTAssistantModels();
+      if (!accountModels.length) {
+        setChatModels((models) => ({ ...models, openai: [] }));
+        setChatError("You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.");
+        return;
+      }
+      setChatModels((models) => ({ ...models, openai: accountModels }));
+      const selected = accountModels.includes(chatModelByProvider.openai) ? chatModelByProvider.openai : accountModels[0];
+      setChatModelByProvider((models) => ({ ...models, openai: selected }));
+      setChatModel(selected);
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "ChatGPT sign-in couldn't be completed.");
+    } finally {
+      setChatGPTFlowBusy(false);
+    }
+  };
+  const useOpenAIAuthMethod = (method: "api_key" | "chatgpt") => {
+    const module = assistantModuleRef.current;
+    if (!module?.chooseOpenAIAuthMethod(method)) {
+      setChatError("The OpenAI sign-in preference couldn't be saved in this browser.");
+      return;
+    }
+    if (method !== openAIAuthMethod) stopAssistantRequest("Interrupted because the OpenAI sign-in method changed. Your prompt is still visible; resend it when ready.");
+    setOpenAIAuthMethod(method);
+    setChatProvider("openai");
+    setChatKey(method === "api_key" ? module.savedAssistantKey("openai") : "");
+    setChatError("");
+  };
+  const disconnectChatGPT = () => {
+    const module = assistantModuleRef.current;
+    if (!module?.disconnectChatGPT()) {
+      setChatError("ChatGPT couldn't be disconnected in this browser.");
+      return;
+    }
+    if (openAIAuthMethod === "chatgpt") stopAssistantRequest("Interrupted because ChatGPT was disconnected. Your prompt is still visible; choose another OpenAI sign-in method before resending.");
+    setChatGPTConnected(false);
+    setChatGPTEmail("");
+    setOpenAIAuthMethod("api_key");
+    setChatModels((models) => ({ ...models, openai: assistantModels.openai }));
+    setChatModelByProvider((models) => ({ ...models, openai: assistantModels.openai[0] }));
+    if (chatProvider === "openai") {
+      setChatModel(assistantModels.openai[0]);
+      setChatKey(module.savedAssistantKey("openai"));
+    }
+    setChatGPTAuthUrl("");
+    setChatGPTRedirectUri("");
+    setChatGPTCallbackUrl("");
+    setChatError("");
+  };
+  const startAssistantOver = async () => {
+    if (!window.confirm("Start a new conversation? Your API keys and tracked spend will stay.")) return;
+    try {
+      const agent = await initializeAssistant();
+      stopAssistantRequest(undefined, false);
+      chatRequestActive.current = false;
+      setChatBusy(false);
+      await agent.stop();
+      await agent.reset();
+      setChatMessages([]);
+      setChatError("");
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "The conversation could not be reset.");
+    }
+  };
+  const forgetAssistantHistory = async () => {
+    if (!window.confirm("Forget all assistant conversations and saved assistant data? Your API keys will be kept.")) return;
+    try {
+      const agent = await initializeAssistant();
+      stopAssistantRequest(undefined, false);
+      await agent.forget();
+      assistantRef.current = null;
+      chatRequestActive.current = false;
+      setChatBusy(false);
+      setChatMessages([]);
+      setChatSpend(0);
+      setChatError("");
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "Assistant history could not be deleted.");
+    }
+  };
   const state = useDiagram(),
     {
       snapshot,
@@ -2463,8 +2806,217 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       redo,
       setDiagram,
     } = state;
-   const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
+  const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
     [edges, setEdges, onEdgesChange] = useEdgesState(project.edges);
+  const referenceImage = useDiagram((s) => s.referenceImage);
+  const setReferenceImage = useDiagram((s) => s.setReferenceImage);
+  useEffect(() => { setReferenceImage(project.referenceImage ?? null); }, [project.id, project.referenceImage, setReferenceImage]);
+  const [referenceVisible, setReferenceVisible] = useState(true);
+  const assistantDiagramRef = useRef({ nodes, edges, referenceImage, projectName: project.name });
+  assistantDiagramRef.current = { nodes, edges, referenceImage, projectName: project.name };
+  const dispatchAssistantTool = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const current = assistantDiagramRef.current;
+    const diagram: Diagram = { nodes: current.nodes as never, edges: current.edges as never, ...(current.referenceImage ? { referenceImage: current.referenceImage } : {}) };
+    if (name === "read_diagram") {
+      return { ok: true, ...readDiagram(diagram) };
+    }
+    if (name === "edit_diagram") {
+      const result = applyDiagramPatch(diagram, args.patch);
+      if (!result.ok) return result;
+      const normalizedNodes = normalizeDiagramNodes(result.diagram.nodes);
+      snapshot();
+      setNodes(normalizedNodes);
+      setEdges(result.diagram.edges as never);
+      setReferenceImage(result.diagram.referenceImage ?? null);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
+      return { ok: true, warnings: overflowNodeIds.length ? [{ code: "text_overflow", ids: overflowNodeIds, message: `Rendered text overflows nodes: ${overflowNodeIds.join(", ")}.` }] : [], rendererLint: { textOverflowNodeIds: overflowNodeIds } };
+    }
+    if (name === "look_diagram") {
+      if (!assistantImageExportRef.current) return { ok: false, error: "The diagram image exporter is not ready." };
+      const region = args.region && typeof args.region === "object" ? args.region as { x?: number; y?: number; width?: number; height?: number } : undefined;
+      const width = Math.max(1, Math.round(Number(region?.width ?? args.width ?? 1200)));
+      const height = Math.max(1, Math.round(Number(region?.height ?? args.height ?? 800)));
+      const scale = Math.max(0.05, Math.min(8, Number(args.scale ?? 1)));
+      const originX = Number(region?.x ?? args.originX ?? 0), originY = Number(region?.y ?? args.originY ?? 0);
+      const previousReferenceVisibility = referenceVisible;
+      const badges: HTMLElement[] = [];
+      try {
+        setReferenceVisible(args.showReference !== false);
+        if (args.showIds === true) for (const node of current.nodes) {
+          const host = canvas.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(node.id)}"]`);
+          if (!host) continue;
+          const badge = document.createElement("span");
+          badge.textContent = node.id;
+          Object.assign(badge.style, { position: "absolute", top: "-18px", right: "0", zIndex: "10000", padding: "2px 5px", borderRadius: "4px", background: "#17313d", color: "white", font: "11px monospace", pointerEvents: "none" });
+          host.append(badge);
+          badges.push(badge);
+        }
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const image = await assistantImageExportRef.current({ width, height, scale, originX, originY });
+        const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
+        const transform = assistantTransformRef.current;
+        return image
+          ? { ok: true, image, width, height, transform, rendererLint: { textOverflowNodeIds: overflowNodeIds } }
+          : { ok: false, error: "Could not render an image of the diagram.", expected: '{width?:number,height?:number,scale?:number,originX?:number,originY?:number}' };
+      } finally {
+        badges.forEach((badge) => badge.remove());
+        setReferenceVisible(previousReferenceVisibility);
+      }
+    }
+    return { ok: false, error: "Unknown Archboard diagram tool." };
+  };
+  const initializeAssistant = async () => {
+    if (assistantRef.current) return assistantRef.current;
+    try {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      assistantModuleRef.current = module;
+      const agent = await module.openArchboardAssistant({ projectId: project.id, projectName: project.name, dispatch: (name, args) => dispatchAssistantTool(name, args), onView: (view) => {
+        const next: ChatMessage[] = [];
+        for (const entry of view.entries) {
+          for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
+            const message = rawMessage as { role: string; content: unknown; errorMessage?: string; toolCallId?: string; toolName?: string; isError?: boolean };
+            const rawParts = assistantContentParts(message.content);
+            if (message.role === "user" || message.role === "assistant") {
+              const parts: ChatPart[] = [];
+              if (typeof message.content === "string") {
+                parts.push(...assistantTextParts(message.content));
+              } else {
+                for (const part of rawParts) {
+                  if (part.type === "text" && typeof part.text === "string") {
+                    parts.push(...assistantTextParts(part.text));
+                  } else if ((part.type === "thinking" || part.type === "reasoning") && (typeof part.thinking === "string" || typeof part.text === "string")) {
+                    parts.push({ type: "reasoning", text: String(part.thinking ?? part.text) });
+                  } else if (part.type === "toolCall") {
+                    parts.push({ type: "tool-call", id: String(part.id ?? `${entry.id}-${messageIndex}-${parts.length}`), name: String(part.name ?? "unknown_tool"), args: part.arguments ?? {}, status: "running" });
+                  } else if (part.type === "image" && typeof part.data === "string") {
+                    parts.push({ type: "image", data: part.data, mimeType: String(part.mimeType ?? "image/png"), alt: "Attached image" });
+                  } else if (part.type === "file") {
+                    parts.push({ type: "file", name: String(part.name ?? "Attachment"), mimeType: String(part.mimeType ?? ""), size: Number(part.size) || undefined });
+                  }
+                }
+              }
+              if (!parts.length && message.errorMessage) {
+                parts.push({ type: "text", text: `The assistant could not complete this response: ${message.errorMessage}` });
+              }
+              if (parts.length) next.push({ id: `${entry.id}-${messageIndex}`, role: message.role, parts });
+              continue;
+            }
+            if (message.role === "toolResult" || message.role === "tool_result" || message.role === "tool") {
+              const result: ChatPart[] = rawParts.flatMap((part): ChatPart[] => {
+                if (part.type === "text" && typeof part.text === "string") return [{ type: "text", text: part.text }];
+                if (part.type === "image" && typeof part.data === "string") return [{ type: "image", data: part.data, mimeType: String(part.mimeType ?? "image/png"), alt: "Diagram export" }];
+                return [];
+              });
+              if (!result.length && typeof message.content === "string") result.push({ type: "text", text: message.content });
+              if (!result.length && (message.errorMessage || message.isError)) result.push({ type: "text", text: message.errorMessage ?? "The diagram tool failed without returning a result." });
+              const toolFailed = Boolean(message.isError) || result.some((part) => part.type === "text" && /"ok"\s*:\s*false/.test(part.text));
+              const callId = String(message.toolCallId ?? "");
+              let found = false;
+              for (let index = next.length - 1; index >= 0 && !found; index--) {
+                const assistant = next[index];
+                if (assistant.role !== "assistant") continue;
+                const callIndex = assistant.parts.findIndex((part) => part.type === "tool-call" && part.id === callId);
+                if (callIndex < 0) continue;
+                const call = assistant.parts[callIndex] as Extract<ChatPart, { type: "tool-call" }>;
+                assistant.parts[callIndex] = { ...call, result, status: toolFailed ? "error" : "done" };
+                found = true;
+              }
+              if (!found) next.push({ id: `${entry.id}-${messageIndex}`, role: "assistant", parts: [{ type: "tool-call", id: callId || `${entry.id}-${messageIndex}`, name: String(message.toolName ?? "tool"), args: {}, result, status: toolFailed ? "error" : "done" }] });
+            }
+          }
+        }
+        setChatMessages((previous) => next.map((message) => {
+          const old = previous.find((item) => item.id === message.id);
+          return old?.status ? { ...message, status: old.status } : message;
+        }));
+      } });
+      assistantRef.current = agent;
+      const lists = Object.fromEntries((Object.keys(assistantModels) as AssistantProvider[]).map((provider) => [provider, module.availableAssistantModels(provider)])) as Record<AssistantProvider, string[]>;
+      setChatModels(lists);
+      const savedModel = module.savedAssistantModel(chatProvider);
+      const defaultModel = lists[chatProvider].includes(savedModel)
+        ? savedModel
+        : lists[chatProvider].includes(chatModel) ? chatModel : module.assistantDefaultModel(chatProvider);
+      setChatModelByProvider((models) => ({ ...models, [chatProvider]: defaultModel }));
+      setChatModel(defaultModel);
+      const savedKey = module.savedAssistantKey(chatProvider);
+      setChatKey(savedKey);
+      const chatGPT = module.chatGPTConnection();
+      const authMethod = module.openAIAuthMethod();
+      setChatGPTConnected(chatGPT.connected);
+      setChatGPTEmail(chatGPT.email);
+      setOpenAIAuthMethod(authMethod);
+      if (chatGPT.connected && authMethod === "chatgpt") {
+        try {
+          const accountModels = await module.availableChatGPTAssistantModels();
+          setChatModels((models) => ({ ...models, openai: accountModels }));
+          if (accountModels.length) {
+            const selected = accountModels.includes(chatModelByProvider.openai) ? chatModelByProvider.openai : accountModels[0];
+            setChatModelByProvider((models) => ({ ...models, openai: selected }));
+            if (chatProvider === "openai") setChatModel(selected);
+          }
+        } catch (error) {
+          setChatError(error instanceof Error ? error.message : "Couldn't load models for this ChatGPT account.");
+        }
+      }
+      setChatSavedKeys({
+        openai: Boolean(module.savedAssistantKey("openai")),
+        anthropic: Boolean(module.savedAssistantKey("anthropic")),
+        groq: Boolean(module.savedAssistantKey("groq")),
+      });
+      return agent;
+    } catch (error) {
+      setChatError(error instanceof Error ? error.message : "The assistant could not start.");
+      throw error;
+    }
+  };
+  const sendChatMessage = async (rawText = chatInput, includedAttachments = chatAttachments) => {
+    const prompt = rawText.trim();
+    if ((!prompt && includedAttachments.length === 0) || chatBusy) return;
+    const usingChatGPT = chatProvider === "openai" && openAIAuthMethod === "chatgpt";
+    if (usingChatGPT ? !chatGPTConnected : !chatKey.trim()) { setChatError(usingChatGPT ? "Sign in with ChatGPT in assistant settings first." : `Add a ${chatProvider} API key in chat settings first.`); setChatSettings(true); return; }
+    if (usingChatGPT && !chatModels.openai.length) { setChatError("No ChatGPT-plan models supported by Archboard are available for this account."); setChatSettings(true); return; }
+    const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
+    const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
+    if (images.length) {
+      const module = assistantModuleRef.current ?? await import("./assistantAgent");
+      if (!module.assistantModelSupportsImages(chatProvider, chatModel)) {
+        setChatError(`${chatModel} does not accept image attachments. Choose a vision-capable model or remove the image.`);
+        return;
+      }
+    }
+    const attachedText = textFiles.map((attachment) => `\n[Attached file: ${attachment.name}]\n${attachment.textContent ?? ""}\n[End attached file]`).join("\n");
+    const requestText = `${prompt || (images.length ? "Please inspect the attached image." : "Please review the attached files.")}${attachedText}`;
+    const requestContent = images.length
+      ? [
+          { type: "text" as const, text: requestText },
+          ...images.map((attachment) => ({ type: "image" as const, data: attachment.dataUrl.split(",")[1] ?? "", mimeType: attachment.mimeType })),
+        ]
+      : requestText;
+    const messageParts: ChatPart[] = [
+      ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
+      ...includedAttachments.map((attachment): ChatPart => attachment.mimeType.startsWith("image/")
+        ? { type: "image", data: attachment.dataUrl.split(",")[1] ?? "", mimeType: attachment.mimeType, alt: attachment.name }
+        : { type: "file", name: attachment.name, mimeType: attachment.mimeType, size: attachment.size, dataUrl: attachment.dataUrl }),
+    ];
+    const epoch = ++chatRequestEpoch.current;
+    chatRequestActive.current = true;
+    setChatMessages((items) => [...items, { id: `pending-${crypto.randomUUID()}`, role: "user", parts: messageParts }]);
+    setChatInput(""); setChatAttachments([]); setChatError(""); setChatBusy(true);
+    try {
+      const agent = await initializeAssistant();
+      if (epoch !== chatRequestEpoch.current) return;
+      await agent.send(requestContent, chatProvider, chatModel);
+    } catch (error) {
+      if (epoch === chatRequestEpoch.current) {
+        setChatError(error instanceof Error ? error.message : "The request failed.");
+        setChatMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "user" ? { ...item, status: "The request did not complete. Your prompt remains visible; retry it after addressing the error." } : item));
+      }
+    } finally {
+      if (epoch === chatRequestEpoch.current) { chatRequestActive.current = false; setChatBusy(false); }
+    }
+  };
   const [selectedId, setSelectedId] = useState(project.nodes[0]?.id ?? ""),
     [editingName, setEditingName] = useState(false),
     [nameDraft, setNameDraft] = useState(project.name),
@@ -2521,7 +3073,9 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     canvas = useRef<HTMLDivElement>(null),
     dropRef = useRef(false),
     exportBusyRef = useRef(false),
-    previewOriginalRef = useRef<{ width: string; height: string; flex: string; overflow: string; viewport: Viewport } | null>(null);
+    previewOriginalRef = useRef<{ width: string; height: string; flex: string; overflow: string; viewport: Viewport } | null>(null),
+    assistantTransformRef = useRef({ scale: 1, translateX: 0, translateY: 0 }),
+    assistantImageExportRef = useRef<((options: AssistantRenderOptions) => Promise<string | null>) | null>(null);
   const latestDiagram = useRef({ nodes, edges });
   latestDiagram.current = { nodes, edges };
   const diagramRevision = useCallback((items = nodes, connections = edges) => md5(JSON.stringify({ nodes: items, edges: connections })), [nodes, edges]);
@@ -2874,6 +3428,37 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     }, 600);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
+  const deleteDiagramObjects = (nodeIds: string[], edgeIds: string[]) => {
+    if (!nodeIds.length && !edgeIds.length) return;
+    snapshot();
+    const removed = new Set(nodeIds);
+    setNodes((items) => {
+      const absolute = (node: Node<NodeData>, seen = new Set<string>()): { x: number; y: number } => {
+        const parent = node.parentId ? items.find((item) => item.id === node.parentId) : undefined;
+        if (!parent || seen.has(node.id)) return node.position;
+        seen.add(node.id);
+        const point = absolute(parent, seen);
+        return { x: point.x + node.position.x, y: point.y + node.position.y };
+      };
+      const hasRemovedAncestor = (node: Node<NodeData>) => {
+        const seen = new Set<string>();
+        let parentId = node.parentId;
+        while (parentId && !seen.has(parentId)) {
+          if (removed.has(parentId)) return true;
+          seen.add(parentId);
+          parentId = items.find((item) => item.id === parentId)?.parentId;
+        }
+        return false;
+      };
+      return items
+        .map((item) => hasRemovedAncestor(item)
+          ? { ...item, parentId: undefined, extent: undefined, position: absolute(item) }
+          : item)
+        .filter((item) => !removed.has(item.id));
+    });
+    setEdges((items) => items.filter((edge) => !edgeIds.includes(edge.id) && !removed.has(edge.source) && !removed.has(edge.target)));
+    setSelectedId("");
+  };
   const deleteSelected = () => {
     const selectedNodes = nodes
         .filter((n) => n.selected || n.id === selectedId)
@@ -2881,34 +3466,9 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       selectedEdges = edges
         .filter((e) => e.selected || e.id === selectedId)
         .map((e) => e.id);
-    if (!selectedNodes.length && !selectedEdges.length) return;
-    snapshot();
-    setNodes((ns) => ns.filter((n) => !selectedNodes.includes(n.id)));
-    setEdges((es) =>
-      es.filter(
-        (e) =>
-          !selectedEdges.includes(e.id) &&
-          !selectedNodes.includes(e.source) &&
-          !selectedNodes.includes(e.target),
-      ),
-    );
-    setSelectedId("");
+    deleteDiagramObjects(selectedNodes, selectedEdges);
   };
-  const deleteShapes = (ids: string[]) => {
-    const removed = new Set(ids);
-    if (!removed.size) return;
-    snapshot();
-    setNodes((items) => items.filter((item) => !removed.has(item.id)));
-    setEdges((items) =>
-      items.filter(
-        (item) =>
-          !removed.has(item.id) &&
-          !removed.has(item.source) &&
-          !removed.has(item.target),
-      ),
-    );
-    setSelectedId("");
-  };
+  const deleteShapes = (ids: string[]) => deleteDiagramObjects(ids, []);
   const clipboard = useRef<{
     nodes: Node<NodeData>[];
     edges: Edge<EdgeData>[];
@@ -3274,74 +3834,49 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     );
   };
   const groupSelected = () => {
-    const selectedNodes = nodes.filter(
-      (n) => n.selected && n.data.kind !== "container",
-    );
+    const selectedNodes = nodes.filter((node) => node.selected && node.data.kind !== "container");
     if (!selectedNodes.length) return;
+    const boxes = selectedNodes.map((node) => ({ node, position: absolutePosition(node), width: Number(node.style?.width ?? node.data.width ?? 170), height: Number(node.style?.height ?? node.data.height ?? 76) }));
+    const left = Math.min(...boxes.map((box) => box.position.x)) - 24;
+    const top = Math.min(...boxes.map((box) => box.position.y)) - 44;
+    const right = Math.max(...boxes.map((box) => box.position.x + box.width)) + 24;
+    const bottom = Math.max(...boxes.map((box) => box.position.y + box.height)) + 24;
+    const width = right - left, height = bottom - top;
+    const id = `container-${crypto.randomUUID()}`;
+    const positions = new Map(boxes.map((box) => [box.node.id, box.position]));
+    const selectedIds = new Set(selectedNodes.map((node) => node.id));
+    const firstIndex = Math.min(...selectedNodes.map((node) => nodes.findIndex((item) => item.id === node.id)));
+    const container: Node<NodeData> = {
+      id,
+      type: "shape",
+      position: { x: left, y: top },
+      zIndex: 0,
+      style: { width, height },
+      data: { ...baseData("container", "Frame"), width, height },
+    };
     snapshot();
-    const left = Math.min(...selectedNodes.map((n) => n.position.x)) - 24,
-      top = Math.min(...selectedNodes.map((n) => n.position.y)) - 44,
-      right =
-        Math.max(
-          ...selectedNodes.map(
-            (n) => n.position.x + Number(n.style?.width ?? n.data.width ?? 170),
-          ),
-        ) + 24,
-      bottom =
-        Math.max(
-          ...selectedNodes.map(
-            (n) =>
-              n.position.y + Number(n.style?.height ?? n.data.height ?? 76),
-          ),
-        ) + 24;
-    const id = `container-${Date.now()}`,
-      container: Node<NodeData> = {
-        id,
-        type: "shape",
-        position: { x: left, y: top },
-        zIndex: 0,
-        style: { width: right - left, height: bottom - top },
-        data: {
-          ...baseData("container", "Frame"),
-          width: right - left,
-          height: bottom - top,
-        },
-      };
-    setNodes((ns) => [
-      container,
-      ...ns.map((n) =>
-        selectedNodes.some((s) => s.id === n.id)
-          ? {
-              ...n,
-              parentId: id,
-              extent: "parent" as const,
-              position: { x: n.position.x - left, y: n.position.y - top },
-            }
-          : n,
-      ),
-    ]);
+    setNodes((items) => {
+      const next = items.map((node) => {
+        if (!selectedIds.has(node.id)) return node;
+        const point = positions.get(node.id) ?? node.position;
+        return { ...node, parentId: id, extent: "parent" as const, position: { x: point.x - left, y: point.y - top } };
+      });
+      next.splice(firstIndex, 0, container);
+      return next;
+    });
     setSelectedId(id);
   };
   const ungroupSelected = () => {
     if (!selected || selected.data.kind !== "container") return;
+    const id = selected.id;
+    const children = nodes.filter((node) => node.parentId === id);
+    const positions = new Map(children.map((node) => [node.id, absolutePosition(node)]));
     snapshot();
-    const parent = selected.position;
-    setNodes((ns) =>
-      ns
-        .filter((n) => n.id !== selected.id)
-        .map((n) =>
-          n.parentId === selected.id
-            ? {
-                ...n,
-                parentId: undefined,
-                position: {
-                  x: n.position.x + parent.x,
-                  y: n.position.y + parent.y,
-                },
-              }
-            : n,
-        ),
-    );
+    setNodes((items) => items
+      .filter((node) => node.id !== id)
+      .map((node) => node.parentId === id
+        ? { ...node, parentId: undefined, extent: undefined, position: positions.get(node.id) ?? node.position }
+        : node));
     setSelectedId("");
   };
   const selectedLayoutNodes = () => nodes.filter((node) => node.selected);
@@ -3399,13 +3934,15 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     if (node.data.kind === "container") return;
     const currentParent = node.parentId ? nodes.find((item) => item.id === node.parentId) : undefined;
     const parentPosition = currentParent ? absolutePosition(currentParent) : { x: 0, y: 0 };
-    const renderedPosition = (node as Node<NodeData> & { positionAbsolute?: { x: number; y: number } }).positionAbsolute ?? { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
-    const absolute = renderedPosition;
+    const position = (node as Node<NodeData> & { positionAbsolute?: { x: number; y: number } }).positionAbsolute ?? { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
     const width = Number(node.style?.width ?? node.data.width ?? 170), height = Number(node.style?.height ?? node.data.height ?? 76);
-    const intersectingFrame = reactFlow.getIntersectingNodes(node, true).find((item) => item.data.kind === "container" && item.id !== node.id);
-    const frame = intersectingFrame ? nodes.find((item) => item.id === intersectingFrame.id) : frameAt(absolute, width, height, node.id), framePosition = frame ? ((frame as Node<NodeData> & { positionAbsolute?: { x: number; y: number } }).positionAbsolute ?? absolutePosition(frame)) : undefined;
-    if (frame && frame.id !== node.parentId && framePosition) { snapshot(); setNodes((items) => arrangeFrame(frame.id, items.map((item) => item.id === node.id ? { ...item, parentId: frame.id, extent: "parent" as const, position: { x: absolute.x - framePosition.x, y: absolute.y - framePosition.y } } : item))); }
-    else if (!frame && node.parentId) { snapshot(); setNodes((items) => arrangeFrame(node.parentId!, items.map((item) => item.id === node.id ? { ...item, parentId: undefined, position: absolute } : item))); }
+    const intersecting = reactFlow.getIntersectingNodes(node, true).find((item) => item.data.kind === "container" && item.id !== node.id);
+    const frame = intersecting ? nodes.find((item) => item.id === intersecting.id) : frameAt(position, width, height, node.id);
+    if (frame?.id === node.parentId) return;
+    const framePosition = frame ? absolutePosition(frame) : undefined;
+    setNodes((items) => items.map((item) => item.id === node.id
+      ? { ...item, parentId: frame?.id, extent: frame ? "parent" as const : undefined, position: framePosition ? { x: position.x - framePosition.x, y: position.y - framePosition.y } : position }
+      : item));
   };
   useEffect(() => {
     if (!exportOpen || exportFormat === "json" || !canvas.current) return;
@@ -3426,7 +3963,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
       requestAnimationFrame(() => requestAnimationFrame(() => {
         void import("html-to-image")
-          .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? undefined : "#f8fafc", pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
+          .then(({ toPng }) => toPng(element, { backgroundColor: exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? undefined : "#f8fafc", skipFonts: true, pixelRatio: 1, width, height, style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" } }))
           .then((data) => { if (active) setExportPreview(data); })
           .catch(() => { if (active) { setExportPreview(""); setExportPreviewFailed(true); } })
           .finally(() => {
@@ -3465,7 +4002,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exportPreviewOpen]);
-  const exportImage = async (format: "png" | "svg" | "jpg" | "json" = exportFormat, overrides: { transparent?: boolean; quality?: number; dpi?: number; margin?: number; download?: boolean } = {}) => {
+  const exportImage = async (format: "png" | "svg" | "jpg" | "json" = exportFormat, overrides: { transparent?: boolean; quality?: number; dpi?: number; margin?: number; download?: boolean; width?: number; height?: number; scale?: number; originX?: number; originY?: number } = {}) => {
     if (format === "json") { exportJson(); setExportOpen(false); return null; }
     if (!canvas.current || exportBusyRef.current) return null;
     const originalViewport = reactFlow.getViewport(), originalWidth = canvas.current.style.width, originalHeight = canvas.current.style.height, originalFlex = canvas.current.style.flex, originalOverflow = canvas.current.style.overflow;
@@ -3474,8 +4011,12 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     exportBusyRef.current = true;
     setExportBusy(true);
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const margin = clampExportMargin(overrides.margin ?? exportMargin), minX = bounds.minX, minY = bounds.minY, exportWidth = Math.max(1, bounds.maxX - bounds.minX + margin * 2), exportHeight = Math.max(1, bounds.maxY - bounds.minY + margin * 2);
-    const transparent = overrides.transparent ?? (exportTransparent && (format === "png" || format === "svg")), quality = overrides.quality ?? exportQuality, dpi = overrides.dpi ?? exportDpi;
+    const explicitViewport = overrides.width !== undefined || overrides.height !== undefined || overrides.scale !== undefined || overrides.originX !== undefined || overrides.originY !== undefined;
+    const margin = clampExportMargin(overrides.margin ?? exportMargin), minX = bounds.minX, minY = bounds.minY;
+    const exportWidth = Math.max(1, Math.round(explicitViewport ? overrides.width ?? 1200 : bounds.maxX - bounds.minX + margin * 2));
+    const exportHeight = Math.max(1, Math.round(explicitViewport ? overrides.height ?? 800 : bounds.maxY - bounds.minY + margin * 2));
+    const scale = overrides.scale ?? 1, originX = overrides.originX ?? 0, originY = overrides.originY ?? 0;
+    const transparent = overrides.transparent ?? exportTransparent, quality = overrides.quality ?? exportQuality, dpi = overrides.dpi ?? exportDpi;
     const backgroundColor = transparent ? undefined : "#f8fafc";
     try {
       canvas.current.classList.add("exporting");
@@ -3483,12 +4024,18 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       canvas.current.style.height = `${exportHeight}px`;
       canvas.current.style.flex = "0 0 auto";
       canvas.current.style.overflow = "visible";
-      reactFlow.setViewport({ x: margin - minX, y: margin - minY, zoom: 1 });
+      reactFlow.setViewport(explicitViewport
+        ? { x: -originX * scale, y: -originY * scale, zoom: scale }
+        : { x: margin - minX, y: margin - minY, zoom: 1 });
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (explicitViewport) {
+        const renderedViewport = reactFlow.getViewport();
+        assistantTransformRef.current = { scale: renderedViewport.zoom, translateX: renderedViewport.x, translateY: renderedViewport.y };
+      }
       const exportStyle = { width: `${exportWidth}px`, height: `${exportHeight}px`, flex: "0 0 auto", overflow: "visible" };
-      const options = { backgroundColor, quality: quality / 100, pixelRatio: dpi / 96, width: exportWidth, height: exportHeight, style: exportStyle };
+      const options = { backgroundColor, skipFonts: true, quality: quality / 100, pixelRatio: explicitViewport ? 1 : dpi / 96, width: exportWidth, height: exportHeight, style: exportStyle };
       const { toPng, toJpeg, toSvg } = await import("html-to-image");
-      const data = format === "png" ? await toPng(canvas.current, options) : format === "jpg" ? await toJpeg(canvas.current, options) : await toSvg(canvas.current, { backgroundColor, width: exportWidth, height: exportHeight, style: exportStyle });
+      const data = format === "png" ? await toPng(canvas.current, options) : format === "jpg" ? await toJpeg(canvas.current, options) : await toSvg(canvas.current, { backgroundColor, skipFonts: true, width: exportWidth, height: exportHeight, style: exportStyle });
       if (overrides.download !== false) {
         const a = document.createElement("a");
         a.href = data;
@@ -3508,6 +4055,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       exportBusyRef.current = false;
     }
   };
+  assistantImageExportRef.current = (options) => exportImage("png", { ...options, download: false, transparent: false, dpi: 96 });
   const copyPngToClipboard = async () => {
     if (copyPngBusy || exportBusyRef.current) return;
     if (!navigator.clipboard || typeof ClipboardItem === "undefined") {
@@ -3645,6 +4193,69 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   };
   return (
     <main className="app-shell">
+      <button className="assistant-launcher" onClick={() => { const opening = !chatOpen; setChatOpen(opening); if (opening) void initializeAssistant().catch(() => {}); }} aria-label={chatOpen ? "Close assistant chat" : "Open assistant chat"} title="Assistant chat"><MessageCircle size={17} /> Assistant</button>
+      {chatOpen && <aside className="assistant-sidebar" aria-label="Assistant chat">
+        <header className="assistant-head"><div className="assistant-brand"><span className="assistant-mark"><Waypoints size={17} /></span><div><span className="eyebrow">Archboard</span><strong>Diagram assistant</strong></div></div><div><button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => chatSettings ? setChatSettings(false) : void openAssistantSettings()}><Settings2 size={17} /></button><button className="assistant-close" title="Close chat" aria-label="Close chat" onClick={() => { setChatOpen(false); setChatSettings(false); }}><X size={17} /></button></div></header>
+        {chatSettings ? <section className="assistant-settings" aria-label="Assistant settings">
+          <div className="assistant-settings-heading"><div><span className="eyebrow">Preferences</span><strong>Assistant settings</strong></div><button className="assistant-settings-done" onClick={() => setChatSettings(false)}>Done</button></div>
+          <div className="assistant-settings-scroll">
+            <section className="assistant-settings-section">
+              <div className="assistant-settings-title"><strong>Provider and model</strong><span>{chatSettingsLoading ? "Loading…" : "Choose which model to use"}</span></div>
+              {(["openai", "anthropic", "groq"] as AssistantProvider[]).map((provider) => {
+                const name = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
+                const active = chatProvider === provider;
+                return <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
+                  <div className="assistant-provider-heading"><strong>{name}</strong><span className={`assistant-key-status ${chatSavedKeys[provider] ? "saved" : ""}`}><i />{chatSavedKeys[provider] ? "Key saved" : "No key"}</span></div>
+                  <label className="assistant-field-label">Model<select value={chatModelByProvider[provider]} disabled={chatSettingsLoading || !chatModels[provider].length} onChange={(event) => chooseAssistantModel(provider, event.target.value)}>{chatModels[provider].map((model) => <option key={model} value={model}>{model}</option>)}</select></label>
+                  {!active && <button className="assistant-provider-use" onClick={() => chooseAssistantModel(provider, chatModelByProvider[provider])}>Use {name}</button>}
+                  {provider === "openai" && <div className="assistant-chatgpt-card">
+                    <div className="assistant-chatgpt-heading"><div><strong>Sign in with ChatGPT</strong><span>{chatGPTConnected ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}` : "Use your ChatGPT plan"}</span></div><span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}><i />{chatGPTConnected ? "Connected" : "Not connected"}</span></div>
+                    {chatGPTConnected ? <div className="assistant-chatgpt-actions">
+                      <button className={openAIAuthMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{openAIAuthMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
+                      {openAIAuthMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
+                      <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
+                    </div> : <button className="assistant-chatgpt-connect" disabled={chatGPTFlowBusy} onClick={() => void prepareChatGPTSignIn()}>{chatGPTFlowBusy ? "Preparing sign-in…" : "Prepare sign-in"}</button>}
+                    {chatGPTAuthUrl && <div className="assistant-chatgpt-flow">
+                      <a className="assistant-chatgpt-link" href={chatGPTAuthUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
+                      <p>After approving access, the sign-in tab redirects to a localhost address and may show a connection error. Copy the full URL from its address bar, then paste it below.</p>
+                      <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={chatGPTCallbackUrl} onChange={(event) => setChatGPTCallbackUrl(event.target.value)} placeholder={`${chatGPTRedirectUri}?code=…&state=…`} /></label>
+                      <button className="assistant-key-save" disabled={chatGPTFlowBusy || !chatGPTCallbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{chatGPTFlowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
+                    </div>}
+                    {chatGPTConnected && openAIAuthMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
+                  </div>}
+                  <label className="assistant-field-label">API key<input type="password" autoComplete="new-password" value={chatKeyDrafts[provider]} onChange={(event) => setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))} placeholder={chatSavedKeys[provider] ? "Enter a new key to replace" : "Paste API key"} /></label>
+                  <div className="assistant-provider-actions"><button className="assistant-key-save" disabled={!chatKeyDrafts[provider].trim()} onClick={() => saveProviderKey(provider)}>{chatSavedKeys[provider] ? "Replace key" : "Save key"}</button>{chatSavedKeys[provider] && <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>Remove key</button>}{provider === "openai" && openAIAuthMethod === "chatgpt" && chatSavedKeys.openai && <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>Use API key</button>}{active && <span className="assistant-active-model">In use</span>}</div>
+                </div>;
+              })}
+              <p className="assistant-settings-note">API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard does not receive them.</p>
+            </section>
+            <section className="assistant-settings-section assistant-spend">
+              <div><strong>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "ChatGPT plan" : "Spend to date"}</strong><span>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Usage is covered by your plan" : "Tracked assistant usage"}</span></div>
+              <strong className="assistant-spend-value">{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Included" : chatSettingsLoading || chatSpend === null ? "—" : `$${chatSpend.toFixed(2)}`}</strong>
+              <small>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
+            </section>
+            <section className="assistant-settings-section assistant-conversation-settings">
+              <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
+              <button onClick={() => void startAssistantOver()}>Start over<span>Clear this conversation and begin again</span></button>
+              <button className="danger" onClick={() => void forgetAssistantHistory()}><Trash2 size={14} /> Forget everything<span>Delete conversation history and assistant data, but keep API keys</span></button>
+            </section>
+          </div>
+        </section> : <>
+        <AssistantChat
+          messages={chatMessages}
+          busy={chatBusy}
+          input={chatInput}
+          attachments={chatAttachments}
+          error={chatError}
+          onInputChange={setChatInput}
+          onAttachmentsChange={setChatAttachments}
+          onSend={(text, attachments) => void sendChatMessage(text, attachments)}
+          onStop={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}
+        />
+        <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
+        </>}
+        {chatSettings && chatError && <p className="assistant-error" role="alert">{chatError}</p>}
+      </aside>}
       <header className="topbar">
         <div className="document-title">
           <div className="document-name-group">
@@ -3857,6 +4468,13 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
                 gap={20}
                 size={2}
                 color={grid ? "#b8cbd0" : "transparent"}
+              />
+              <ReferenceImageLayer
+                reference={referenceImage}
+                visible={referenceVisible}
+                onDimensions={(width, height) => {
+                  if (referenceImage && (referenceImage.width !== width || referenceImage.height !== height)) setReferenceImage({ ...referenceImage, width, height });
+                }}
               />
               <MiniMap
                 nodeColor={(n) => (n.data as NodeData).fill}
@@ -4133,8 +4751,8 @@ function Field({
     </label>
   );
 }
-function hexToHsv(value: string) {
-  const hex = value.replace("#", "").padEnd(6, "0");
+function hexToHsv(value: string | undefined) {
+  const hex = (value || "#FFFFFF").replace("#", "").padEnd(6, "0");
   const r = parseInt(hex.slice(0, 2), 16) / 255;
   const g = parseInt(hex.slice(2, 4), 16) / 255;
   const b = parseInt(hex.slice(4, 6), 16) / 255;
@@ -4148,9 +4766,9 @@ function hsvToHex(h: number, s: number, v: number) {
   const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return `#${[r, g, b].map((channel) => Math.round((channel + m) * 255).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 }
-function rgba(hex: string, opacity = 100) {
+function rgba(hex: string | undefined, opacity = 100) {
   if (hex === "transparent") return "transparent";
-  const clean = hex.replace("#", "").padEnd(6, "0");
+  const clean = (hex || "#000000").replace("#", "").padEnd(6, "0");
   return `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
 }
 function ColorPicker({ value, opacity = 100, onChange }: { value: string; opacity?: number; onChange: (color: string, opacity: number) => void }) {
