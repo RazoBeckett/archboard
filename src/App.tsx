@@ -2537,7 +2537,7 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
   </main>;
 }
 function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: { project: Project; profileHash: string; getAccessToken: () => Promise<string | null>; syncProjectToRemote: (project: Project) => Promise<void> }) {
-  const [chatOpen, setChatOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<"inspector" | "assistant">("inspector");
   const [chatSettings, setChatSettings] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -4193,69 +4193,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   };
   return (
     <main className="app-shell">
-      <button className="assistant-launcher" onClick={() => { const opening = !chatOpen; setChatOpen(opening); if (opening) void initializeAssistant().catch(() => {}); }} aria-label={chatOpen ? "Close assistant chat" : "Open assistant chat"} title="Assistant chat"><MessageCircle size={17} /> Assistant</button>
-      {chatOpen && <aside className="assistant-sidebar" aria-label="Assistant chat">
-        <header className="assistant-head"><div className="assistant-brand"><span className="assistant-mark"><Waypoints size={17} /></span><div><span className="eyebrow">Archboard</span><strong>Diagram assistant</strong></div></div><div><button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => chatSettings ? setChatSettings(false) : void openAssistantSettings()}><Settings2 size={17} /></button><button className="assistant-close" title="Close chat" aria-label="Close chat" onClick={() => { setChatOpen(false); setChatSettings(false); }}><X size={17} /></button></div></header>
-        {chatSettings ? <section className="assistant-settings" aria-label="Assistant settings">
-          <div className="assistant-settings-heading"><div><span className="eyebrow">Preferences</span><strong>Assistant settings</strong></div><button className="assistant-settings-done" onClick={() => setChatSettings(false)}>Done</button></div>
-          <div className="assistant-settings-scroll">
-            <section className="assistant-settings-section">
-              <div className="assistant-settings-title"><strong>Provider and model</strong><span>{chatSettingsLoading ? "Loading…" : "Choose which model to use"}</span></div>
-              {(["openai", "anthropic", "groq"] as AssistantProvider[]).map((provider) => {
-                const name = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
-                const active = chatProvider === provider;
-                return <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
-                  <div className="assistant-provider-heading"><strong>{name}</strong><span className={`assistant-key-status ${chatSavedKeys[provider] ? "saved" : ""}`}><i />{chatSavedKeys[provider] ? "Key saved" : "No key"}</span></div>
-                  <label className="assistant-field-label">Model<select value={chatModelByProvider[provider]} disabled={chatSettingsLoading || !chatModels[provider].length} onChange={(event) => chooseAssistantModel(provider, event.target.value)}>{chatModels[provider].map((model) => <option key={model} value={model}>{model}</option>)}</select></label>
-                  {!active && <button className="assistant-provider-use" onClick={() => chooseAssistantModel(provider, chatModelByProvider[provider])}>Use {name}</button>}
-                  {provider === "openai" && <div className="assistant-chatgpt-card">
-                    <div className="assistant-chatgpt-heading"><div><strong>Sign in with ChatGPT</strong><span>{chatGPTConnected ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}` : "Use your ChatGPT plan"}</span></div><span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}><i />{chatGPTConnected ? "Connected" : "Not connected"}</span></div>
-                    {chatGPTConnected ? <div className="assistant-chatgpt-actions">
-                      <button className={openAIAuthMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{openAIAuthMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
-                      {openAIAuthMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
-                      <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
-                    </div> : <button className="assistant-chatgpt-connect" disabled={chatGPTFlowBusy} onClick={() => void prepareChatGPTSignIn()}>{chatGPTFlowBusy ? "Preparing sign-in…" : "Prepare sign-in"}</button>}
-                    {chatGPTAuthUrl && <div className="assistant-chatgpt-flow">
-                      <a className="assistant-chatgpt-link" href={chatGPTAuthUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                      <p>After approving access, the sign-in tab redirects to a localhost address and may show a connection error. Copy the full URL from its address bar, then paste it below.</p>
-                      <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={chatGPTCallbackUrl} onChange={(event) => setChatGPTCallbackUrl(event.target.value)} placeholder={`${chatGPTRedirectUri}?code=…&state=…`} /></label>
-                      <button className="assistant-key-save" disabled={chatGPTFlowBusy || !chatGPTCallbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{chatGPTFlowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
-                    </div>}
-                    {chatGPTConnected && openAIAuthMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
-                  </div>}
-                  <label className="assistant-field-label">API key<input type="password" autoComplete="new-password" value={chatKeyDrafts[provider]} onChange={(event) => setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))} placeholder={chatSavedKeys[provider] ? "Enter a new key to replace" : "Paste API key"} /></label>
-                  <div className="assistant-provider-actions"><button className="assistant-key-save" disabled={!chatKeyDrafts[provider].trim()} onClick={() => saveProviderKey(provider)}>{chatSavedKeys[provider] ? "Replace key" : "Save key"}</button>{chatSavedKeys[provider] && <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>Remove key</button>}{provider === "openai" && openAIAuthMethod === "chatgpt" && chatSavedKeys.openai && <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>Use API key</button>}{active && <span className="assistant-active-model">In use</span>}</div>
-                </div>;
-              })}
-              <p className="assistant-settings-note">API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard does not receive them.</p>
-            </section>
-            <section className="assistant-settings-section assistant-spend">
-              <div><strong>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "ChatGPT plan" : "Spend to date"}</strong><span>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Usage is covered by your plan" : "Tracked assistant usage"}</span></div>
-              <strong className="assistant-spend-value">{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Included" : chatSettingsLoading || chatSpend === null ? "—" : `$${chatSpend.toFixed(2)}`}</strong>
-              <small>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
-            </section>
-            <section className="assistant-settings-section assistant-conversation-settings">
-              <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
-              <button onClick={() => void startAssistantOver()}>Start over<span>Clear this conversation and begin again</span></button>
-              <button className="danger" onClick={() => void forgetAssistantHistory()}><Trash2 size={14} /> Forget everything<span>Delete conversation history and assistant data, but keep API keys</span></button>
-            </section>
-          </div>
-        </section> : <>
-        <AssistantChat
-          messages={chatMessages}
-          busy={chatBusy}
-          input={chatInput}
-          attachments={chatAttachments}
-          error={chatError}
-          onInputChange={setChatInput}
-          onAttachmentsChange={setChatAttachments}
-          onSend={(text, attachments) => void sendChatMessage(text, attachments)}
-          onStop={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}
-        />
-        <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
-        </>}
-        {chatSettings && chatError && <p className="assistant-error" role="alert">{chatError}</p>}
-      </aside>}
       <header className="topbar">
         <div className="document-title">
           <div className="document-name-group">
@@ -4502,10 +4439,82 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
             </div>
           </div>
         </section>
-        <aside className={`right-panel${rightPanelOpen ? "" : " is-collapsed"}`} style={{ width: rightPanelOpen ? rightWidth : 0, flexBasis: rightPanelOpen ? rightWidth : 0 }}>
+        <aside className={`right-panel${rightPanelOpen ? "" : " is-collapsed"}${rightTab === "assistant" ? " assistant-mode" : ""}`} style={{ width: rightPanelOpen ? rightWidth : 0, flexBasis: rightPanelOpen ? rightWidth : 0 }}>
+          <div className="right-panel-head">
+            <div className="panel-mode-tabs" role="tablist" aria-label="Right panel">
+              <button className={rightTab === "inspector" ? "active" : ""} role="tab" aria-selected={rightTab === "inspector"} onClick={() => { setRightTab("inspector"); setChatSettings(false); }}>Inspector</button>
+              <button className={rightTab === "assistant" ? "active" : ""} role="tab" aria-selected={rightTab === "assistant"} onClick={() => { setRightTab("assistant"); setRightPanelOpen(true); setRightWidth((width) => Math.max(width, 360)); void initializeAssistant().catch(() => {}); }}><MessageCircle size={13} /> Assistant</button>
+            </div>
+            {rightTab === "assistant" && <button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => chatSettings ? setChatSettings(false) : void openAssistantSettings()}><Settings2 size={16} /></button>}
+            <button className="panel-toggle" type="button" title="Hide inspector" aria-label="Hide inspector" onClick={() => setRightPanelOpen(false)}><PanelRight size={17} /></button>
+          </div>
+          {rightTab === "assistant" ? (
+            <section className="assistant-panel" aria-label="Diagram assistant">
+            {chatSettings ? <section className="assistant-settings" aria-label="Assistant settings">
+              <div className="assistant-settings-heading"><div><span className="eyebrow">Preferences</span><strong>Assistant settings</strong></div><button className="assistant-settings-done" onClick={() => setChatSettings(false)}>Done</button></div>
+              <div className="assistant-settings-scroll">
+                <section className="assistant-settings-section">
+                  <div className="assistant-settings-title"><strong>Provider and model</strong><span>{chatSettingsLoading ? "Loading…" : "Choose which model to use"}</span></div>
+                  {(["openai", "anthropic", "groq"] as AssistantProvider[]).map((provider) => {
+                    const name = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
+                    const active = chatProvider === provider;
+                    return <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
+                      <div className="assistant-provider-heading"><strong>{name}</strong><span className={`assistant-key-status ${chatSavedKeys[provider] ? "saved" : ""}`}><i />{chatSavedKeys[provider] ? "Key saved" : "No key"}</span></div>
+                      <label className="assistant-field-label">Model<select value={chatModelByProvider[provider]} disabled={chatSettingsLoading || !chatModels[provider].length} onChange={(event) => chooseAssistantModel(provider, event.target.value)}>{chatModels[provider].map((model) => <option key={model} value={model}>{model}</option>)}</select></label>
+                      {!active && <button className="assistant-provider-use" onClick={() => chooseAssistantModel(provider, chatModelByProvider[provider])}>Use {name}</button>}
+                      {provider === "openai" && <div className="assistant-chatgpt-card">
+                        <div className="assistant-chatgpt-heading"><div><strong>Sign in with ChatGPT</strong><span>{chatGPTConnected ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}` : "Use your ChatGPT plan"}</span></div><span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}><i />{chatGPTConnected ? "Connected" : "Not connected"}</span></div>
+                        {chatGPTConnected ? <div className="assistant-chatgpt-actions">
+                          <button className={openAIAuthMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{openAIAuthMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
+                          {openAIAuthMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
+                          <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
+                        </div> : <button className="assistant-chatgpt-connect" disabled={chatGPTFlowBusy} onClick={() => void prepareChatGPTSignIn()}>{chatGPTFlowBusy ? "Preparing sign-in…" : "Prepare sign-in"}</button>}
+                        {chatGPTAuthUrl && <div className="assistant-chatgpt-flow">
+                          <a className="assistant-chatgpt-link" href={chatGPTAuthUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
+                          <p>After approving access, the sign-in tab redirects to a localhost address and may show a connection error. Copy the full URL from its address bar, then paste it below.</p>
+                          <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={chatGPTCallbackUrl} onChange={(event) => setChatGPTCallbackUrl(event.target.value)} placeholder={`${chatGPTRedirectUri}?code=…&state=…`} /></label>
+                          <button className="assistant-key-save" disabled={chatGPTFlowBusy || !chatGPTCallbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{chatGPTFlowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
+                        </div>}
+                        {chatGPTConnected && openAIAuthMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
+                      </div>}
+                      <label className="assistant-field-label">API key<input type="password" autoComplete="new-password" value={chatKeyDrafts[provider]} onChange={(event) => setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))} placeholder={chatSavedKeys[provider] ? "Enter a new key to replace" : "Paste API key"} /></label>
+                      <div className="assistant-provider-actions"><button className="assistant-key-save" disabled={!chatKeyDrafts[provider].trim()} onClick={() => saveProviderKey(provider)}>{chatSavedKeys[provider] ? "Replace key" : "Save key"}</button>{chatSavedKeys[provider] && <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>Remove key</button>}{provider === "openai" && openAIAuthMethod === "chatgpt" && chatSavedKeys.openai && <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>Use API key</button>}{active && <span className="assistant-active-model">In use</span>}</div>
+                    </div>;
+                  })}
+                  <p className="assistant-settings-note">API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard does not receive them.</p>
+                </section>
+                <section className="assistant-settings-section assistant-spend">
+                  <div><strong>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "ChatGPT plan" : "Spend to date"}</strong><span>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Usage is covered by your plan" : "Tracked assistant usage"}</span></div>
+                  <strong className="assistant-spend-value">{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Included" : chatSettingsLoading || chatSpend === null ? "—" : `$${chatSpend.toFixed(2)}`}</strong>
+                  <small>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
+                </section>
+                <section className="assistant-settings-section assistant-conversation-settings">
+                  <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
+                  <button onClick={() => void startAssistantOver()}>Start over<span>Clear this conversation and begin again</span></button>
+                  <button className="danger" onClick={() => void forgetAssistantHistory()}><Trash2 size={14} /> Forget everything<span>Delete conversation history and assistant data, but keep API keys</span></button>
+                </section>
+              </div>
+            </section> : <>
+            <AssistantChat
+              messages={chatMessages}
+              busy={chatBusy}
+              input={chatInput}
+              attachments={chatAttachments}
+              error={chatError}
+              onInputChange={setChatInput}
+              onAttachmentsChange={setChatAttachments}
+              onSend={(text, attachments) => void sendChatMessage(text, attachments)}
+              onStop={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}
+            />
+            <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
+            </>}
+            {chatSettings && chatError && <p className="assistant-error" role="alert">{chatError}</p>}
+            </section>
+          ) : (
+          <div className="inspector-pane">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">Inspector</span>
+              <span className="eyebrow">Selection</span>
               <h2>
                 {selectedEdge
                   ? "Connector"
@@ -4514,7 +4523,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
                     : "Properties"}
               </h2>
             </div>
-             <button className="panel-toggle" type="button" title="Hide inspector" aria-label="Hide inspector" onClick={() => setRightPanelOpen(false)}><PanelRight size={17} /></button>
           </div>
           {selected || selectedEdge ? (
             <>
@@ -4630,6 +4638,8 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               <strong>Select an object</strong>
               <span>Properties and styling controls will appear here.</span>
             </div>
+          )}
+          </div>
           )}
           <div className="panel-resizer left-edge" onPointerDown={(event) => startPanelResize("right", event)} />
         </aside>
