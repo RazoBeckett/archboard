@@ -10,6 +10,11 @@ const requestedScope = `openid profile email offline_access resource.invoke ${re
 const issuer = "https://auth.openai.com";
 const callbackPath = "/auth/callback";
 const callbackPort = 1455;
+export const chatGPTSignInCallbackPath = "/auth/chatgpt/callback";
+const signInResultKey = "archboard-chatgpt-sign-in-result";
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+export type ChatGPTSignInResult = { ok: boolean; message: string; at: number };
 
 type Registration = { clientId: string; email?: string };
 type Credential = {
@@ -53,6 +58,66 @@ function writeJson(key: string, value: unknown) {
 
 function readCredential() {
   return readJson<Credential>(credentialKey);
+}
+
+function readPending() {
+  try {
+    return JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null") as PendingLogin | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * OpenAI only accepts loopback redirects (`http://localhost:<port>` or
+ * `http://127.0.0.1:<port>`) for this client. When Archboard itself is served
+ * from loopback we redirect back to this origin, so the app can pick up the
+ * code itself and finish the exchange without any copy and paste. Anywhere
+ * else (a deployed site) nothing can receive that redirect, so we fall back to
+ * the 1455 callback and ask the user for the URL.
+ */
+function signInRedirect() {
+  let here: URL | null = null;
+  try { here = new URL(window.location.href); } catch { /* fall through */ }
+  if (here && here.protocol === "http:" && loopbackHosts.has(here.hostname) && here.port) {
+    return { redirectUri: `${here.origin}${chatGPTSignInCallbackPath}`, automatic: true };
+  }
+  return { redirectUri: `http://127.0.0.1:${callbackPort}${callbackPath}`, automatic: false };
+}
+
+export function chatGPTSignInMode(): "redirect" | "paste" {
+  return signInRedirect().automatic ? "redirect" : "paste";
+}
+
+export function rememberChatGPTSignInResult(message: string, ok: boolean) {
+  try {
+    sessionStorage.setItem(signInResultKey, JSON.stringify({ ok, message, at: Date.now() } satisfies ChatGPTSignInResult));
+  } catch { /* result banners are best effort */ }
+}
+
+export function consumeChatGPTSignInResult(): ChatGPTSignInResult | null {
+  try {
+    const raw = sessionStorage.getItem(signInResultKey);
+    if (!raw) return null;
+    sessionStorage.removeItem(signInResultKey);
+    const parsed = JSON.parse(raw) as Partial<ChatGPTSignInResult>;
+    if (typeof parsed?.ok !== "boolean" || typeof parsed.message !== "string") return null;
+    return { ok: parsed.ok, message: parsed.message, at: typeof parsed.at === "number" ? parsed.at : Date.now() };
+  } catch {
+    return null;
+  }
+}
+
+function emailFromIdToken(idToken: string) {
+  try {
+    const payload = idToken.split(".")[1];
+    if (!payload) return "";
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4))) as { email?: unknown };
+    return typeof json.email === "string" ? json.email : "";
+  } catch {
+    return "";
+  }
 }
 
 function readRegistration() {
@@ -108,7 +173,7 @@ export async function beginChatGPTSignIn() {
   }
   const registration = readRegistration();
   const clientId = "dynamic_agent_client";
-  const redirectUri = `http://127.0.0.1:${callbackPort}${callbackPath}`;
+  const { redirectUri, automatic } = signInRedirect();
   const verifier = randomValue(64);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const challenge = encodeBase64Url(new Uint8Array(digest));
@@ -132,13 +197,12 @@ export async function beginChatGPTSignIn() {
     code_challenge: challenge,
   });
   params.set("agent_name_hint", "Archboard");
-  return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri };
+  return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri, automatic };
 }
 
 export async function completeChatGPTSignIn(callbackUrl: string) {
-  let pending: PendingLogin | null = null;
-  try { pending = JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null") as PendingLogin | null; } catch { /* handled below */ }
-  if (!pending) throw new Error("This sign-in attempt expired. Start again from assistant settings.");
+  const pending = readPending();
+  if (!pending) throw new Error("This sign-in attempt expired. Start again from Settings → Assistant.");
 
   let callback: URL;
   try { callback = new URL(callbackUrl.trim()); } catch {
@@ -146,11 +210,14 @@ export async function completeChatGPTSignIn(callbackUrl: string) {
   }
   const expected = new URL(pending.redirectUri);
   if (callback.origin !== expected.origin || callback.pathname !== expected.pathname) {
-    throw new Error(`The redirect URL must begin with ${pending.redirectUri}`);
+    throw new Error(`The sign-in redirect URL must begin with ${pending.redirectUri}`);
   }
   if (callback.searchParams.get("state") !== pending.state) throw new Error("The sign-in response didn't match this attempt. Start again.");
   const oauthError = callback.searchParams.get("error");
-  if (oauthError) throw new Error(`ChatGPT sign-in was not completed: ${oauthError}`);
+  if (oauthError) {
+    const description = callback.searchParams.get("error_description");
+    throw new Error(`ChatGPT sign-in was not completed: ${oauthError}${description ? ` — ${description}` : ""}`);
+  }
   const code = callback.searchParams.get("code");
   if (!code) throw new Error("The redirect URL is missing its authorization code.");
   const returnedClientId = callback.searchParams.get("client_id");
@@ -169,22 +236,23 @@ export async function completeChatGPTSignIn(callbackUrl: string) {
       resource,
     }));
     const scopes = scopesFrom(token.scope);
-    stringField(token.id_token, "ID token");
+    const idToken = stringField(token.id_token, "ID token");
     const accessToken = stringField(token.access_token, "access token");
     const refreshToken = stringField(token.refresh_token, "refresh token");
     const expiresIn = Number(token.expires_in);
     if (!Number.isFinite(expiresIn) || expiresIn <= 0) throw new Error("OpenAI returned an invalid token expiration.");
     const previous = readRegistration();
+    const email = emailFromIdToken(idToken) || previous?.email;
     saveCredential({
       accessToken,
       refreshToken,
       expiresAt: Date.now() + expiresIn * 1000 - 180_000,
       clientId,
       scopes,
-      email: previous?.email,
+      email,
     });
     localStorage.setItem(authMethodKey, "chatgpt");
-    return { connected: true, email: previous?.email ?? "" };
+    return { connected: true, email: email ?? "" };
   } finally {
     sessionStorage.removeItem(`${credentialKey}-pending`);
   }

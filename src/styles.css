@@ -75,6 +75,9 @@ button {
 .assistant-chatgpt-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .assistant-chatgpt-selected { min-height: 30px; padding: 6px 9px; color: #176b7d; background: #eaf5f6; border: 1px solid #b9d9dd; border-radius: 4px; font: inherit; font-size: 10px; font-weight: 700; }
 .assistant-chatgpt-connect { justify-self: start; min-height: 32px; padding: 7px 10px; color: #fff; background: #176b7d; border: 1px solid #176b7d; border-radius: 4px; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }.assistant-chatgpt-connect:hover:not(:disabled) { background: #125766; }.assistant-chatgpt-connect:disabled { opacity: .65; cursor: wait; }
+.assistant-chatgpt-success { margin: 0; color: #287a65; font-size: 10px; font-weight: 600; }
+.assistant-chatgpt-paste { display: flex; gap: 7px; flex-wrap: wrap; }.assistant-chatgpt-paste .assistant-key-save { flex: 1 1 auto; }
+.assistant-chatgpt-plan-note code { padding: 1px 4px; color: #17313d; background: #e9f1f2; border-radius: 3px; font-size: 9px; }
 .assistant-chatgpt-flow { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid #e1e9eb; }
 .assistant-chatgpt-flow p,.assistant-chatgpt-plan-note { margin: 0; color: #687d85; font-size: 10px; line-height: 1.5; }
 .assistant-chatgpt-link { justify-self: start; display: inline-flex; align-items: center; min-height: 32px; padding: 7px 10px; color: #fff; background: #17313d; border-radius: 4px; font-size: 10px; font-weight: 700; text-decoration: none; }.assistant-chatgpt-link:hover { background: #294650; }

@@ -14,11 +14,13 @@ import {
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
 import {
   beginChatGPTSignIn,
+  chatGPTSignInMode,
   chatGPTAccessToken,
   chatGPTConnection,
   chatGPTModelIds,
   chooseOpenAIAuthMethod,
   completeChatGPTSignIn,
+  consumeChatGPTSignInResult,
   disconnectChatGPT,
   openAIAuthMethod,
 } from "./chatgptAuth";
@@ -353,9 +355,11 @@ export function assistantDefaultModel(provider: AssistantProvider) {
 
 export {
   beginChatGPTSignIn,
+  chatGPTSignInMode,
   chatGPTConnection,
   chooseOpenAIAuthMethod,
   completeChatGPTSignIn,
+  consumeChatGPTSignInResult,
   disconnectChatGPT,
   openAIAuthMethod,
 };

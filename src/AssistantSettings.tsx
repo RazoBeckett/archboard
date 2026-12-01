@@ -45,6 +45,8 @@ export function AssistantSettings({
   const [authUrl, setAuthUrl] = useState("");
   const [redirectUri, setRedirectUri] = useState("");
   const [callbackUrl, setCallbackUrl] = useState("");
+  const [signInMode, setSignInMode] = useState<"redirect" | "paste" | "">("");
+  const [flowNotice, setFlowNotice] = useState("");
   const [flowBusy, setFlowBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [spendValue, setSpendValue] = useState<number | null>(null);
@@ -74,6 +76,8 @@ export function AssistantSettings({
         })) as Record<AssistantProvider, string>;
         const connection = module.chatGPTConnection();
         const method = module.openAIAuthMethod();
+        const mode = module.chatGPTSignInMode();
+        const signInResult = module.consumeChatGPTSignInResult();
         let openAIModels = lists.openai;
         let accountError = "";
         if (connection.connected && method === "chatgpt") {
@@ -97,7 +101,10 @@ export function AssistantSettings({
         setChatGPTConnected(connection.connected);
         setChatGPTEmail(connection.email);
         setAuthMethod(method);
-        if (accountError) setError(accountError);
+        setSignInMode(mode);
+        if (signInResult?.ok) setFlowNotice(signInResult.message);
+        if (signInResult && !signInResult.ok) setError(signInResult.message);
+        else if (accountError) setError(accountError);
         const current = selectionRef.current;
         const preferredProvider = activeProviderRef.current ?? module.savedAssistantProvider();
         const preferredModel = current.provider === preferredProvider ? current.model : "";
@@ -175,10 +182,16 @@ export function AssistantSettings({
   const prepareChatGPTSignIn = async () => {
     setFlowBusy(true);
     setError("");
+    setFlowNotice("");
     try {
       const module = moduleRef.current ?? await import("./assistantAgent");
       moduleRef.current = module;
-      const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn();
+      const { authorizationUrl, redirectUri: nextRedirectUri, automatic } = await module.beginChatGPTSignIn();
+      if (automatic) {
+        setFlowNotice("Opening ChatGPT…");
+        window.location.assign(authorizationUrl);
+        return;
+      }
       setAuthUrl(authorizationUrl);
       setRedirectUri(nextRedirectUri);
       setCallbackUrl("");
@@ -186,6 +199,20 @@ export function AssistantSettings({
       setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't start.");
     } finally {
       setFlowBusy(false);
+    }
+  };
+
+  const pasteCallbackUrl = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        setError("The clipboard is empty. Copy the full redirect URL from the sign-in tab first.");
+        return;
+      }
+      setCallbackUrl(text.trim());
+      setError("");
+    } catch {
+      setError("This browser blocked clipboard access. Paste the URL into the field with Ctrl+V (⌘V on Mac).");
     }
   };
 
@@ -199,6 +226,7 @@ export function AssistantSettings({
       setChatGPTConnected(true);
       setChatGPTEmail(result.email);
       setAuthMethod("chatgpt");
+      setFlowNotice(result.email ? `ChatGPT connected as ${result.email}.` : "ChatGPT connected.");
       setAuthUrl("");
       setRedirectUri("");
       setCallbackUrl("");
@@ -228,6 +256,7 @@ export function AssistantSettings({
     setChatGPTConnected(false);
     setChatGPTEmail("");
     setAuthMethod("api_key");
+    setFlowNotice("");
     setModels((current) => ({ ...current, openai: moduleRef.current?.availableAssistantModels("openai") ?? current.openai }));
     setModelByProvider((current) => ({ ...current, openai: fallback }));
     setAuthUrl("");
@@ -270,12 +299,19 @@ export function AssistantSettings({
                   <button className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
                   {authMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
                   <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
-                </div> : <button className="assistant-chatgpt-connect" disabled={flowBusy} onClick={() => void prepareChatGPTSignIn()}>{flowBusy ? "Preparing sign-in…" : "Prepare sign-in"}</button>}
+                </div> : <button className="assistant-chatgpt-connect" disabled={flowBusy} onClick={() => void prepareChatGPTSignIn()}>{flowBusy ? "Opening ChatGPT…" : signInMode === "redirect" ? "Sign in with ChatGPT" : "Prepare sign-in"}</button>}
+                {flowNotice && <p className="assistant-chatgpt-success" role="status">{flowNotice}</p>}
+                {!chatGPTConnected && !authUrl && signInMode && (signInMode === "redirect"
+                  ? <p className="assistant-chatgpt-plan-note">You'll be sent to OpenAI and returned here automatically. No copy and paste.</p>
+                  : <p className="assistant-chatgpt-plan-note">OpenAI only returns the sign-in to this computer, and this page can't receive it. Run Archboard on <code>http://localhost:5173</code> for automatic sign-in, or prepare sign-in and paste the redirect URL below.</p>)}
                 {authUrl && <div className="assistant-chatgpt-flow">
                   <a className="assistant-chatgpt-link" href={authUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                  <p>After approving access, the sign-in tab redirects to a localhost address and may show a connection error. Copy the full URL from its address bar, then paste it below.</p>
+                  <p>After approving access the sign-in tab redirects to a localhost address and shows a connection error. That's expected — copy the full URL from its address bar, then paste it below.</p>
                   <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder={`${redirectUri}?code=…&state=…`} /></label>
-                  <button className="assistant-key-save" disabled={flowBusy || !callbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{flowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
+                  <div className="assistant-chatgpt-paste">
+                    <button type="button" className="assistant-key-save" onClick={() => void pasteCallbackUrl()}>Paste from clipboard</button>
+                    <button type="button" className="assistant-key-save" disabled={flowBusy || !callbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{flowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
+                  </div>
                 </div>}
                 {chatGPTConnected && authMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
               </div>}
