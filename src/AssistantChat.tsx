@@ -100,7 +100,6 @@ function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }>
 
 function toolLabel(name: string) {
   const labels: Record<string, string> = {
-    read_skill: "Read diagram skill",
     read_diagram: "Read diagram",
     edit_diagram: "Edited diagram",
     look_diagram: "Viewed diagram",

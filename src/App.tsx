@@ -673,6 +673,10 @@ function assistantTextParts(text: string): ChatPart[] {
   }
   return parts;
 }
+function assistantContentParts(content: unknown): Array<Record<string, unknown>> {
+  if (Array.isArray(content)) return content.filter((part): part is Record<string, unknown> => Boolean(part && typeof part === "object"));
+  return content && typeof content === "object" ? [content as Record<string, unknown>] : [];
+}
 const inspectorScrollKey = "archboard-inspector-scroll";
 type InspectorTab = "text" | "appearance" | "themes" | "connector";
 const inspectorTabValues: InspectorTab[] = ["text", "appearance", "themes", "connector"];
@@ -1201,8 +1205,8 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           <rect
             x={data.borderWidth / 2}
             y={data.borderWidth / 2}
-            width={`calc(100% - ${data.borderWidth}px)`}
-            height={`calc(100% - ${data.borderWidth}px)`}
+            width="100%"
+            height="100%"
             rx={data.radius}
             fill="none"
             stroke={rgba(data.border, data.borderOpacity)}
@@ -2871,8 +2875,8 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         const next: ChatMessage[] = [];
         for (const entry of view.entries) {
           for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
-            const message = rawMessage as { role: string; content: unknown; toolCallId?: string; toolName?: string; isError?: boolean };
-            const rawParts = Array.isArray(message.content) ? message.content as Array<Record<string, unknown>> : [];
+            const message = rawMessage as { role: string; content: unknown; errorMessage?: string; toolCallId?: string; toolName?: string; isError?: boolean };
+            const rawParts = assistantContentParts(message.content);
             if (message.role === "user" || message.role === "assistant") {
               const parts: ChatPart[] = [];
               if (typeof message.content === "string") {
@@ -2892,15 +2896,20 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
                   }
                 }
               }
+              if (!parts.length && message.errorMessage) {
+                parts.push({ type: "text", text: `The assistant could not complete this response: ${message.errorMessage}` });
+              }
               if (parts.length) next.push({ id: `${entry.id}-${messageIndex}`, role: message.role, parts });
               continue;
             }
-            if (message.role === "toolResult") {
+            if (message.role === "toolResult" || message.role === "tool_result" || message.role === "tool") {
               const result: ChatPart[] = rawParts.flatMap((part): ChatPart[] => {
                 if (part.type === "text" && typeof part.text === "string") return [{ type: "text", text: part.text }];
                 if (part.type === "image" && typeof part.data === "string") return [{ type: "image", data: part.data, mimeType: String(part.mimeType ?? "image/png"), alt: "Diagram export" }];
                 return [];
               });
+              if (!result.length && typeof message.content === "string") result.push({ type: "text", text: message.content });
+              if (!result.length && (message.errorMessage || message.isError)) result.push({ type: "text", text: message.errorMessage ?? "The diagram tool failed without returning a result." });
               const toolFailed = Boolean(message.isError) || result.some((part) => part.type === "text" && /"ok"\s*:\s*false/.test(part.text));
               const callId = String(message.toolCallId ?? "");
               let found = false;

@@ -12,10 +12,6 @@ import {
   section,
 } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
-import engineeringDiagramsSkill from "../.agents/skills/engineering-diagrams/SKILL.md?raw";
-import diagramTypesReference from "../.agents/skills/engineering-diagrams/references/diagram-types.md?raw";
-import diagramLayoutReference from "../.agents/skills/engineering-diagrams/references/visual-layout.md?raw";
-import diagramExamplesReference from "../.agents/skills/engineering-diagrams/references/examples.md?raw";
 import {
   beginChatGPTSignIn,
   chatGPTAccessToken,
@@ -87,25 +83,6 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
   const invoke = (name: AssistantToolName) => async (args: Record<string, unknown>) => textResult(await dispatch(name, args));
   const tools = [
     defineTool({
-      name: "read_skill",
-      description: "Read the built-in engineering-diagrams skill or one of its reference files. Use it before creating or revising an engineering diagram.",
-      replay: "safe",
-      parameters: Type.Object({ file: Type.Optional(Type.String()) }),
-      execute: async (args) => {
-        const files: Record<string, string> = {
-          "SKILL.md": engineeringDiagramsSkill,
-          "references/diagram-types.md": diagramTypesReference,
-          "references/visual-layout.md": diagramLayoutReference,
-          "references/examples.md": diagramExamplesReference,
-        };
-        const file = typeof args.file === "string" ? args.file : "SKILL.md";
-        const content = files[file];
-        return content
-          ? textResult({ ok: true, file, content })
-          : textResult({ ok: false, error: `Unknown skill file "${file}".`, availableFiles: Object.keys(files) });
-      },
-    }),
-    defineTool({
       name: "read_diagram",
       description: "Read the current diagram JSON exactly as stored: { nodes, edges }, with transient measured, selected, and dragging fields removed. Node positions are relative to parentId, and root nodes use absolute coordinates. Size lives in both style.width/height and data.width/height. Parents appear before their children in the nodes array.",
       replay: "safe",
@@ -159,7 +136,7 @@ Example patch: {"patch":[{"op":"add","path":"/nodes/-","value":{"id":"cache","ty
   ];
   return defineExtension({
     name: "archboard-diagram",
-    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. When creating or revising an engineering diagram, first read_skill "SKILL.md", then load the relevant diagram-type, visual-layout, and example references. Follow that workflow. The current document is "${projectName}". Use read_diagram before edits. Use edit_diagram with an RFC 6902 JSON Patch array for all edits. Node positions are relative to parentId; root nodes and edge waypoints use absolute canvas coordinates. Use data.kind "container" for a layer boundary. For connectors, use data.waypoints to control bends and data.labelPosition (0 to 1) plus data.labelOffset to place labels along the path. The linter rejects the whole patch and returns every error when a rule is broken, so fix all errors and retry. Use look_diagram with explicit output width, height, scale, and origin or region. Its transform maps canvas coordinates to image pixels. When recreating or revising a reference, treat the first render as a draft. Keep iterating until edit_diagram succeeds, rendererLint reports no text overflow, and look_diagram visually matches the reference. If the reference is absent or a problem cannot be resolved without changing intended content, state that limitation rather than claiming completion. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report changes and unresolved visual differences plainly.`, { tag: false })],
+    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. The current document is "${projectName}". Use read_diagram before edits. Use edit_diagram with an RFC 6902 JSON Patch array for all edits. Node positions are relative to parentId; root nodes and edge waypoints use absolute canvas coordinates. Use data.kind "container" for a layer boundary. For connectors, use data.waypoints to control bends and data.labelPosition (0 to 1) plus data.labelOffset to place labels along the path. The linter rejects the whole patch and returns every error when a rule is broken, so fix all errors and retry. Use look_diagram with explicit output width, height, scale, and origin or region. Its transform maps canvas coordinates to image pixels. When recreating or revising a reference, treat the first render as a draft. Keep iterating until edit_diagram succeeds, rendererLint reports no text overflow, and look_diagram visually matches the reference. If a problem cannot be resolved without changing intended content, state that limitation rather than claiming completion. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report changes and unresolved visual differences plainly.`, { tag: false })],
     tools,
   });
 }
