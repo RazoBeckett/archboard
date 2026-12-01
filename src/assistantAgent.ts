@@ -23,6 +23,7 @@ import {
   openAIAuthMethod,
 } from "./chatgptAuth";
 import { idbVolume, openFiles } from "./assistantFiles";
+import diagramSkill from "../SKILL.md?raw";
 
 export type AssistantProvider = "openai" | "anthropic" | "groq";
 export type AssistantToolName = "read_diagram" | "edit_diagram" | "look_diagram";
@@ -72,12 +73,49 @@ const textResult = (value: Record<string, unknown>) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
 });
 
-const patchOperationSchema = Type.Object({
-  op: Type.Union(["add", "remove", "replace", "move", "copy", "test"].map((value) => Type.Literal(value))),
-  path: Type.String(),
-  from: Type.Optional(Type.String()),
-  value: Type.Optional(Type.Unknown()),
-});
+const patchOperationSchema = Type.Union([
+  Type.Object({
+    op: Type.Literal("add"),
+    path: Type.String({ minLength: 1 }),
+    value: Type.Unknown(),
+  }),
+  Type.Object({
+    op: Type.Literal("remove"),
+    path: Type.String({ minLength: 1 }),
+  }),
+  Type.Object({
+    op: Type.Literal("replace"),
+    path: Type.String({ minLength: 1 }),
+    value: Type.Unknown(),
+  }),
+  Type.Object({
+    op: Type.Literal("move"),
+    path: Type.String({ minLength: 1 }),
+    from: Type.String({ minLength: 1 }),
+  }),
+  Type.Object({
+    op: Type.Literal("copy"),
+    path: Type.String({ minLength: 1 }),
+    from: Type.String({ minLength: 1 }),
+  }),
+  Type.Object({
+    op: Type.Literal("test"),
+    path: Type.String({ minLength: 1 }),
+    value: Type.Unknown(),
+  }),
+]);
+
+const assistantSystemPrompt = (projectName: string) => `You are the Archboard diagram assistant. The current document is "${projectName}".
+
+Use read_diagram before edits. Use edit_diagram with an RFC 6902 JSON Patch array for all edits. Every patch item is an object with an operation in the "op" field and a JSON Pointer in the "path" field. Never put a path in "op". For example, to change an arrow use {"op":"replace","path":"/edges/3/data/arrow","value":"single"}. Use the exact node and edge IDs returned by read_diagram. Do not use array indexes unless read_diagram confirms the current array order.
+
+Node positions are relative to parentId; root nodes and edge waypoints use absolute canvas coordinates. Use data.kind "container" for a layer boundary. For connectors, use data.waypoints to control bends and data.labelPosition (0 to 1) plus data.labelOffset to place labels along the path. The linter rejects the whole patch and returns every error when a rule is broken, so fix all errors and retry. Use look_diagram with explicit output width, height, scale, and origin or region. Its transform maps canvas coordinates to image pixels.
+
+When recreating or revising a reference, treat the first render as a draft. Keep iterating until edit_diagram succeeds, rendererLint reports no text overflow, and look_diagram visually matches the reference. If a problem cannot be resolved without changing intended content, state that limitation rather than claiming completion. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report changes and unresolved visual differences plainly.
+
+The following diagram skill is part of your instructions. Apply its layout, schema, routing, label, handle, arrow-direction, and validation rules to every diagram you create or edit. Its import-file-only output rule applies only when the user explicitly asks for a standalone import file. In an interactive session, use the Archboard tools instead.
+
+${diagramSkill.trim()}`;
 
 function createDiagramExtension(projectName: string, dispatch: AssistantToolAction) {
   const invoke = (name: AssistantToolName) => async (args: Record<string, unknown>) => textResult(await dispatch(name, args));
@@ -91,7 +129,7 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
     }),
     defineTool({
       name: "edit_diagram",
-      description: `Apply an RFC 6902 JSON Patch array to the diagram. The editor deep-clones the diagram, applies the patch to the clone, and runs the linter. If the patch fails or the linter returns any errors, nothing changes and all errors are returned. A successful patch commits as one undo entry. Use add, replace, remove, move, copy, and test operations. You can change any field, including whole nodes and edges.
+      description: `Apply an RFC 6902 JSON Patch array to the diagram. The editor deep-clones the diagram, applies the patch to the clone, and runs the linter. If the patch fails or the linter returns any errors, nothing changes and all errors are returned. A successful patch commits as one undo entry. Every item must use the exact shape for its operation: add/replace/test require op, path, and value; remove requires op and path; move/copy require op, path, and from. Never use a path as the op value. For example: {"op":"replace","path":"/edges/3/data/arrow","value":"single"}. Use add, replace, remove, move, copy, and test operations. You can change any field, including whole nodes and edges.
 
 Rules the linter enforces:
 - Node positions are relative to parentId; root nodes use absolute coordinates. Edge waypoints are absolute canvas coordinates.
@@ -136,7 +174,7 @@ Example patch: {"patch":[{"op":"add","path":"/nodes/-","value":{"id":"cache","ty
   ];
   return defineExtension({
     name: "archboard-diagram",
-    sections: [section("archboard-tools", () => `You are the Archboard diagram assistant. The current document is "${projectName}". Use read_diagram before edits. Use edit_diagram with an RFC 6902 JSON Patch array for all edits. Node positions are relative to parentId; root nodes and edge waypoints use absolute canvas coordinates. Use data.kind "container" for a layer boundary. For connectors, use data.waypoints to control bends and data.labelPosition (0 to 1) plus data.labelOffset to place labels along the path. The linter rejects the whole patch and returns every error when a rule is broken, so fix all errors and retry. Use look_diagram with explicit output width, height, scale, and origin or region. Its transform maps canvas coordinates to image pixels. When recreating or revising a reference, treat the first render as a draft. Keep iterating until edit_diagram succeeds, rendererLint reports no text overflow, and look_diagram visually matches the reference. If a problem cannot be resolved without changing intended content, state that limitation rather than claiming completion. Never guess IDs. Preserve intended connections and canonical nodes. A direct request to fix, remove, or reorganize content authorizes those edits. Every edit is undoable in Archboard. Work only on the currently open diagram and report changes and unresolved visual differences plainly.`, { tag: false })],
+     sections: [section("archboard-tools", () => assistantSystemPrompt(projectName), { tag: false })],
     tools,
   });
 }
