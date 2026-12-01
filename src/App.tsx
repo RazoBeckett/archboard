@@ -1790,16 +1790,25 @@ function PresentationView({ project, showExit = true, showToolbar = true }: { pr
       canvas.height = Math.max(1, Math.floor(rect.height * ratio));
       canvas.style.width = `${rect.width}px`;
       canvas.style.height = `${rect.height}px`;
-      canvas.getContext("2d")?.scale(ratio, ratio);
+      const canvasContext = canvas.getContext("2d");
+      canvasContext?.resetTransform();
+      canvasContext?.scale(ratio, ratio);
       trail.width = Math.max(1, Math.floor(rect.width * ratio));
       trail.height = Math.max(1, Math.floor(rect.height * ratio));
       trail.style.width = `${rect.width}px`;
       trail.style.height = `${rect.height}px`;
-      trail.getContext("2d")?.scale(ratio, ratio);
+      const trailContext = trail.getContext("2d");
+      trailContext?.resetTransform();
+      trailContext?.scale(ratio, ratio);
     };
     resize();
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    observer?.observe(host);
+    return () => {
+      window.removeEventListener("resize", resize);
+      observer?.disconnect();
+    };
   }, []);
   useEffect(() => {
     if (!showToolbar) return;
@@ -1887,12 +1896,14 @@ function PresentationView({ project, showExit = true, showToolbar = true }: { pr
   return <main className="presentation-shell">
     {showToolbar && <header className={`presentation-toolbar ${toolbarCollapsed ? "collapsed" : ""}`}><div className="presentation-brand"><PresentationIcon size={17} /><strong>{project.name}</strong></div><div className="presentation-tools"><button className={tool === "laser" ? "active laser-tool" : ""} onClick={() => setTool("laser")} title="Red laser pointer (L)"><span className="laser-tool-dot" /> Laser</button><button className={tool === "pencil" ? "active" : ""} onClick={() => setTool("pencil")} title="Pencil (P)"><PenLine size={15} /> Pencil</button><button className={tool === "highlighter" ? "active" : ""} onClick={() => setTool("highlighter")} title="Highlighter (H)"><Highlighter size={15} /> Highlighter</button><button className={tool === "eraser" ? "active" : ""} onClick={() => setTool("eraser")} title="Eraser (E)"><Eraser size={15} /> Eraser</button><span className="presentation-divider" /><label className="presentation-color">Color <input type="color" value={tool === "highlighter" ? highlighterColor : pencilColor} disabled={tool === "laser" || tool === "eraser"} onChange={(event) => tool === "highlighter" ? setHighlighterColor(event.target.value) : setPencilColor(event.target.value)} /></label><label className="presentation-thickness">Size <input type="range" min="1" max="16" value={inkSize} onChange={(event) => setInkSize(+event.target.value)} /><b>{inkSize}px</b><small>[ ]</small></label><button onClick={clearAnnotations} title="Clear annotations"><Eraser size={15} /> Clear</button>{showExit && <><span className="presentation-divider" /><button className="presentation-exit" onClick={() => window.close()} title="Close presentation"><X size={16} /> Exit</button></>}<button className="presentation-collapse" onClick={() => setToolbarCollapsed((collapsed) => !collapsed)} title={toolbarCollapsed ? "Expand toolbar" : "Collapse toolbar"}>{toolbarCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button></div></header>}
     <section className="presentation-stage" ref={surface} onPointerMove={showToolbar && tool === "laser" ? onPointerMove : undefined} onPointerLeave={() => { if (laser.current) laser.current.style.opacity = "0"; }}>
-      <ReactFlow className="presentation-flow" nodes={presentationNodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView onlyRenderVisibleElements={false} nodesConnectable={false} nodesDraggable={false} nodesFocusable={false} elementsSelectable={false} panOnDrag panActivationKeyCode="Space" zoomOnScroll={false} zoomOnPinch zoomOnDoubleClick={false} defaultEdgeOptions={{ type: "smart" }}>
-        <Background gap={20} size={2} color="#d7e2e4" />
+       <ReactFlow className="presentation-flow" nodes={presentationNodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView onlyRenderVisibleElements={false} nodesConnectable={false} nodesDraggable={false} nodesFocusable={false} elementsSelectable={false} panOnDrag panActivationKeyCode="Space" zoomOnScroll={false} zoomOnPinch zoomOnDoubleClick={false} defaultEdgeOptions={{ type: "smart" }}>
+         <Background gap={20} size={2} color="#d7e2e4" />
+         <MiniMap className="presentation-minimap" pannable zoomable nodeColor={(node) => (node.data as NodeData).fill} maskColor="rgba(248,250,252,.78)" />
       </ReactFlow>
       {showToolbar && <>
-        <canvas ref={drawing} className={`presentation-ink ${spaceHeld ? "space-held" : tool === "laser" ? "laser-active" : "drawing"}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endStroke} onPointerCancel={endStroke} onPointerLeave={() => { if (laser.current) laser.current.style.opacity = "0"; if (tool !== "laser") endStroke(); }} />
-        <canvas ref={laserTrail} className="presentation-laser-trail" />
+        <p id="presentation-canvas-status" className="sr-only" role="status" aria-live="polite">Active presentation tool: {tool}. {spaceHeld ? "Canvas navigation is enabled while Space is held." : tool === "laser" ? "Laser pointer mode is active." : "Drawing mode is active."}</p>
+        <canvas ref={drawing} className={`presentation-ink ${spaceHeld ? "space-held" : tool === "laser" ? "laser-active" : "drawing"}`} role="img" aria-label={`Presentation drawing canvas. Active tool: ${tool}.`} aria-describedby="presentation-canvas-status" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endStroke} onPointerCancel={endStroke} onPointerLeave={() => { if (laser.current) laser.current.style.opacity = "0"; if (tool !== "laser") endStroke(); }} />
+        <canvas ref={laserTrail} className="presentation-laser-trail" role="img" aria-label="Laser pointer trail canvas." aria-describedby="presentation-canvas-status" />
         <div ref={laser} className="presentation-laser" style={{ width: laserMarkerSize, height: laserMarkerSize }} />
       </>}
     </section>
@@ -2155,10 +2166,14 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
       </div>
       <section className="profile-settings-section" id="assistant-settings" aria-labelledby="profile-settings-heading">
         <div className="profile-settings-intro">
-          <span className="eyebrow">Settings</span>
-          <h2 id="profile-settings-heading">Assistant</h2>
-          <p>Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.</p>
-          <small>Keys stay in this browser and go directly to the provider. Archboard never receives them.</small>
+          <div className="profile-settings-intro-heading">
+            <span className="eyebrow">Settings</span>
+            <h2 id="profile-settings-heading">Assistant</h2>
+          </div>
+          <div className="profile-settings-intro-copy">
+            <p>Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.</p>
+            <small>Keys stay in this browser and go directly to the provider. Archboard never receives them.</small>
+          </div>
         </div>
         <AssistantSettings className="profile-assistant-settings" onForget={forgetAssistantHistory} notice={assistantNotice} />
       </section>
