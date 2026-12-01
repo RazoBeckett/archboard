@@ -4,19 +4,19 @@
       "includeFiles": "SKILL.md"
     },
     "api/view-archboard-dig.ts": {
-      "includeFiles": "{data/*.sqlite,dist/index.html}"
+      "includeFiles": "dist/index.html"
     },
     "api/live-presentation.ts": {
-      "includeFiles": "{data/*.sqlite,dist/index.html}"
+      "includeFiles": "dist/index.html"
     },
     "api/projects.ts": {
-      "includeFiles": "data/*.sqlite"
+      "includeFiles": "dist/index.html"
     },
     "api/profile.ts": {
-      "includeFiles": "data/*.sqlite"
+      "includeFiles": "dist/index.html"
     },
     "api/project-share.ts": {
-      "includeFiles": "data/*.sqlite"
+      "includeFiles": "dist/index.html"
     }
   },
   "rewrites": [

@@ -24,7 +24,8 @@ VITE_WORKOS_API_HOSTNAME=
 VITE_ARCHBOARD_DEV=true
 VITE_WORKOS_DEV_REDIRECT_URI=http://localhost:5173/callback
 VITE_WORKOS_PROD_REDIRECT_URI=https://archboard-iota.vercel.app/callback
-ARCHBOARD_SQLITE_PATH=./data/archboard.sqlite
+TURSO_DATABASE_URL=libsql://your-database.turso.io
+TURSO_AUTH_TOKEN=your-turso-auth-token
 ```
 
 In the WorkOS dashboard configure:
@@ -44,7 +45,7 @@ Production environment:
 
 Set `VITE_ARCHBOARD_DEV=true` for local/development and `VITE_ARCHBOARD_DEV=false` for production. Production uses `https://archboard-iota.vercel.app/` as the redirect URI and disables AuthKit `devMode`. Configure the corresponding callback, login, sign-out, and allowed-origin values in both WorkOS environments.
 
-Authenticated projects are stored in SQLite at `data/archboard.sqlite` and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
+Authenticated projects are stored in Turso and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
 
 ## Included
 

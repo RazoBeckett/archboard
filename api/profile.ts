@@ -1,23 +1,15 @@
-import Database from "better-sqlite3";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { ensureAuthTokenSchema, getOrCreateAuthToken } from "./auth-tokens";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { execute, row } from "./db";
+import { getOrCreateAuthToken } from "./auth-tokens";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; };
 type ApiResponse = { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string | Buffer) => void };
 
 const FREE_PROJECT_LIMIT = 25;
-const databasePath = resolve(process.cwd(), process.env.ARCHBOARD_SQLITE_PATH ?? "./data/archboard.sqlite");
-mkdirSync(dirname(databasePath), { recursive: true });
-const db = new Database(databasePath);
-db.pragma("journal_mode = DELETE");
-db.pragma("foreign_keys = ON");
-db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, presentation INTEGER NOT NULL DEFAULT 0, node_count INTEGER NOT NULL, compression_codec TEXT NOT NULL, compression_data TEXT NOT NULL, compression_original_size INTEGER NOT NULL, workspace_id TEXT, FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);`);
-ensureAuthTokenSchema(db);
-
 function loadEnv() {
   try {
     for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
@@ -43,7 +35,7 @@ async function resolveEmail(
   userId: string,
   baseUrl: string,
 ) {
-  const stored = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email?: unknown } | undefined;
+  const stored = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
   const storedEmail = normalizedEmail(stored?.email);
   if (storedEmail) return storedEmail;
 
@@ -112,10 +104,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const routeHash = requestUrl.searchParams.get("profileHash") ?? pathname.match(/^\/([a-f0-9]{32})\/profile\/?$/)?.[1];
     if (!routeHash || !/^[a-f0-9]{32}$/.test(routeHash)) return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
 
-    const existingToken = db.prepare("SELECT token FROM user_auth_tokens WHERE user_id = ?").get(userId) as { token?: unknown } | undefined;
+    const existingToken = row<{ token?: unknown }>((await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0]);
     const authToken = typeof existingToken?.token === "string" && existingToken.token ? existingToken.token : null;
 
-    const storedRow = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email?: unknown } | undefined;
+    const storedRow = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
     const storedEmail = normalizedEmail(storedRow?.email);
     const sessionEmail = normalizedEmail(header(req, "x-archboard-email"));
     const sessionEmailMatchesRoute = sessionEmail !== "" && profileHashFor(sessionEmail) === routeHash;
@@ -136,17 +128,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (!email) {
         return sendJson(res, 422, { ok: false, error: "Could not determine a valid email for this profile. Sign in again or provide a matching authenticated session email." });
       }
-      db.prepare(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`).run(userId, email, Date.now(), Date.now());
-      const createdToken = getOrCreateAuthToken(db, userId, email);
+      await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, email, Date.now(), Date.now()]);
+      const createdToken = await getOrCreateAuthToken(userId, email);
       return sendJson(res, 200, { ok: true, authToken: createdToken });
     }
 
     if (req.method === "DELETE") {
-      const result = db.prepare("DELETE FROM user_auth_tokens WHERE user_id = ?").run(userId);
-      return sendJson(res, 200, { ok: true, deleted: result.changes > 0 });
+      const result = await execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [userId]);
+      return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
     }
 
-    const countRow = db.prepare("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?").get(userId) as { count: number };
+    const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0])!;
     const profileEmail = storedEmail || (sessionEmailMatchesRoute ? sessionEmail : "");
     return sendJson(res, 200, { ok: true, profile: { id: userId, name: profileEmail ? profileEmail.split("@")[0] : "", email: profileEmail, authToken, projectCount: countRow.count, projectLimit: FREE_PROJECT_LIMIT, profileUrl: `/${routeHash}`, profileApiUrl: `/${routeHash}/profile` } });
   } catch (error) {

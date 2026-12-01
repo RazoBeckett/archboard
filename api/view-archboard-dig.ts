@@ -1,8 +1,6 @@
-import Database from "better-sqlite3";
 import { readFile } from "node:fs/promises";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { ensureAuthTokenSchema, isValidAuthToken } from "./auth-tokens";
+import { resolve } from "node:path";
+import { isValidAuthToken } from "./auth-tokens";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
@@ -27,13 +25,6 @@ type UploadPayload = {
 
 const maxUploadBytes = 5 * 1024 * 1024;
 const indexFile = resolve(process.cwd(), "dist/index.html");
-const databasePath = resolve(process.cwd(), process.env.ARCHBOARD_SQLITE_PATH ?? "./data/archboard.sqlite");
-mkdirSync(dirname(databasePath), { recursive: true });
-const db = new Database(databasePath);
-db.pragma("journal_mode = DELETE");
-db.pragma("foreign_keys = ON");
-ensureAuthTokenSchema(db);
-
 function header(req: ApiRequest, name: string) {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -185,7 +176,7 @@ async function handlePut(req: ApiRequest, res: ApiResponse) {
   if (!token) return sendJson(res, 401, { ok: false, error: "Missing auth_token." });
 
   try {
-    if (!isValidAuthToken(db, token)) return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
+    if (!await isValidAuthToken(token)) return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
   } catch (error) {
     return sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : "Could not validate auth_token." });
   }

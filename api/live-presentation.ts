@@ -1,10 +1,10 @@
-import Database from "better-sqlite3";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { inflateSync, strFromU8 } from "fflate";
+import { execute, row } from "./db";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
@@ -21,22 +21,6 @@ type ApiResponse = {
 };
 
 const indexFile = resolve(process.cwd(), "dist/index.html");
-const databasePath = resolve(process.cwd(), process.env.ARCHBOARD_SQLITE_PATH ?? "./data/archboard.sqlite");
-mkdirSync(dirname(databasePath), { recursive: true });
-const db = new Database(databasePath);
-db.pragma("journal_mode = DELETE");
-db.pragma("foreign_keys = ON");
-db.exec(`CREATE TABLE IF NOT EXISTS project_live_shares (
-  project_id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL,
-  share_id TEXT NOT NULL UNIQUE,
-  enabled INTEGER NOT NULL DEFAULT 0,
-  tools INTEGER NOT NULL DEFAULT 0,
-  updated_at INTEGER NOT NULL,
-  FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
-  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-); CREATE INDEX IF NOT EXISTS idx_project_live_shares_share ON project_live_shares(share_id, enabled);`);
-
 let jwksCache: { clientId: string; hostname: string; issuer: string; jwks: ReturnType<typeof createRemoteJWKSet> } | null = null;
 
 function loadLocalEnvFallback() {
@@ -116,7 +100,7 @@ async function authenticate(req: ApiRequest) {
   if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
   const email = typeof verified.payload.email === "string" ? verified.payload.email : null;
   const now = Date.now();
-  db.prepare(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`).run(userId, email, now, now);
+  await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`, [userId, email, now, now]);
   return { userId, email };
 }
 
@@ -151,8 +135,8 @@ async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: s
   let auth: { userId: string };
   try { auth = await authenticate(req); }
   catch (error) { return sendJson(res, (error as { status?: number }).status ?? 401, { ok: false, error: error instanceof Error ? error.message : "Authentication failed." }); }
-  const row = db.prepare("SELECT share_id, enabled, tools FROM project_live_shares WHERE project_id = ? AND user_id = ?").get(projectId, auth.userId) as { share_id: string; enabled: number; tools: number } | undefined;
-  return sendJson(res, 200, settingsPayload(row));
+  const share = row<{ share_id: string; enabled: number; tools: number }>((await execute("SELECT share_id, enabled, tools FROM project_live_shares WHERE project_id = ? AND user_id = ?", [projectId, auth.userId])).rows[0]);
+  return sendJson(res, 200, settingsPayload(share));
 }
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
@@ -172,14 +156,14 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   if (!projectId || typeof body.enabled !== "boolean" || typeof body.tools !== "boolean") {
     return sendJson(res, 400, { ok: false, error: "projectId, enabled, and tools are required." });
   }
-  const project = db.prepare("SELECT id FROM projects WHERE id = ? AND user_id = ?").get(projectId, auth.userId);
+  const project = (await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [projectId, auth.userId])).rows[0];
   if (!project) return sendJson(res, 404, { ok: false, error: "Project not found." });
 
-  const existing = db.prepare("SELECT share_id FROM project_live_shares WHERE project_id = ?").get(projectId) as { share_id: string } | undefined;
+  const existing = row<{ share_id: string }>((await execute("SELECT share_id FROM project_live_shares WHERE project_id = ?", [projectId])).rows[0]);
   const shareId = existing?.share_id ?? randomUUID();
-  db.prepare(`INSERT INTO project_live_shares(project_id, user_id, share_id, enabled, tools, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, tools = excluded.tools, updated_at = excluded.updated_at`)
-    .run(projectId, auth.userId, shareId, body.enabled ? 1 : 0, body.tools ? 1 : 0, Date.now());
+  await execute(`INSERT INTO project_live_shares(project_id, user_id, share_id, enabled, tools, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, tools = excluded.tools, updated_at = excluded.updated_at`,
+    [projectId, auth.userId, shareId, body.enabled ? 1 : 0, body.tools ? 1 : 0, Date.now()]);
   return sendJson(res, 200, {
     ok: true as const,
     enabled: body.enabled,
@@ -188,20 +172,20 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   });
 }
 
-function handlePublicPresentation(res: ApiResponse, shareId: string) {
-  const row = db.prepare(`SELECT s.enabled, s.tools, p.name, p.compression_data
-    FROM project_live_shares s JOIN projects p ON p.id = s.project_id WHERE s.share_id = ?`).get(shareId) as { enabled: number; tools: number; name: string; compression_data: string } | undefined;
-  if (!row || row.enabled !== 1) return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
+async function handlePublicPresentation(res: ApiResponse, shareId: string) {
+  const share = row<{ enabled: number; tools: number; name: string; compression_data: string }>((await execute(`SELECT s.enabled, s.tools, p.name, p.compression_data
+    FROM project_live_shares s JOIN projects p ON p.id = s.project_id WHERE s.share_id = ?`, [shareId])).rows[0]);
+  if (!share || share.enabled !== 1) return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
   let diagram: { nodes?: unknown; edges?: unknown };
   try {
-    diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(row.compression_data, "base64")))) as typeof diagram;
+    diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))) as typeof diagram;
   } catch {
     return sendJson(res, 500, { ok: false, error: "The shared diagram could not be read." });
   }
   if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) {
     return sendJson(res, 500, { ok: false, error: "The shared diagram is invalid." });
   }
-  return sendJson(res, 200, { ok: true, name: row.name, presentation: row.tools === 1, nodes: diagram.nodes, edges: diagram.edges });
+  return sendJson(res, 200, { ok: true, name: share.name, presentation: share.tools === 1, nodes: diagram.nodes, edges: diagram.edges });
 }
 
 async function handleHtml(res: ApiResponse) {
@@ -226,7 +210,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (projectId) return await handleSettingsGet(req, res, projectId);
       const shareId = shareIdFromRequest(req);
       if (!shareId) return sendJson(res, 400, { ok: false, error: "A share id is required." });
-      if (wantsJson(req)) return handlePublicPresentation(res, shareId);
+      if (wantsJson(req)) return await handlePublicPresentation(res, shareId);
       return await handleHtml(res);
     }
     if (req.method === "POST") return await handleSettingsPost(req, res);

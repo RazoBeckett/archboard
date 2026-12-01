@@ -1,26 +1,13 @@
-import Database from "better-sqlite3";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { execute, row, rows } from "./db";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
 type ApiResponse = { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string | Buffer) => void };
 type ShareFormat = "png" | "svg";
-const databasePath = resolve(process.cwd(), process.env.ARCHBOARD_SQLITE_PATH ?? "./data/archboard.sqlite");
-mkdirSync(dirname(databasePath), { recursive: true });
-const db = new Database(databasePath);
-db.pragma("journal_mode = DELETE");
-db.pragma("foreign_keys = ON");
-db.exec(`CREATE TABLE IF NOT EXISTS project_shares (
-  project_id TEXT NOT NULL, user_id TEXT NOT NULL, profile_hash TEXT NOT NULL, format TEXT NOT NULL,
-  artifact TEXT NOT NULL, revision TEXT NOT NULL, source_updated_at INTEGER NOT NULL,
-  published_at INTEGER NOT NULL, PRIMARY KEY(project_id, user_id, format),
-  FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
-  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
-); CREATE INDEX IF NOT EXISTS idx_project_shares_public ON project_shares(profile_hash, format);`);
-
 function header(req: ApiRequest, name: string) { const value = req.headers[name.toLowerCase()]; return Array.isArray(value) ? value[0] : value; }
 function json(res: ApiResponse, status: number, payload: unknown) { res.statusCode = status; res.setHeader("Content-Type", "application/json; charset=utf-8"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(payload)); }
 async function body(req: ApiRequest) {
@@ -60,7 +47,7 @@ async function authenticate(req: ApiRequest) {
   if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
   const email = typeof verified.payload.email === "string" ? verified.payload.email.trim().toLowerCase() : "";
   const now = Date.now();
-  db.prepare("INSERT INTO users(id,email,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,updated_at=excluded.updated_at").run(userId, email, now, now);
+   await execute("INSERT INTO users(id,email,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,updated_at=excluded.updated_at", [userId, email, now, now]);
   return { userId, email, profileHash: createHash("md5").update(email).digest("hex") };
 }
 function normalizeSvgArtifact(value: string) {
@@ -139,10 +126,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (publicMatch && req.method === "GET") {
     try {
       const projectId = decodeURIComponent(publicMatch.filename);
-      const row = db.prepare("SELECT artifact, format FROM project_shares WHERE profile_hash=? AND project_id=? AND format=?").get(publicMatch.hash, projectId, publicMatch.format) as { artifact: string; format: ShareFormat } | undefined;
-      if (!row) { res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end("Shared image not found."); return; }
-      const data = row.format === "png" ? Buffer.from(row.artifact, "base64") : Buffer.from(normalizeSvgArtifact(row.artifact), "utf8");
-      res.statusCode = 200; res.setHeader("Content-Type", row.format === "png" ? "image/png" : "image/svg+xml; charset=utf-8"); res.setHeader("Cache-Control", "public, max-age=60, must-revalidate"); res.end(data); return;
+      const share = row<{ artifact: string; format: ShareFormat }>((await execute("SELECT artifact, format FROM project_shares WHERE profile_hash=? AND project_id=? AND format=?", [publicMatch.hash, projectId, publicMatch.format])).rows[0]);
+      if (!share) { res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end("Shared image not found."); return; }
+      const data = share.format === "png" ? Buffer.from(share.artifact, "base64") : Buffer.from(normalizeSvgArtifact(share.artifact), "utf8");
+      res.statusCode = 200; res.setHeader("Content-Type", share.format === "png" ? "image/png" : "image/svg+xml; charset=utf-8"); res.setHeader("Cache-Control", "public, max-age=60, must-revalidate"); res.end(data); return;
     } catch {
       res.statusCode = 404; res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end("Shared image not found."); return;
     }
@@ -151,29 +138,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const auth = await authenticate(req);
     if (req.method === "GET") {
       const projectId = new URL(req.url ?? "", "http://localhost").searchParams.get("projectId") ?? "";
-      const rows = db.prepare("SELECT format,revision,published_at FROM project_shares WHERE project_id=? AND user_id=?").all(projectId, auth.userId) as Array<{ format: ShareFormat; revision: string; published_at: number }>;
-      return json(res, 200, { ok: true, shares: rows.map((row) => ({ format: row.format, revision: row.revision, publishedAt: row.published_at, url: publicUrl(auth.profileHash, row.format, projectId) })) });
+      const shares = rows<{ format: ShareFormat; revision: string; published_at: number }>((await execute("SELECT format,revision,published_at FROM project_shares WHERE project_id=? AND user_id=?", [projectId, auth.userId])).rows);
+      return json(res, 200, { ok: true, shares: shares.map((share) => ({ format: share.format, revision: share.revision, publishedAt: share.published_at, url: publicUrl(auth.profileHash, share.format, projectId) })) });
     }
     if (req.method === "DELETE") {
       const value = JSON.parse(await body(req)) as Record<string, unknown>;
       const projectId = typeof value.projectId === "string" ? value.projectId : "";
       const format = value.format === "png" || value.format === "svg" ? value.format : null;
       if (!projectId || !format) return json(res, 400, { ok: false, error: "Invalid share payload." });
-      const owned = db.prepare("SELECT id FROM projects WHERE id=? AND user_id=?").get(projectId, auth.userId);
+      const owned = (await execute("SELECT id FROM projects WHERE id=? AND user_id=?", [projectId, auth.userId])).rows[0];
       if (!owned) return json(res, 404, { ok: false, error: "Project not found." });
-      const result = db.prepare("DELETE FROM project_shares WHERE project_id=? AND user_id=? AND format=?").run(projectId, auth.userId, format);
-      return json(res, 200, { ok: true, deleted: result.changes > 0 });
+      const result = await execute("DELETE FROM project_shares WHERE project_id=? AND user_id=? AND format=?", [projectId, auth.userId, format]);
+      return json(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
     }
     if (req.method !== "POST") return json(res, 405, { ok: false, error: "Method not allowed." });
     const value = JSON.parse(await body(req)) as Record<string, unknown>;
     const projectId = typeof value.projectId === "string" ? value.projectId : "", format = value.format === "png" || value.format === "svg" ? value.format : null;
     if (!projectId || !format || typeof value.data !== "string" || typeof value.revision !== "string" || typeof value.sourceUpdatedAt !== "number") return json(res, 400, { ok: false, error: "Invalid share payload." });
-    const owned = db.prepare("SELECT id FROM projects WHERE id=? AND user_id=?").get(projectId, auth.userId);
+     const owned = (await execute("SELECT id FROM projects WHERE id=? AND user_id=?", [projectId, auth.userId])).rows[0];
     if (!owned) return json(res, 404, { ok: false, error: "Project not found." });
     const artifact = parseArtifact(format, value.data), now = Date.now();
-    db.prepare(`INSERT INTO project_shares(project_id,user_id,profile_hash,format,artifact,revision,source_updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)
-      ON CONFLICT(project_id,user_id,format) DO UPDATE SET profile_hash=excluded.profile_hash,artifact=excluded.artifact,revision=excluded.revision,source_updated_at=excluded.source_updated_at,published_at=excluded.published_at`)
-      .run(projectId, auth.userId, auth.profileHash, format, artifact, value.revision, value.sourceUpdatedAt, now);
+     await execute(`INSERT INTO project_shares(project_id,user_id,profile_hash,format,artifact,revision,source_updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)
+       ON CONFLICT(project_id,user_id,format) DO UPDATE SET profile_hash=excluded.profile_hash,artifact=excluded.artifact,revision=excluded.revision,source_updated_at=excluded.source_updated_at,published_at=excluded.published_at`,
+       [projectId, auth.userId, auth.profileHash, format, artifact, value.revision, value.sourceUpdatedAt, now]);
     return json(res, 200, { ok: true, share: { format, revision: value.revision, publishedAt: now, url: publicUrl(auth.profileHash, format, projectId) } });
   } catch (error) { return json(res, (error as { status?: number }).status ?? 400, { ok: false, error: error instanceof Error ? error.message : "Share request failed." }); }
 }
