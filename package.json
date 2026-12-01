@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "mcp:dev": "tsx scripts/mcp-local.ts",
+    "chatgpt-helper": "node scripts/chatgpt-helper.mjs",
     "build": "tsc -b && vite build",
     "lint": "tsc --noEmit",
     "preview": "vite preview"

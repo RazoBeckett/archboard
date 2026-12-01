@@ -96,7 +96,6 @@ import {
 } from "lucide-react";
 import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
 import { AssistantSettings } from "./AssistantSettings";
-import { chatGPTSignInCallbackPath, rememberChatGPTSignInResult } from "./chatgptAuth";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -1479,47 +1478,6 @@ function inferIconCategory(identifier: string): IconCategory {
   return "General Icons";
 }
 
-function ChatGPTSignInCallback() {
-  const [error, setError] = useState("");
-  const backToSettings = () => {
-    window.history.replaceState({}, "", "/profile#assistant-settings");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  };
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      let message = "";
-      try {
-        const module = await import("./assistantAgent");
-        const result = await module.completeChatGPTSignIn(window.location.href);
-        message = result.email ? `ChatGPT connected as ${result.email}.` : "ChatGPT connected.";
-        rememberChatGPTSignInResult(message, true);
-      } catch (reason) {
-        message = reason instanceof Error ? reason.message : "ChatGPT sign-in could not be completed.";
-        rememberChatGPTSignInResult(message, false);
-        if (!cancelled) setError(message);
-        return;
-      }
-      if (cancelled) return;
-      backToSettings();
-    })();
-    return () => { cancelled = true; };
-  }, []);
-  if (error) return (
-    <main className="auth-shell">
-      <section className="auth-card">
-        <BrandMark />
-        <h1>ChatGPT sign-in didn't finish</h1>
-        <p>{error}</p>
-        <div className="auth-actions">
-          <button className="primary" onClick={backToSettings}>Back to Assistant settings</button>
-        </div>
-      </section>
-    </main>
-  );
-  return <div className="auth-loading"><span>Finishing ChatGPT sign-in…</span></div>;
-}
-
 function App() {
   const { isLoading, user, signIn, signUp, signOut, getAccessToken } = useAuth();
   const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
@@ -1680,7 +1638,6 @@ function App() {
     const project = readProject(presentationId);
     return project ? <ReactFlowProvider><PresentationView project={project} /></ReactFlowProvider> : <div className="presentation-missing">Project not found.</div>;
   }
-  if (path === chatGPTSignInCallbackPath) return <ChatGPTSignInCallback />;
   if (isLoading) {
      if (authTimedOut) return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Login is taking too long</h1><p>The callback may not have completed. Retry sign-in or clear this browser session and try again.</p><div className="auth-actions"><button className="primary" onClick={() => startAuth("sign-in")}>Retry sign-in</button><button onClick={() => { for (let index = sessionStorage.length - 1; index >= 0; index -= 1) { const key = sessionStorage.key(index); if (key?.startsWith("workos") || key?.includes("authkit") || key === "archboard-post-auth-return") sessionStorage.removeItem(key); } window.location.replace("/auth"); }}>Reset login state</button></div></section></main>;
     return <div className="auth-loading"><span>Checking Your Workspace...</span></div>;

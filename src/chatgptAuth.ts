@@ -8,13 +8,9 @@ const resource = "https://api.openai.com/v1";
 const requiredScope = "chatgpt.tokens.use.direct";
 const requestedScope = `openid profile email offline_access resource.invoke ${requiredScope}`;
 const issuer = "https://auth.openai.com";
-const callbackPath = "/auth/callback";
-const callbackPort = 1455;
-export const chatGPTSignInCallbackPath = "/auth/chatgpt/callback";
-const signInResultKey = "archboard-chatgpt-sign-in-result";
-const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-
-export type ChatGPTSignInResult = { ok: boolean; message: string; at: number };
+// OpenAI pins the ChatGPT sign-in redirect to 127.0.0.1 with this path; only
+// the port may vary between attempts.
+export const defaultChatGPTSignInRedirect = "http://127.0.0.1:1456/auth/callback";
 
 type Registration = { clientId: string; email?: string };
 type Credential = {
@@ -63,46 +59,6 @@ function readCredential() {
 function readPending() {
   try {
     return JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null") as PendingLogin | null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * OpenAI only accepts loopback redirects (`http://localhost:<port>` or
- * `http://127.0.0.1:<port>`) for this client. When Archboard itself is served
- * from loopback we redirect back to this origin, so the app can pick up the
- * code itself and finish the exchange without any copy and paste. Anywhere
- * else (a deployed site) nothing can receive that redirect, so we fall back to
- * the 1455 callback and ask the user for the URL.
- */
-function signInRedirect() {
-  let here: URL | null = null;
-  try { here = new URL(window.location.href); } catch { /* fall through */ }
-  if (here && here.protocol === "http:" && loopbackHosts.has(here.hostname) && here.port) {
-    return { redirectUri: `${here.origin}${chatGPTSignInCallbackPath}`, automatic: true };
-  }
-  return { redirectUri: `http://127.0.0.1:${callbackPort}${callbackPath}`, automatic: false };
-}
-
-export function chatGPTSignInMode(): "redirect" | "paste" {
-  return signInRedirect().automatic ? "redirect" : "paste";
-}
-
-export function rememberChatGPTSignInResult(message: string, ok: boolean) {
-  try {
-    sessionStorage.setItem(signInResultKey, JSON.stringify({ ok, message, at: Date.now() } satisfies ChatGPTSignInResult));
-  } catch { /* result banners are best effort */ }
-}
-
-export function consumeChatGPTSignInResult(): ChatGPTSignInResult | null {
-  try {
-    const raw = sessionStorage.getItem(signInResultKey);
-    if (!raw) return null;
-    sessionStorage.removeItem(signInResultKey);
-    const parsed = JSON.parse(raw) as Partial<ChatGPTSignInResult>;
-    if (typeof parsed?.ok !== "boolean" || typeof parsed.message !== "string") return null;
-    return { ok: parsed.ok, message: parsed.message, at: typeof parsed.at === "number" ? parsed.at : Date.now() };
   } catch {
     return null;
   }
@@ -167,13 +123,14 @@ function registrationHostId() {
   return hostId;
 }
 
-export async function beginChatGPTSignIn() {
+export async function beginChatGPTSignIn(redirectUri = defaultChatGPTSignInRedirect) {
   if (!crypto.subtle || !globalThis.isSecureContext) {
     throw new Error("Sign in with ChatGPT requires HTTPS or localhost.");
   }
-  const registration = readRegistration();
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/.test(redirectUri)) {
+    throw new Error(`ChatGPT sign-in needs a 127.0.0.1 callback, received ${redirectUri}.`);
+  }
   const clientId = "dynamic_agent_client";
-  const { redirectUri, automatic } = signInRedirect();
   const verifier = randomValue(64);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const challenge = encodeBase64Url(new Uint8Array(digest));
@@ -197,7 +154,7 @@ export async function beginChatGPTSignIn() {
     code_challenge: challenge,
   });
   params.set("agent_name_hint", "Archboard");
-  return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri, automatic };
+  return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri };
 }
 
 export async function completeChatGPTSignIn(callbackUrl: string) {

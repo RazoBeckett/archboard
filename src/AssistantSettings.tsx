@@ -45,9 +45,11 @@ export function AssistantSettings({
   const [authUrl, setAuthUrl] = useState("");
   const [redirectUri, setRedirectUri] = useState("");
   const [callbackUrl, setCallbackUrl] = useState("");
-  const [signInMode, setSignInMode] = useState<"redirect" | "paste" | "">("");
   const [flowNotice, setFlowNotice] = useState("");
   const [flowBusy, setFlowBusy] = useState(false);
+  const [waitingForBrowser, setWaitingForBrowser] = useState(false);
+  const [helperRedirect, setHelperRedirect] = useState("");
+  const [callbackServerChecked, setCallbackServerChecked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [spendValue, setSpendValue] = useState<number | null>(null);
   const [forgetBusy, setForgetBusy] = useState(false);
@@ -58,6 +60,15 @@ export function AssistantSettings({
   activeProviderRef.current = activeProvider;
   const spendRef = useRef(spend);
   spendRef.current = spend;
+  const popupRef = useRef<Window | null>(null);
+  const modelByProviderRef = useRef(modelByProvider);
+  modelByProviderRef.current = modelByProvider;
+  const helperRedirectRef = useRef("");
+  helperRedirectRef.current = helperRedirect;
+  const applySignInRef = useRef<(url: string) => void>(() => {});
+  const applyCallbackRef = useRef<(url: string) => void>(() => {});
+  const pendingStateRef = useRef("");
+  const handledCallbackRef = useRef("");
 
   useEffect(() => {
     let cancelled = false;
@@ -76,8 +87,6 @@ export function AssistantSettings({
         })) as Record<AssistantProvider, string>;
         const connection = module.chatGPTConnection();
         const method = module.openAIAuthMethod();
-        const mode = module.chatGPTSignInMode();
-        const signInResult = module.consumeChatGPTSignInResult();
         let openAIModels = lists.openai;
         let accountError = "";
         if (connection.connected && method === "chatgpt") {
@@ -101,10 +110,7 @@ export function AssistantSettings({
         setChatGPTConnected(connection.connected);
         setChatGPTEmail(connection.email);
         setAuthMethod(method);
-        setSignInMode(mode);
-        if (signInResult?.ok) setFlowNotice(signInResult.message);
-        if (signInResult && !signInResult.ok) setError(signInResult.message);
-        else if (accountError) setError(accountError);
+        if (accountError) setError(accountError);
         const current = selectionRef.current;
         const preferredProvider = activeProviderRef.current ?? module.savedAssistantProvider();
         const preferredModel = current.provider === preferredProvider ? current.model : "";
@@ -179,6 +185,110 @@ export function AssistantSettings({
     notify({ provider: "openai", model: modelByProvider.openai });
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/__archboard/chatgpt-callback", { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return;
+        const data = await response.json() as { available?: unknown; redirectUri?: unknown };
+        if (cancelled) return;
+        if (data.available === true && typeof data.redirectUri === "string") setHelperRedirect(data.redirectUri);
+      } catch { /* a deployed site has no local callback listener */ }
+      finally { if (!cancelled) setCallbackServerChecked(true); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // The identity provider may sever window.opener, so the same tab that the
+  // sign-in window posts to is also polled through the local listener.
+  useEffect(() => {
+    if (!helperRedirect) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const response = await fetch("/__archboard/chatgpt-callback", { headers: { accept: "application/json" }, cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json() as { callback?: unknown };
+        const callback = data.callback as { url?: unknown } | null;
+        if (cancelled || !callback || typeof callback.url !== "string") return;
+        applyCallbackRef.current(callback.url);
+      } catch { /* transient polling failures are retried on the next tick */ }
+    };
+    const timer = window.setInterval(() => { void tick(); }, 900);
+    void tick();
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [helperRedirect]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const target = helperRedirectRef.current;
+      if (!target) return;
+      let origin = "";
+      try { origin = new URL(target).origin; } catch { return; }
+      if (event.origin !== origin) return;
+      const data = event.data as { type?: unknown; url?: unknown } | null;
+      if (!data || data.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") return;
+      applyCallbackRef.current(data.url);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!waitingForBrowser) return;
+    const timer = window.setTimeout(() => {
+      setWaitingForBrowser(false);
+      setFlowNotice("Still waiting — if the ChatGPT window closed, use the link below.");
+    }, 180_000);
+    return () => window.clearTimeout(timer);
+  }, [waitingForBrowser]);
+
+  const applySignIn = async (redirectUrl: string) => {
+    if (!pendingStateRef.current) return;
+    let state = "";
+    try { state = new URL(redirectUrl).searchParams.get("state") ?? ""; } catch { return; }
+    if (state !== pendingStateRef.current || redirectUrl === handledCallbackRef.current) return;
+    handledCallbackRef.current = redirectUrl;
+    setFlowBusy(true);
+    setError("");
+    setFlowNotice("Finishing sign-in…");
+    setWaitingForBrowser(false);
+    try {
+      const module = moduleRef.current ?? await import("./assistantAgent");
+      moduleRef.current = module;
+      const result = await module.completeChatGPTSignIn(redirectUrl);
+      popupRef.current?.close();
+      popupRef.current = null;
+      setChatGPTConnected(true);
+      setChatGPTEmail(result.email);
+      setAuthMethod("chatgpt");
+      setFlowNotice(result.email ? `ChatGPT connected as ${result.email}.` : "ChatGPT connected.");
+      pendingStateRef.current = "";
+      setAuthUrl("");
+      setRedirectUri("");
+      setCallbackUrl("");
+      const accountModels = await module.availableChatGPTAssistantModels();
+      if (!accountModels.length) {
+        setModels((current) => ({ ...current, openai: [] }));
+        setError("You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.");
+        return;
+      }
+      const currentModel = modelByProviderRef.current.openai;
+      const selected = accountModels.includes(currentModel) ? currentModel : accountModels[0];
+      setModels((current) => ({ ...current, openai: accountModels }));
+      setModelByProvider((current) => ({ ...current, openai: selected }));
+      notify({ provider: "openai", model: selected });
+    } catch (reason) {
+      setFlowNotice("");
+      setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't be completed.");
+    } finally {
+      setFlowBusy(false);
+    }
+  };
+  applySignInRef.current = (url) => { void applySignIn(url); };
+  applyCallbackRef.current = (url) => { void applySignIn(url); };
+
   const prepareChatGPTSignIn = async () => {
     setFlowBusy(true);
     setError("");
@@ -186,15 +296,23 @@ export function AssistantSettings({
     try {
       const module = moduleRef.current ?? await import("./assistantAgent");
       moduleRef.current = module;
-      const { authorizationUrl, redirectUri: nextRedirectUri, automatic } = await module.beginChatGPTSignIn();
-      if (automatic) {
-        setFlowNotice("Opening ChatGPT…");
-        window.location.assign(authorizationUrl);
-        return;
-      }
+      const redirect = helperRedirectRef.current || module.defaultChatGPTSignInRedirect;
+      const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
+      pendingStateRef.current = new URL(authorizationUrl).searchParams.get("state") ?? "";
+      handledCallbackRef.current = "";
       setAuthUrl(authorizationUrl);
       setRedirectUri(nextRedirectUri);
       setCallbackUrl("");
+      if (helperRedirectRef.current) {
+        const popup = window.open(authorizationUrl, "archboard-chatgpt-signin", "popup=yes,width=520,height=760");
+        if (popup) {
+          popupRef.current = popup;
+          setWaitingForBrowser(true);
+          setFlowNotice("Waiting for ChatGPT…");
+        } else {
+          setFlowNotice("Your browser blocked the sign-in window. Use the link below.");
+        }
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't start.");
     } finally {
@@ -216,36 +334,7 @@ export function AssistantSettings({
     }
   };
 
-  const finishChatGPTSignIn = async () => {
-    setFlowBusy(true);
-    setError("");
-    try {
-      const module = moduleRef.current ?? await import("./assistantAgent");
-      moduleRef.current = module;
-      const result = await module.completeChatGPTSignIn(callbackUrl);
-      setChatGPTConnected(true);
-      setChatGPTEmail(result.email);
-      setAuthMethod("chatgpt");
-      setFlowNotice(result.email ? `ChatGPT connected as ${result.email}.` : "ChatGPT connected.");
-      setAuthUrl("");
-      setRedirectUri("");
-      setCallbackUrl("");
-      const accountModels = await module.availableChatGPTAssistantModels();
-      if (!accountModels.length) {
-        setModels((current) => ({ ...current, openai: [] }));
-        setError("You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.");
-        return;
-      }
-      const selected = accountModels.includes(modelByProvider.openai) ? modelByProvider.openai : accountModels[0];
-      setModels((current) => ({ ...current, openai: accountModels }));
-      setModelByProvider((current) => ({ ...current, openai: selected }));
-      notify({ provider: "openai", model: selected });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't be completed.");
-    } finally {
-      setFlowBusy(false);
-    }
-  };
+  const finishChatGPTSignIn = () => { void applySignIn(callbackUrl); };
 
   const disconnectChatGPT = () => {
     if (!moduleRef.current?.disconnectChatGPT()) {
@@ -299,14 +388,19 @@ export function AssistantSettings({
                   <button className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
                   {authMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
                   <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
-                </div> : <button className="assistant-chatgpt-connect" disabled={flowBusy} onClick={() => void prepareChatGPTSignIn()}>{flowBusy ? "Opening ChatGPT…" : signInMode === "redirect" ? "Sign in with ChatGPT" : "Prepare sign-in"}</button>}
+                </div> : <button className="assistant-chatgpt-connect" disabled={flowBusy} onClick={() => void prepareChatGPTSignIn()}>{flowBusy ? "Opening ChatGPT…" : "Sign in with ChatGPT"}</button>}
                 {flowNotice && <p className="assistant-chatgpt-success" role="status">{flowNotice}</p>}
-                {!chatGPTConnected && !authUrl && signInMode && (signInMode === "redirect"
-                  ? <p className="assistant-chatgpt-plan-note">You'll be sent to OpenAI and returned here automatically. No copy and paste.</p>
-                  : <p className="assistant-chatgpt-plan-note">OpenAI only returns the sign-in to this computer, and this page can't receive it. Run Archboard on <code>http://localhost:5173</code> for automatic sign-in, or prepare sign-in and paste the redirect URL below.</p>)}
-                {authUrl && <div className="assistant-chatgpt-flow">
+                {waitingForBrowser && <div className="assistant-chatgpt-waiting" role="status">
+                  <span className="assistant-chatgpt-spinner" aria-hidden="true" />
+                  <span>Approve access in the ChatGPT window.</span>
+                  <button type="button" onClick={() => { popupRef.current?.close(); popupRef.current = null; setWaitingForBrowser(false); setFlowNotice(""); }}>Use the redirect URL instead</button>
+                </div>}
+                {!chatGPTConnected && !authUrl && callbackServerChecked && (helperRedirect
+                  ? <p className="assistant-chatgpt-plan-note">ChatGPT opens in a small window and connects automatically. No copy and paste.</p>
+                  : <p className="assistant-chatgpt-plan-note">OpenAI only returns the sign-in to <code>127.0.0.1</code>. Start Archboard with <code>npm run dev</code> for automatic sign-in, or open the link below and paste the redirect URL.</p>)}
+                {authUrl && !waitingForBrowser && <div className="assistant-chatgpt-flow">
                   <a className="assistant-chatgpt-link" href={authUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                  <p>After approving access the sign-in tab redirects to a localhost address and shows a connection error. That's expected — copy the full URL from its address bar, then paste it below.</p>
+                  <p>After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't load. That's expected — copy the full URL from its address bar, then paste it below.</p>
                   <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder={`${redirectUri}?code=…&state=…`} /></label>
                   <div className="assistant-chatgpt-paste">
                     <button type="button" className="assistant-key-save" onClick={() => void pasteCallbackUrl()}>Paste from clipboard</button>

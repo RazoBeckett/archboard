@@ -6,6 +6,7 @@ import projectsApi from './api/projects'
 import profileApi from './api/profile'
 import projectShareApi from './api/project-share'
 import livePresentationApi from './api/live-presentation'
+import { startChatGPTCallbackServer } from './scripts/chatgpt-callback-server.mjs'
 
 function workosEmulatorDevApi(): Plugin {
   let emulator: Emulator | undefined
@@ -125,7 +126,35 @@ function livePresentationDevApi(): Plugin {
   } }
 }
 
+function chatgptCallbackDevServer(): Plugin {
+  let callback: Awaited<ReturnType<typeof startChatGPTCallbackServer>> = null
+  const handle = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void; end: (body: string) => void }, next: () => void) => {
+    if (!(req.url ?? '').startsWith('/__archboard/chatgpt-callback')) return next()
+    res.setHeader('content-type', 'application/json')
+    res.setHeader('cache-control', 'no-store')
+    res.end(JSON.stringify(callback ? callback.readStatus() : { available: false, redirectUri: null, callback: null }))
+  }
+  const start = async () => {
+    callback = await startChatGPTCallbackServer()
+    if (callback) console.info(`[ChatGPT sign-in] callback listening at ${callback.redirectUri}`)
+    else console.warn('[ChatGPT sign-in] no free callback port (1456-1460); sign-in will ask for the redirect URL')
+  }
+  return {
+    name: 'archboard-chatgpt-callback',
+    async configureServer(server) {
+      await start()
+      server.middlewares.use((req, res, next) => handle(req, res, next))
+      server.httpServer?.once('close', () => { void callback?.close() })
+    },
+    async configurePreviewServer(server) {
+      await start()
+      server.middlewares.use((req, res, next) => handle(req, res, next))
+      server.httpServer?.once('close', () => { void callback?.close() })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), workosEmulatorDevApi(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi(), livePresentationDevApi()],
+  plugins: [react(), workosEmulatorDevApi(), viewArchboardDigDevApi(), projectsDevApi(), profileDevApi(), projectShareDevApi(), livePresentationDevApi(), chatgptCallbackDevServer()],
   build: { sourcemap: true },
 })
