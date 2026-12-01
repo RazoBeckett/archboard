@@ -95,6 +95,7 @@ import {
   X,
 } from "lucide-react";
 import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
+import { AssistantSettings } from "./AssistantSettings";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -2129,6 +2130,15 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
           <small>Keep this token private. It is unique to your account.</small>
         </section>
       </div>
+      <section className="profile-settings-section" aria-labelledby="profile-settings-heading">
+        <div className="profile-settings-intro">
+          <span className="eyebrow">Settings</span>
+          <h2 id="profile-settings-heading">Assistant</h2>
+          <p>Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.</p>
+          <small>Keys stay in this browser and go directly to the provider. Archboard never receives them.</small>
+        </div>
+        <AssistantSettings className="profile-assistant-settings" />
+      </section>
     </section>
   </main>;
 }
@@ -2542,40 +2552,15 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
-  const [chatProvider, setChatProvider] = useState<AssistantProvider>("openai");
+  const [chatProvider, setChatProvider] = useState<AssistantProvider>(() => {
+    try {
+      const saved = localStorage.getItem("archboard-assistant-provider");
+      return saved === "anthropic" || saved === "groq" ? saved : "openai";
+    } catch { return "openai"; }
+  });
   const [chatModel, setChatModel] = useState(assistantModels.openai[0]);
-  const [chatModels, setChatModels] = useState<Record<AssistantProvider, string[]>>(assistantModels);
-  const [chatModelByProvider, setChatModelByProvider] = useState<Record<AssistantProvider, string>>(() => {
-    const initial = { openai: assistantModels.openai[0], anthropic: assistantModels.anthropic[0], groq: assistantModels.groq[0] };
-    try {
-      return Object.fromEntries((Object.keys(initial) as AssistantProvider[]).map((provider) => [
-        provider,
-        localStorage.getItem(`archboard-assistant-model-${provider}`) || initial[provider],
-      ])) as Record<AssistantProvider, string>;
-    } catch { return initial; }
-  });
-  const [chatKey, setChatKey] = useState(() => { try { return localStorage.getItem(`archboard-assistant-key-${chatProvider}`) || ""; } catch { return ""; } });
-  const [chatSavedKeys, setChatSavedKeys] = useState<Record<AssistantProvider, boolean>>(() => {
-    try {
-      return {
-        openai: Boolean(localStorage.getItem("archboard-assistant-key-openai")),
-        anthropic: Boolean(localStorage.getItem("archboard-assistant-key-anthropic")),
-        groq: Boolean(localStorage.getItem("archboard-assistant-key-groq")),
-      };
-    } catch { return { openai: false, anthropic: false, groq: false }; }
-  });
-  const [chatKeyDrafts, setChatKeyDrafts] = useState<Record<AssistantProvider, string>>({ openai: "", anthropic: "", groq: "" });
-  const [chatGPTConnected, setChatGPTConnected] = useState(false);
-  const [chatGPTEmail, setChatGPTEmail] = useState("");
-  const [openAIAuthMethod, setOpenAIAuthMethod] = useState<"api_key" | "chatgpt">("api_key");
-  const [chatGPTAuthUrl, setChatGPTAuthUrl] = useState("");
-  const [chatGPTRedirectUri, setChatGPTRedirectUri] = useState("");
-  const [chatGPTCallbackUrl, setChatGPTCallbackUrl] = useState("");
-  const [chatGPTFlowBusy, setChatGPTFlowBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");
-  const [chatSpend, setChatSpend] = useState<number | null>(null);
-  const [chatSettingsLoading, setChatSettingsLoading] = useState(false);
   const assistantRef = useRef<{
     send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>;
     spendToDate(): Promise<number>;
@@ -2601,173 +2586,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     }
   };
   useEffect(() => () => { stopAssistantRequest(undefined, false); void assistantRef.current?.close(); }, []);
-  const openAssistantSettings = async () => {
-    setChatSettings(true);
-    setChatSettingsLoading(true);
-    setChatError("");
-    try {
-      const agent = await initializeAssistant();
-      const module = assistantModuleRef.current;
-      if (!module) return;
-      const providers = Object.keys(assistantModels) as AssistantProvider[];
-      const models = Object.fromEntries(providers.map((provider) => {
-        const available = module.availableAssistantModels(provider);
-        const saved = module.savedAssistantModel(provider);
-        return [provider, available.includes(saved) ? saved : module.assistantDefaultModel(provider)];
-      })) as Record<AssistantProvider, string>;
-      const modelLists = Object.fromEntries(providers.map((provider) => [provider, module.availableAssistantModels(provider)])) as Record<AssistantProvider, string[]>;
-      const keys = Object.fromEntries(providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))])) as Record<AssistantProvider, boolean>;
-      const chatGPT = module.chatGPTConnection();
-      const authMethod = module.openAIAuthMethod();
-      let openAIModels = modelLists.openai;
-      if (chatGPT.connected && authMethod === "chatgpt") {
-        try {
-          const accountModels = await module.availableChatGPTAssistantModels();
-          openAIModels = accountModels;
-        } catch (error) {
-          setChatError(error instanceof Error ? error.message : "Couldn't load the models for this ChatGPT account.");
-        }
-      }
-      const selectedOpenAIModel = openAIModels.includes(models.openai) ? models.openai : openAIModels[0] ?? models.openai;
-      setChatModels({ ...modelLists, openai: openAIModels });
-      setChatModelByProvider({ ...models, openai: selectedOpenAIModel });
-      if (chatProvider === "openai") setChatModel(selectedOpenAIModel);
-      setChatKey(module.savedAssistantKey(chatProvider));
-      setChatSavedKeys(keys);
-      setChatGPTConnected(chatGPT.connected);
-      setChatGPTEmail(chatGPT.email);
-      setOpenAIAuthMethod(authMethod);
-      setChatSpend(await agent.spendToDate());
-    } catch {
-      // initializeAssistant reports the failure in chatError.
-    } finally {
-      setChatSettingsLoading(false);
-    }
-  };
-  const saveProviderKey = (provider: AssistantProvider) => {
-    const module = assistantModuleRef.current;
-    const saved = module?.saveAssistantKey(provider, chatKeyDrafts[provider]) ?? false;
-    if (!saved) {
-      setChatError("The key could not be saved in this browser. Check your browser storage settings.");
-      return;
-    }
-    setChatSavedKeys((keys) => ({ ...keys, [provider]: Boolean(chatKeyDrafts[provider].trim()) }));
-    setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: "" }));
-    if (provider === chatProvider) {
-      stopAssistantRequest("Interrupted because the API key changed. Your prompt is still visible; resend it when ready.");
-      setChatKey(module?.savedAssistantKey(provider) ?? "");
-    }
-    setChatError("");
-  };
-  const removeProviderKey = (provider: AssistantProvider) => {
-    const module = assistantModuleRef.current;
-    if (!module?.saveAssistantKey(provider, "")) {
-      setChatError("The key could not be removed from this browser.");
-      return;
-    }
-    setChatSavedKeys((keys) => ({ ...keys, [provider]: false }));
-    setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: "" }));
-    if (provider === chatProvider) {
-      stopAssistantRequest("Interrupted because the API key was removed. Your prompt is still visible; add a key before resending.");
-      setChatKey("");
-    }
-    setChatError("");
-  };
-  const chooseAssistantModel = (provider: AssistantProvider, modelId: string) => {
-    const module = assistantModuleRef.current;
-    if (module && !module.saveAssistantModel(provider, modelId)) {
-      setChatError("The model preference could not be saved in this browser.");
-      return;
-    }
-    setChatModelByProvider((models) => ({ ...models, [provider]: modelId }));
-    setChatProvider(provider);
-    setChatModel(modelId);
-    if (provider !== chatProvider || modelId !== chatModel) {
-      stopAssistantRequest("Interrupted because the provider changed. Your prompt is still visible; resend it when ready.");
-    }
-    if (provider !== chatProvider) setChatKey(assistantModuleRef.current?.savedAssistantKey(provider) ?? "");
-    setChatError("");
-  };
-  const prepareChatGPTSignIn = async () => {
-    setChatGPTFlowBusy(true);
-    setChatError("");
-    try {
-      const module = assistantModuleRef.current ?? await import("./assistantAgent");
-      assistantModuleRef.current = module;
-      const { authorizationUrl, redirectUri } = await module.beginChatGPTSignIn();
-      setChatGPTAuthUrl(authorizationUrl);
-      setChatGPTRedirectUri(redirectUri);
-      setChatGPTCallbackUrl("");
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : "ChatGPT sign-in couldn't start.");
-    } finally {
-      setChatGPTFlowBusy(false);
-    }
-  };
-  const finishChatGPTSignIn = async () => {
-    setChatGPTFlowBusy(true);
-    setChatError("");
-    try {
-      const module = assistantModuleRef.current ?? await import("./assistantAgent");
-      assistantModuleRef.current = module;
-      const result = await module.completeChatGPTSignIn(chatGPTCallbackUrl);
-      setChatGPTConnected(true);
-      setChatGPTEmail(result.email);
-      setOpenAIAuthMethod("chatgpt");
-      setChatProvider("openai");
-      setChatKey("");
-      setChatGPTAuthUrl("");
-      setChatGPTRedirectUri("");
-      setChatGPTCallbackUrl("");
-      const accountModels = await module.availableChatGPTAssistantModels();
-      if (!accountModels.length) {
-        setChatModels((models) => ({ ...models, openai: [] }));
-        setChatError("You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.");
-        return;
-      }
-      setChatModels((models) => ({ ...models, openai: accountModels }));
-      const selected = accountModels.includes(chatModelByProvider.openai) ? chatModelByProvider.openai : accountModels[0];
-      setChatModelByProvider((models) => ({ ...models, openai: selected }));
-      setChatModel(selected);
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : "ChatGPT sign-in couldn't be completed.");
-    } finally {
-      setChatGPTFlowBusy(false);
-    }
-  };
-  const useOpenAIAuthMethod = (method: "api_key" | "chatgpt") => {
-    const module = assistantModuleRef.current;
-    if (!module?.chooseOpenAIAuthMethod(method)) {
-      setChatError("The OpenAI sign-in preference couldn't be saved in this browser.");
-      return;
-    }
-    if (method !== openAIAuthMethod) stopAssistantRequest("Interrupted because the OpenAI sign-in method changed. Your prompt is still visible; resend it when ready.");
-    setOpenAIAuthMethod(method);
-    setChatProvider("openai");
-    setChatKey(method === "api_key" ? module.savedAssistantKey("openai") : "");
-    setChatError("");
-  };
-  const disconnectChatGPT = () => {
-    const module = assistantModuleRef.current;
-    if (!module?.disconnectChatGPT()) {
-      setChatError("ChatGPT couldn't be disconnected in this browser.");
-      return;
-    }
-    if (openAIAuthMethod === "chatgpt") stopAssistantRequest("Interrupted because ChatGPT was disconnected. Your prompt is still visible; choose another OpenAI sign-in method before resending.");
-    setChatGPTConnected(false);
-    setChatGPTEmail("");
-    setOpenAIAuthMethod("api_key");
-    setChatModels((models) => ({ ...models, openai: assistantModels.openai }));
-    setChatModelByProvider((models) => ({ ...models, openai: assistantModels.openai[0] }));
-    if (chatProvider === "openai") {
-      setChatModel(assistantModels.openai[0]);
-      setChatKey(module.savedAssistantKey("openai"));
-    }
-    setChatGPTAuthUrl("");
-    setChatGPTRedirectUri("");
-    setChatGPTCallbackUrl("");
-    setChatError("");
-  };
   const startAssistantOver = async () => {
     if (!window.confirm("Start a new conversation? Your API keys and tracked spend will stay.")) return;
     try {
@@ -2793,11 +2611,15 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
       chatRequestActive.current = false;
       setChatBusy(false);
       setChatMessages([]);
-      setChatSpend(0);
       setChatError("");
     } catch (error) {
       setChatError(error instanceof Error ? error.message : "Assistant history could not be deleted.");
     }
+  };
+  const handleAssistantSelectionChange = ({ provider, model }: { provider: AssistantProvider; model: string }) => {
+    setChatProvider(provider);
+    setChatModel(model);
+    stopAssistantRequest("Interrupted because the assistant settings changed. Your prompt is still visible; resend it when ready.");
   };
   const state = useDiagram(),
     {
@@ -2932,39 +2754,20 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         }));
       } });
       assistantRef.current = agent;
-      const lists = Object.fromEntries((Object.keys(assistantModels) as AssistantProvider[]).map((provider) => [provider, module.availableAssistantModels(provider)])) as Record<AssistantProvider, string[]>;
-      setChatModels(lists);
+      const lists = module.availableAssistantModels(chatProvider);
       const savedModel = module.savedAssistantModel(chatProvider);
-      const defaultModel = lists[chatProvider].includes(savedModel)
+      let nextModel = lists.includes(savedModel)
         ? savedModel
-        : lists[chatProvider].includes(chatModel) ? chatModel : module.assistantDefaultModel(chatProvider);
-      setChatModelByProvider((models) => ({ ...models, [chatProvider]: defaultModel }));
-      setChatModel(defaultModel);
-      const savedKey = module.savedAssistantKey(chatProvider);
-      setChatKey(savedKey);
-      const chatGPT = module.chatGPTConnection();
-      const authMethod = module.openAIAuthMethod();
-      setChatGPTConnected(chatGPT.connected);
-      setChatGPTEmail(chatGPT.email);
-      setOpenAIAuthMethod(authMethod);
-      if (chatGPT.connected && authMethod === "chatgpt") {
+        : lists.includes(chatModel) ? chatModel : module.assistantDefaultModel(chatProvider);
+      if (chatProvider === "openai" && module.openAIAuthMethod() === "chatgpt" && module.chatGPTConnection().connected) {
         try {
           const accountModels = await module.availableChatGPTAssistantModels();
-          setChatModels((models) => ({ ...models, openai: accountModels }));
-          if (accountModels.length) {
-            const selected = accountModels.includes(chatModelByProvider.openai) ? chatModelByProvider.openai : accountModels[0];
-            setChatModelByProvider((models) => ({ ...models, openai: selected }));
-            if (chatProvider === "openai") setChatModel(selected);
-          }
+          if (accountModels.length && !accountModels.includes(nextModel)) nextModel = accountModels[0];
         } catch (error) {
           setChatError(error instanceof Error ? error.message : "Couldn't load models for this ChatGPT account.");
         }
       }
-      setChatSavedKeys({
-        openai: Boolean(module.savedAssistantKey("openai")),
-        anthropic: Boolean(module.savedAssistantKey("anthropic")),
-        groq: Boolean(module.savedAssistantKey("groq")),
-      });
+      setChatModel(nextModel);
       return agent;
     } catch (error) {
       setChatError(error instanceof Error ? error.message : "The assistant could not start.");
@@ -2974,9 +2777,15 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
   const sendChatMessage = async (rawText = chatInput, includedAttachments = chatAttachments) => {
     const prompt = rawText.trim();
     if ((!prompt && includedAttachments.length === 0) || chatBusy) return;
-    const usingChatGPT = chatProvider === "openai" && openAIAuthMethod === "chatgpt";
-    if (usingChatGPT ? !chatGPTConnected : !chatKey.trim()) { setChatError(usingChatGPT ? "Sign in with ChatGPT in assistant settings first." : `Add a ${chatProvider} API key in chat settings first.`); setChatSettings(true); return; }
-    if (usingChatGPT && !chatModels.openai.length) { setChatError("No ChatGPT-plan models supported by Archboard are available for this account."); setChatSettings(true); return; }
+    const settingsModule = assistantModuleRef.current ?? await import("./assistantAgent");
+    assistantModuleRef.current = settingsModule;
+    const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
+    const chatGPT = settingsModule.chatGPTConnection();
+    if (usingChatGPT ? !chatGPT.connected : !settingsModule.savedAssistantKey(chatProvider).trim()) {
+      setChatError(usingChatGPT ? "Sign in with ChatGPT in assistant settings first." : `Add a ${chatProvider} API key in assistant settings first.`);
+      setChatSettings(true);
+      return;
+    }
     const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
     const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
     if (images.length) {
@@ -4445,56 +4254,21 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               <button className={rightTab === "inspector" ? "active" : ""} role="tab" aria-selected={rightTab === "inspector"} onClick={() => { setRightTab("inspector"); setChatSettings(false); }}>Inspector</button>
               <button className={rightTab === "assistant" ? "active" : ""} role="tab" aria-selected={rightTab === "assistant"} onClick={() => { setRightTab("assistant"); setRightPanelOpen(true); setRightWidth((width) => Math.max(width, 360)); void initializeAssistant().catch(() => {}); }}><MessageCircle size={13} /> Assistant</button>
             </div>
-            {rightTab === "assistant" && <button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => chatSettings ? setChatSettings(false) : void openAssistantSettings()}><Settings2 size={16} /></button>}
+            {rightTab === "assistant" && <button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => setChatSettings((open) => !open)}><Settings2 size={16} /></button>}
             <button className="panel-toggle" type="button" title="Hide inspector" aria-label="Hide inspector" onClick={() => setRightPanelOpen(false)}><PanelRight size={17} /></button>
           </div>
           {rightTab === "assistant" ? (
             <section className="assistant-panel" aria-label="Diagram assistant">
-            {chatSettings ? <section className="assistant-settings" aria-label="Assistant settings">
-              <div className="assistant-settings-heading"><div><span className="eyebrow">Preferences</span><strong>Assistant settings</strong></div><button className="assistant-settings-done" onClick={() => setChatSettings(false)}>Done</button></div>
-              <div className="assistant-settings-scroll">
-                <section className="assistant-settings-section">
-                  <div className="assistant-settings-title"><strong>Provider and model</strong><span>{chatSettingsLoading ? "Loading…" : "Choose which model to use"}</span></div>
-                  {(["openai", "anthropic", "groq"] as AssistantProvider[]).map((provider) => {
-                    const name = provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
-                    const active = chatProvider === provider;
-                    return <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
-                      <div className="assistant-provider-heading"><strong>{name}</strong><span className={`assistant-key-status ${chatSavedKeys[provider] ? "saved" : ""}`}><i />{chatSavedKeys[provider] ? "Key saved" : "No key"}</span></div>
-                      <label className="assistant-field-label">Model<select value={chatModelByProvider[provider]} disabled={chatSettingsLoading || !chatModels[provider].length} onChange={(event) => chooseAssistantModel(provider, event.target.value)}>{chatModels[provider].map((model) => <option key={model} value={model}>{model}</option>)}</select></label>
-                      {!active && <button className="assistant-provider-use" onClick={() => chooseAssistantModel(provider, chatModelByProvider[provider])}>Use {name}</button>}
-                      {provider === "openai" && <div className="assistant-chatgpt-card">
-                        <div className="assistant-chatgpt-heading"><div><strong>Sign in with ChatGPT</strong><span>{chatGPTConnected ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}` : "Use your ChatGPT plan"}</span></div><span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}><i />{chatGPTConnected ? "Connected" : "Not connected"}</span></div>
-                        {chatGPTConnected ? <div className="assistant-chatgpt-actions">
-                          <button className={openAIAuthMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{openAIAuthMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
-                          {openAIAuthMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
-                          <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
-                        </div> : <button className="assistant-chatgpt-connect" disabled={chatGPTFlowBusy} onClick={() => void prepareChatGPTSignIn()}>{chatGPTFlowBusy ? "Preparing sign-in…" : "Prepare sign-in"}</button>}
-                        {chatGPTAuthUrl && <div className="assistant-chatgpt-flow">
-                          <a className="assistant-chatgpt-link" href={chatGPTAuthUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                          <p>After approving access, the sign-in tab redirects to a localhost address and may show a connection error. Copy the full URL from its address bar, then paste it below.</p>
-                          <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={chatGPTCallbackUrl} onChange={(event) => setChatGPTCallbackUrl(event.target.value)} placeholder={`${chatGPTRedirectUri}?code=…&state=…`} /></label>
-                          <button className="assistant-key-save" disabled={chatGPTFlowBusy || !chatGPTCallbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{chatGPTFlowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
-                        </div>}
-                        {chatGPTConnected && openAIAuthMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
-                      </div>}
-                      <label className="assistant-field-label">API key<input type="password" autoComplete="new-password" value={chatKeyDrafts[provider]} onChange={(event) => setChatKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))} placeholder={chatSavedKeys[provider] ? "Enter a new key to replace" : "Paste API key"} /></label>
-                      <div className="assistant-provider-actions"><button className="assistant-key-save" disabled={!chatKeyDrafts[provider].trim()} onClick={() => saveProviderKey(provider)}>{chatSavedKeys[provider] ? "Replace key" : "Save key"}</button>{chatSavedKeys[provider] && <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>Remove key</button>}{provider === "openai" && openAIAuthMethod === "chatgpt" && chatSavedKeys.openai && <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>Use API key</button>}{active && <span className="assistant-active-model">In use</span>}</div>
-                    </div>;
-                  })}
-                  <p className="assistant-settings-note">API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard does not receive them.</p>
-                </section>
-                <section className="assistant-settings-section assistant-spend">
-                  <div><strong>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "ChatGPT plan" : "Spend to date"}</strong><span>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Usage is covered by your plan" : "Tracked assistant usage"}</span></div>
-                  <strong className="assistant-spend-value">{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? "Included" : chatSettingsLoading || chatSpend === null ? "—" : `$${chatSpend.toFixed(2)}`}</strong>
-                  <small>{chatProvider === "openai" && openAIAuthMethod === "chatgpt" ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
-                </section>
-                <section className="assistant-settings-section assistant-conversation-settings">
-                  <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
-                  <button onClick={() => void startAssistantOver()}>Start over<span>Clear this conversation and begin again</span></button>
-                  <button className="danger" onClick={() => void forgetAssistantHistory()}><Trash2 size={14} /> Forget everything<span>Delete conversation history and assistant data, but keep API keys</span></button>
-                </section>
-              </div>
-            </section> : <>
+            {chatSettings ? <AssistantSettings
+              activeProvider={chatProvider}
+              activeModel={chatModel}
+              error={chatError}
+              spend={async () => (await initializeAssistant()).spendToDate()}
+              onDone={() => setChatSettings(false)}
+              onChange={handleAssistantSelectionChange}
+              onStartOver={startAssistantOver}
+              onForget={forgetAssistantHistory}
+            /> : <>
             <AssistantChat
               messages={chatMessages}
               busy={chatBusy}
@@ -4508,7 +4282,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
             />
             <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
             </>}
-            {chatSettings && chatError && <p className="assistant-error" role="alert">{chatError}</p>}
             </section>
           ) : (
           <div className="inspector-pane">

@@ -296,6 +296,19 @@ export function saveAssistantKey(provider: AssistantProvider, key: string) {
     return true;
   } catch { return false; }
 }
+const providerKey = "archboard-assistant-provider";
+export function savedAssistantProvider(): AssistantProvider {
+  try {
+    const saved = localStorage.getItem(providerKey);
+    return saved === "anthropic" || saved === "groq" ? saved : "openai";
+  } catch { return "openai"; }
+}
+export function saveAssistantProvider(provider: AssistantProvider) {
+  try {
+    localStorage.setItem(providerKey, provider);
+    return true;
+  } catch { return false; }
+}
 export function savedAssistantModel(provider: AssistantProvider) {
   try { return localStorage.getItem(`archboard-assistant-model-${provider}`) ?? ""; } catch { return ""; }
 }
