@@ -216,8 +216,8 @@ button {
 .brand-mark-button { padding: 0; }
 .brand-mark-img {
   display: block;
-  width: 34px;
   height: 34px;
+  width: auto;
   flex-shrink: 0;
 }
 .document-title {
