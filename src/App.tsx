@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { OnMount } from "@monaco-editor/react";
 import { create } from "zustand";
 import DOMPurify from "dompurify";
+import logoSrc from "../logo.png";
 import { deflateCompress, deflateDecompress, type CompressedProject } from "./compression";
 import { huffmanDecompress, type HuffmanCompressed } from "./huffman";
 import { applyDiagramPatch, readDiagram, type Diagram, type DiagramReference } from "./diagram";
@@ -2164,7 +2165,7 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
   </main>;
 }
 function BrandMark({ onClick }: { onClick?: () => void }) {
-  const content = <><span>AB</span><div><strong>archboard</strong><small>systems, clearly</small></div></>;
+  const content = <img src={logoSrc} alt="Archboard" className="brand-mark-img" />;
   return onClick
     ? <button className="brand-mark brand-mark-button" type="button" onClick={onClick} title="Go to home" aria-label="Go to home">{content}</button>
     : <div className="brand-mark">{content}</div>;
