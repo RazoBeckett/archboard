@@ -188,11 +188,31 @@ type AssistantInstance = {
   close(): Promise<void>;
 };
 const instances = new Map<string, AssistantInstance>();
+const assistantStoragePrefix = "archboard-pi-durable-assistant-v1-";
+
+export async function forgetAllAssistantHistory() {
+  if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") {
+    throw new Error("This browser can't clear assistant storage automatically. Clear this site's data instead.");
+  }
+  const databases = await indexedDB.databases();
+  const names = databases
+    .map((database) => database.name)
+    .filter((name): name is string => Boolean(name && name.startsWith(assistantStoragePrefix)));
+  for (const name of names) {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error ?? new Error("Could not delete assistant storage."));
+      request.onblocked = () => reject(new Error("Close other Archboard tabs using the assistant, then try again."));
+    });
+  }
+  return names.length;
+}
 
 export async function openArchboardAssistant(options: { projectId: string; projectName: string; dispatch: AssistantToolAction; onView: (view: AssistantView) => void }): Promise<AssistantInstance> {
   const existing = instances.get(options.projectId);
   if (existing) return existing;
-  const storageName = `archboard-pi-durable-assistant-v1-${encodeURIComponent(options.projectId)}`;
+  const storageName = `${assistantStoragePrefix}${encodeURIComponent(options.projectId)}`;
   const lockName = `${storageName}-lock`;
   let releaseLock: (() => void) | undefined;
   let acquireLock: (() => void) | undefined;

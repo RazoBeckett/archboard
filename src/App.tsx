@@ -2044,6 +2044,7 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [assistantNotice, setAssistantNotice] = useState("");
   useEffect(() => {
     let cancelled = false;
     setError("");
@@ -2090,6 +2091,26 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
       setDeleting(false);
     }
   };
+  useEffect(() => {
+    const scrollToAssistantSettings = () => {
+      if (window.location.hash !== "#assistant-settings") return;
+      document.getElementById("assistant-settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    const timer = window.setTimeout(scrollToAssistantSettings, 60);
+    window.addEventListener("hashchange", scrollToAssistantSettings);
+    return () => { window.clearTimeout(timer); window.removeEventListener("hashchange", scrollToAssistantSettings); };
+  }, []);
+  const forgetAssistantHistory = async () => {
+    if (!window.confirm("Delete saved assistant conversations for every project? API keys and provider settings stay.")) return;
+    setAssistantNotice("");
+    try {
+      const module = await import("./assistantAgent");
+      const removed = await module.forgetAllAssistantHistory();
+      setAssistantNotice(removed ? `Cleared ${removed} saved conversation${removed === 1 ? "" : "s"}.` : "No saved assistant conversations were found.");
+    } catch (reason) {
+      setAssistantNotice(reason instanceof Error ? reason.message : "Assistant history could not be deleted.");
+    }
+  };
   const maskedToken = authToken ? `sk_${"*".repeat(32)}` : "";
   return <main className="profile-page">
     <header className="profile-page-header">
@@ -2130,14 +2151,14 @@ function ProfileScreen({ userName, userEmail, profileHash, getAccessToken, signO
           <small>Keep this token private. It is unique to your account.</small>
         </section>
       </div>
-      <section className="profile-settings-section" aria-labelledby="profile-settings-heading">
+      <section className="profile-settings-section" id="assistant-settings" aria-labelledby="profile-settings-heading">
         <div className="profile-settings-intro">
           <span className="eyebrow">Settings</span>
           <h2 id="profile-settings-heading">Assistant</h2>
           <p>Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.</p>
           <small>Keys stay in this browser and go directly to the provider. Archboard never receives them.</small>
         </div>
-        <AssistantSettings className="profile-assistant-settings" />
+        <AssistantSettings className="profile-assistant-settings" onForget={forgetAssistantHistory} notice={assistantNotice} />
       </section>
     </section>
   </main>;
@@ -2548,7 +2569,6 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
 }
 function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: { project: Project; profileHash: string; getAccessToken: () => Promise<string | null>; syncProjectToRemote: (project: Project) => Promise<void> }) {
   const [rightTab, setRightTab] = useState<"inspector" | "assistant">("inspector");
-  const [chatSettings, setChatSettings] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
@@ -2586,41 +2606,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     }
   };
   useEffect(() => () => { stopAssistantRequest(undefined, false); void assistantRef.current?.close(); }, []);
-  const startAssistantOver = async () => {
-    if (!window.confirm("Start a new conversation? Your API keys and tracked spend will stay.")) return;
-    try {
-      const agent = await initializeAssistant();
-      stopAssistantRequest(undefined, false);
-      chatRequestActive.current = false;
-      setChatBusy(false);
-      await agent.stop();
-      await agent.reset();
-      setChatMessages([]);
-      setChatError("");
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : "The conversation could not be reset.");
-    }
-  };
-  const forgetAssistantHistory = async () => {
-    if (!window.confirm("Forget all assistant conversations and saved assistant data? Your API keys will be kept.")) return;
-    try {
-      const agent = await initializeAssistant();
-      stopAssistantRequest(undefined, false);
-      await agent.forget();
-      assistantRef.current = null;
-      chatRequestActive.current = false;
-      setChatBusy(false);
-      setChatMessages([]);
-      setChatError("");
-    } catch (error) {
-      setChatError(error instanceof Error ? error.message : "Assistant history could not be deleted.");
-    }
-  };
-  const handleAssistantSelectionChange = ({ provider, model }: { provider: AssistantProvider; model: string }) => {
-    setChatProvider(provider);
-    setChatModel(model);
-    stopAssistantRequest("Interrupted because the assistant settings changed. Your prompt is still visible; resend it when ready.");
-  };
   const state = useDiagram(),
     {
       snapshot,
@@ -2782,8 +2767,7 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
     const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
     const chatGPT = settingsModule.chatGPTConnection();
     if (usingChatGPT ? !chatGPT.connected : !settingsModule.savedAssistantKey(chatProvider).trim()) {
-      setChatError(usingChatGPT ? "Sign in with ChatGPT in assistant settings first." : `Add a ${chatProvider} API key in assistant settings first.`);
-      setChatSettings(true);
+      setChatError(usingChatGPT ? "Sign in with ChatGPT in your profile settings first." : `Add a ${chatProvider} API key in your profile settings first.`);
       return;
     }
     const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
@@ -4251,24 +4235,14 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
         <aside className={`right-panel${rightPanelOpen ? "" : " is-collapsed"}${rightTab === "assistant" ? " assistant-mode" : ""}`} style={{ width: rightPanelOpen ? rightWidth : 0, flexBasis: rightPanelOpen ? rightWidth : 0 }}>
           <div className="right-panel-head">
             <div className="panel-mode-tabs" role="tablist" aria-label="Right panel">
-              <button className={rightTab === "inspector" ? "active" : ""} role="tab" aria-selected={rightTab === "inspector"} onClick={() => { setRightTab("inspector"); setChatSettings(false); }}>Inspector</button>
+              <button className={rightTab === "inspector" ? "active" : ""} role="tab" aria-selected={rightTab === "inspector"} onClick={() => setRightTab("inspector")}>Inspector</button>
               <button className={rightTab === "assistant" ? "active" : ""} role="tab" aria-selected={rightTab === "assistant"} onClick={() => { setRightTab("assistant"); setRightPanelOpen(true); setRightWidth((width) => Math.max(width, 360)); void initializeAssistant().catch(() => {}); }}><MessageCircle size={13} /> Assistant</button>
             </div>
-            {rightTab === "assistant" && <button className={`assistant-gear ${chatSettings ? "active" : ""}`} title="Assistant settings" aria-label="Assistant settings" onClick={() => setChatSettings((open) => !open)}><Settings2 size={16} /></button>}
+            {rightTab === "assistant" && <button className="assistant-gear" title="Assistant settings" aria-label="Open assistant settings in your profile" onClick={() => navigate("/profile#assistant-settings")}><Settings2 size={16} /></button>}
             <button className="panel-toggle" type="button" title="Hide inspector" aria-label="Hide inspector" onClick={() => setRightPanelOpen(false)}><PanelRight size={17} /></button>
           </div>
           {rightTab === "assistant" ? (
             <section className="assistant-panel" aria-label="Diagram assistant">
-            {chatSettings ? <AssistantSettings
-              activeProvider={chatProvider}
-              activeModel={chatModel}
-              error={chatError}
-              spend={async () => (await initializeAssistant()).spendToDate()}
-              onDone={() => setChatSettings(false)}
-              onChange={handleAssistantSelectionChange}
-              onStartOver={startAssistantOver}
-              onForget={forgetAssistantHistory}
-            /> : <>
             <AssistantChat
               messages={chatMessages}
               busy={chatBusy}
@@ -4281,7 +4255,6 @@ function Editor({ project, profileHash, getAccessToken, syncProjectToRemote }: {
               onStop={() => stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")}
             />
             <p className="assistant-footer-note">Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB</p>
-            </>}
             </section>
           ) : (
           <div className="inspector-pane">

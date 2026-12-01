@@ -16,8 +16,8 @@ export function AssistantSettings({
   activeModel,
   onChange,
   onDone,
-  onStartOver,
   onForget,
+  notice,
   spend,
   error: externalError,
   className = "",
@@ -26,8 +26,8 @@ export function AssistantSettings({
   activeModel?: string;
   onChange?: (selection: Selection) => void;
   onDone?: () => void;
-  onStartOver?: () => void | Promise<void>;
   onForget?: () => void | Promise<void>;
+  notice?: string;
   spend?: () => Promise<number | null>;
   error?: string;
   className?: string;
@@ -48,6 +48,7 @@ export function AssistantSettings({
   const [flowBusy, setFlowBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [spendValue, setSpendValue] = useState<number | null>(null);
+  const [forgetBusy, setForgetBusy] = useState(false);
   const [error, setError] = useState("");
   const selectionRef = useRef({ provider: activeProvider ?? "openai", model: activeModel ?? "" });
   selectionRef.current = { provider: selectedProvider, model: selectedModel };
@@ -236,6 +237,19 @@ export function AssistantSettings({
     if (selectionRef.current.provider === "openai") notify({ provider: "openai", model: fallback });
   };
 
+  const forgetHistory = async () => {
+    if (!onForget || forgetBusy) return;
+    setForgetBusy(true);
+    setError("");
+    try {
+      await onForget();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Assistant history could not be deleted.");
+    } finally {
+      setForgetBusy(false);
+    }
+  };
+
   const message = error || externalError || "";
   const usingChatGPT = selectedProvider === "openai" && authMethod === "chatgpt";
   return <section className={`assistant-settings${className ? ` ${className}` : ""}`} aria-label="Assistant settings">
@@ -276,10 +290,10 @@ export function AssistantSettings({
           <strong className="assistant-spend-value">{usingChatGPT ? "Included" : loading || spendValue === null ? "—" : `$${spendValue.toFixed(2)}`}</strong>
           <small>{usingChatGPT ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
         </section>}
-        {onStartOver || onForget ? <section className="assistant-settings-section assistant-conversation-settings">
+        {onForget ? <section className="assistant-settings-section assistant-conversation-settings">
           <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
-          {onStartOver && <button onClick={() => void onStartOver()}>Start over<span>Clear this conversation and begin again</span></button>}
-          {onForget && <button className="danger" onClick={() => void onForget()}><Trash2 size={14} /> Forget everything<span>Delete conversation history and assistant data, but keep API keys</span></button>}
+          <button className="danger" disabled={forgetBusy} onClick={() => void forgetHistory()}><Trash2 size={14} /> {forgetBusy ? "Deleting conversations…" : "Forget assistant history"}<span>Delete saved conversations for every project, but keep API keys and provider settings</span></button>
+          {notice && <p className="assistant-settings-notice" role="status">{notice}</p>}
         </section> : null}
       </div>
       {message && <p className="assistant-error assistant-settings-error" role="alert">{message}</p>}
