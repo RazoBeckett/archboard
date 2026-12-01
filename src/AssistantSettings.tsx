@@ -10,6 +10,44 @@ const providerName = (provider: AssistantProvider) => provider === "openai" ? "O
 const emptyModels = (): Record<AssistantProvider, string[]> => ({ openai: [], anthropic: [], groq: [] });
 const emptyKeys = (): Record<AssistantProvider, boolean> => ({ openai: false, anthropic: false, groq: false });
 const emptyDrafts = (): Record<AssistantProvider, string> => ({ openai: "", anthropic: "", groq: "" });
+const chatGPTCallbackPorts = [1456, 1457, 1458, 1459, 1460];
+const chatGPTCallbackStatusPath = "/__archboard/chatgpt-callback";
+
+function isLocalHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+async function callbackHelperAt(url: string) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 900);
+  try {
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return "";
+    const data = await response.json() as { available?: unknown; redirectUri?: unknown };
+    if (data.available !== true || typeof data.redirectUri !== "string") return "";
+    const redirect = new URL(data.redirectUri);
+    if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") return "";
+    return data.redirectUri;
+  } catch {
+    return "";
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function discoverChatGPTCallbackHelper() {
+  const sameOrigin = await callbackHelperAt(chatGPTCallbackStatusPath);
+  if (sameOrigin) return sameOrigin;
+  if (!isLocalHost(window.location.hostname)) return "";
+  const candidates = await Promise.all(chatGPTCallbackPorts.map((port) => (
+    callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)
+  )));
+  return candidates.find(Boolean) ?? "";
+}
 
 export function AssistantSettings({
   activeProvider,
@@ -187,17 +225,17 @@ export function AssistantSettings({
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch("/__archboard/chatgpt-callback", { headers: { accept: "application/json" }, cache: "no-store" });
-        if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return;
-        const data = await response.json() as { available?: unknown; redirectUri?: unknown };
-        if (cancelled) return;
-        if (data.available === true && typeof data.redirectUri === "string") setHelperRedirect(data.redirectUri);
-      } catch { /* a deployed site has no local callback listener */ }
-      finally { if (!cancelled) setCallbackServerChecked(true); }
-    })();
-    return () => { cancelled = true; };
+    const discover = async () => {
+      const redirect = await discoverChatGPTCallbackHelper();
+      if (cancelled) return;
+      setCallbackServerChecked(true);
+      if (redirect) setHelperRedirect(redirect);
+    };
+    void discover();
+    const timer = window.setInterval(() => {
+      if (!helperRedirectRef.current) void discover();
+    }, 1_200);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, []);
 
   // The identity provider may sever window.opener, so the same tab that the
@@ -296,7 +334,9 @@ export function AssistantSettings({
     try {
       const module = moduleRef.current ?? await import("./assistantAgent");
       moduleRef.current = module;
-      const redirect = helperRedirectRef.current || module.defaultChatGPTSignInRedirect;
+      const discoveredRedirect = helperRedirectRef.current || await discoverChatGPTCallbackHelper();
+      if (discoveredRedirect && !helperRedirectRef.current) setHelperRedirect(discoveredRedirect);
+      const redirect = discoveredRedirect || module.defaultChatGPTSignInRedirect;
       const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
       pendingStateRef.current = new URL(authorizationUrl).searchParams.get("state") ?? "";
       handledCallbackRef.current = "";
@@ -400,7 +440,7 @@ export function AssistantSettings({
                   : <p className="assistant-chatgpt-plan-note">OpenAI only returns the sign-in to <code>127.0.0.1</code>. Start Archboard with <code>npm run dev</code> for automatic sign-in, or open the link below and paste the redirect URL.</p>)}
                 {authUrl && !waitingForBrowser && <div className="assistant-chatgpt-flow">
                   <a className="assistant-chatgpt-link" href={authUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                  <p>After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't load. That's expected — copy the full URL from its address bar, then paste it below.</p>
+                  <p>{helperRedirect ? "If the sign-in window was blocked, approve access and use the redirect URL below as a fallback." : <>After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't load. That's expected — copy the full URL from its address bar, then paste it below.</>}</p>
                   <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder={`${redirectUri}?code=…&state=…`} /></label>
                   <div className="assistant-chatgpt-paste">
                     <button type="button" className="assistant-key-save" onClick={() => void pasteCallbackUrl()}>Paste from clipboard</button>
