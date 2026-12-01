@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { isValidAuthToken } from "./auth-tokens";
+import { isValidAuthToken } from "./auth-tokens.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {

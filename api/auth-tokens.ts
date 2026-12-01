@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { execute, row } from "./db";
+import { execute, row } from "./db.js";
 
 export async function getOrCreateAuthToken(userId: string, email: string) {
   const existing = row<{ token?: unknown }>((await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0]);

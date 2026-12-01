@@ -2,8 +2,8 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { execute, row } from "./db";
-import { getOrCreateAuthToken } from "./auth-tokens";
+import { execute, row } from "./db.js";
+import { getOrCreateAuthToken } from "./auth-tokens.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; };

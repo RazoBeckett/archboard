@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { execute, row, rows } from "./db";
+import { execute, row, rows } from "./db.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
@@ -193,7 +193,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const value = raw.length ? JSON.parse(raw.toString("utf8")) as { ids?: unknown } : {};
       const ids = Array.isArray(value.ids) ? value.ids.filter((id): id is string => typeof id === "string") : [];
       if (!ids.length) return sendJson(res, 400, { ok: false, error: "Project ids are required." });
-       await (await import("./db")).getDb().then((client) => client.batch(ids.map((id) => ({ sql: "DELETE FROM projects WHERE id = ? AND user_id = ?", args: [id, auth.userId] })), { mode: "write" }));
+       await (await import("./db.js")).getDb().then((client) => client.batch(ids.map((id) => ({ sql: "DELETE FROM projects WHERE id = ? AND user_id = ?", args: [id, auth.userId] })), { mode: "write" }));
       return sendJson(res, 200, { ok: true, deleted: ids.length });
     }
 

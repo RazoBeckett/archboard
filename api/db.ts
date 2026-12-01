@@ -1,7 +1,7 @@
 import { connect, type BatchStatement, type Connection } from "@tursodatabase/serverless";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ensureSchema } from "./schema";
+import { ensureSchema } from "./schema.js";
 
 type ResultSet = Awaited<ReturnType<Connection["batch"]>>[number];
 type Row = ResultSet["rows"][number];

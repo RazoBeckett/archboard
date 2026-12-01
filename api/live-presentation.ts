@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateSync, strFromU8 } from "fflate";
-import { execute, row } from "./db";
+import { execute, row } from "./db.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
