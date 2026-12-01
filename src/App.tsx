@@ -72,6 +72,7 @@ import {
   Home,
   Image as ImageIcon,
   Link2,
+  Loader2,
   LogOut,
   Maximize2,
   Minus,
@@ -2174,6 +2175,8 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
   const [dialog, setDialog] = useState<ProjectDialog | null>(null);
   const [draftName, setDraftName] = useState("");
   const [importNotice, setImportNotice] = useState("");
+  const [importing, setImporting] = useState(false);
+  const importingRef = useRef(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(readWorkspaces);
   const [openWorkspaceId, setOpenWorkspaceId] = useState("");
@@ -2361,46 +2364,54 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
   };
   const deleteProject = (project: ProjectSummary) => setDialog({ type: "delete", projects: [project] });
   const importProjects = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (importingRef.current) return;
     const files = Array.from(event.target.files ?? []);
     if (!files.length) return;
-    const imported: Project[] = [];
-    const failures: string[] = [];
-    for (const [index, file] of files.entries()) {
-      try {
-        const parsed = JSON.parse(await file.text()) as { nodes?: unknown[]; edges?: unknown[] };
-        if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) throw new Error("missing nodes or edges arrays");
-        const now = Date.now() + index;
-        imported.push({ id: `project-${now}`, name: file.name.replace(/\.json$/i, "") || "Untitled architecture", nodes: normalizeDiagramNodes(parsed.nodes), edges: normalizeDiagramEdges(parsed.edges), createdAt: now, updatedAt: now });
-      } catch (error) {
-        failures.push(`${file.name}: ${error instanceof Error ? error.message : "invalid JSON"}`);
-      }
-    }
-    if (imported.length) {
+    importingRef.current = true;
+    setImporting(true);
+    try {
+      const imported: Project[] = [];
+      const failures: string[] = [];
       const saved: Project[] = [];
-      for (const project of imported) {
+      for (const [index, file] of files.entries()) {
         try {
-          await saveRemoteProject(getAccessToken, {
-            id: project.id,
-            name: project.name,
-            createdAt: project.createdAt,
-            updatedAt: project.updatedAt,
-            presentation: project.presentation,
-            nodeCount: project.nodes.length,
-            compression: compressProject(project).compression,
-            workspaceId: null,
-          });
-          saved.push(project);
+          const parsed = JSON.parse(await file.text()) as { nodes?: unknown[]; edges?: unknown[] };
+          if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) throw new Error("missing nodes or edges arrays");
+          const now = Date.now() + index;
+          imported.push({ id: `project-${now}`, name: file.name.replace(/\.json$/i, "") || "Untitled architecture", nodes: normalizeDiagramNodes(parsed.nodes), edges: normalizeDiagramEdges(parsed.edges), createdAt: now, updatedAt: now });
         } catch (error) {
-          failures.push(`${project.name}: ${error instanceof Error ? error.message : "Could not save project"}`);
+          failures.push(`${file.name}: ${error instanceof Error ? error.message : "invalid JSON"}`);
         }
       }
-      if (saved.length) {
-        storeProjectRecords(saved);
-        refresh();
+      if (imported.length) {
+        for (const project of imported) {
+          try {
+            await saveRemoteProject(getAccessToken, {
+              id: project.id,
+              name: project.name,
+              createdAt: project.createdAt,
+              updatedAt: project.updatedAt,
+              presentation: project.presentation,
+              nodeCount: project.nodes.length,
+              compression: compressProject(project).compression,
+              workspaceId: null,
+            });
+            saved.push(project);
+          } catch (error) {
+            failures.push(`${project.name}: ${error instanceof Error ? error.message : "Could not save project"}`);
+          }
+        }
+        if (saved.length) {
+          storeProjectRecords(saved);
+          refresh();
+        }
       }
+      setImportNotice(`${saved.length} project${saved.length === 1 ? "" : "s"} saved${failures.length ? `, ${failures.length} failed` : ""}${failures.length ? ` (${failures.join("; ")})` : "."}`);
+    } finally {
+      importingRef.current = false;
+      setImporting(false);
+      event.target.value = "";
     }
-    setImportNotice(`${imported.length} imported${failures.length ? `, ${failures.length} failed` : ""}${failures.length ? ` (${failures.join("; ")})` : "."}`);
-    event.target.value = "";
   };
   const closeDialog = () => setDialog(null);
   const submitDialog = () => {
@@ -2467,7 +2478,7 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
     <header className="home-header">
       <BrandMark />
       <div className="home-actions">
-        <button className="home-multi-import" onClick={() => importInput.current?.click()}><Upload size={16} /> Import</button>
+        <button className="home-multi-import" disabled={importing} aria-busy={importing} onClick={() => importInput.current?.click()}>{importing ? <Loader2 className="import-spinner" size={16} /> : <Upload size={16} />} {importing ? "Importing…" : "Import"}</button>
         <button className="home-multi-import skill-button" onClick={() => void downloadSkillFile()} title="Download SKILL"><FileJson size={16} /> Download SKILL</button>
         <button className="home-multi-import" onClick={() => { setDraftName(""); setDialog({ type: "workspace-create" }); }}><FolderPlus size={16} /> New workspace</button>
         <button className="primary home-create" onClick={createProject}><Plus size={16} /> New project</button>
@@ -2479,7 +2490,7 @@ function HomeScreen({ projects, refresh, userName = "Archboard user", userEmail 
     </header>
     <section className="home-content">
       <div className="home-intro">
-        <div><span className="eyebrow">Workspace</span><h1>Your projects</h1><p>Persistent architecture diagrams, synced to your workspace.</p>{importNotice && <p className="import-notice">{importNotice}</p>}</div>
+        <div><span className="eyebrow">Workspace</span><h1>Your projects</h1><p>Persistent architecture diagrams, synced to your workspace.</p>{importNotice && <p className="import-notice" role="status" aria-live="polite">{importNotice}</p>}</div>
         <span className="project-count"><strong>{projects.length}/25</strong> projects <span className="project-storage-size">({projectsSize})</span></span>
       </div>
       {selectedProjects.length > 0 && <div className="project-selection-bar" role="status">

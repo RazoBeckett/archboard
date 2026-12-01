@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execute, row, rows } from "./db.js";
+import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
@@ -92,7 +93,8 @@ async function authenticate(req: ApiRequest) {
   }
   const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
   if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
-  const email = typeof verified.payload.email === "string" ? verified.payload.email : null;
+  let email = typeof verified.payload.email === "string" ? verified.payload.email : null;
+  if (!email) email = await resolveWorkOSUserEmail(config.baseUrl, userId);
   const now = Date.now();
   await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`, [userId, email, now, now]);
   return { userId, email };

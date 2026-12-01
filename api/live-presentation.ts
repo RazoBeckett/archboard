@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { inflateSync, strFromU8 } from "fflate";
 import { execute, row } from "./db.js";
+import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
@@ -51,7 +52,7 @@ async function workosJwks() {
     } catch { /* Fallback to the environment API origin and legacy JWKS URL. */ }
     jwksCache = { clientId, hostname, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
-  return { clientId, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
+  return { clientId, baseUrl: `https://${hostname}`, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
 }
 
 function header(req: ApiRequest, name: string) {
@@ -98,7 +99,8 @@ async function authenticate(req: ApiRequest) {
   }
   const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
   if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
-  const email = typeof verified.payload.email === "string" ? verified.payload.email : null;
+  let email = typeof verified.payload.email === "string" ? verified.payload.email : null;
+  if (!email) email = await resolveWorkOSUserEmail(config.baseUrl, userId);
   const now = Date.now();
   await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`, [userId, email, now, now]);
   return { userId, email };

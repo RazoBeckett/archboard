@@ -502,6 +502,9 @@ button {
 .home-actions { display: flex; align-items: center; gap: 8px; }
 .home-multi-import { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; color: #176b7d; background: #edf7f8; border: 1px solid #b9dce1; border-radius: 3px; font-size: 12px; font-weight: 700; }
 .home-multi-import:hover { background: #dff1f3; }
+.home-multi-import:disabled { cursor: wait; opacity: .7; }
+.import-spinner { animation: import-spin .8s linear infinite; }
+@keyframes import-spin { to { transform: rotate(360deg); } }
 .home-create { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; background: #176b7d; border: 1px solid #176b7d; border-radius: 3px; font-size: 12px; font-weight: 700; }
 .home-create:hover { background: #0f596a; }
 .home-content { max-width: 1180px; margin: 0 auto; padding: 54px 42px 70px; }

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execute, row } from "./db.js";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
+import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; };
@@ -39,19 +40,7 @@ async function resolveEmail(
   const storedEmail = normalizedEmail(stored?.email);
   if (storedEmail) return storedEmail;
 
-  const apiKey = process.env.WORKOS_API_KEY ?? "";
-  if (!apiKey) return "";
-
-  try {
-    const response = await fetch(`${baseUrl}/user_management/users/${encodeURIComponent(userId)}`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    if (!response.ok) return "";
-    const info = await response.json() as { email?: unknown };
-    return normalizedEmail(info.email);
-  } catch {
-    return "";
-  }
+  return (await resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
 }
 
 function normalizedEmail(value: unknown) {
@@ -120,15 +109,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     if (req.method === "POST") {
       let email = storedEmail;
+      let workosEmail = "";
       if (!email) {
-        const workosEmail = await resolveEmail(userId, baseUrl);
+        workosEmail = await resolveEmail(userId, baseUrl);
         if (workosEmail && profileHashFor(workosEmail) === routeHash) email = workosEmail;
       }
-      if (!email && sessionEmailMatchesRoute) email = sessionEmail;
       if (!email) {
-        return sendJson(res, 422, { ok: false, error: "Could not determine a valid email for this profile. Sign in again or provide a matching authenticated session email." });
+        return sendJson(res, 422, { ok: false, error: "Could not determine a valid email for this profile. Sign in again." });
       }
-      await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, email, Date.now(), Date.now()]);
+      if (!storedEmail && workosEmail === email) {
+        await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, email, Date.now(), Date.now()]);
+      }
       const createdToken = await getOrCreateAuthToken(userId, email);
       return sendJson(res, 200, { ok: true, authToken: createdToken });
     }
@@ -139,7 +130,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0])!;
-    const profileEmail = storedEmail || (sessionEmailMatchesRoute ? sessionEmail : "");
+    let workosEmail = "";
+    if (!storedEmail) {
+      workosEmail = await resolveEmail(userId, baseUrl);
+      if (workosEmail && profileHashFor(workosEmail) !== routeHash) {
+        return sendJson(res, 403, { ok: false, error: "Profile hash does not belong to the authenticated user." });
+      }
+    }
+    let profileEmail = storedEmail;
+    if (workosEmail) profileEmail = workosEmail;
+    if (workosEmail) {
+      await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, profileEmail, Date.now(), Date.now()]);
+    }
     return sendJson(res, 200, { ok: true, profile: { id: userId, name: profileEmail ? profileEmail.split("@")[0] : "", email: profileEmail, authToken, projectCount: countRow.count, projectLimit: FREE_PROJECT_LIMIT, profileUrl: `/${routeHash}`, profileApiUrl: `/${routeHash}/profile` } });
   } catch (error) {
     const status = (error as { status?: number }).status ?? 401;
