@@ -41,7 +41,7 @@ function sendJson(res: ApiResponse, status: number, payload: unknown) {
 
 async function resolveEmail(
   userId: string,
-  hostname: string,
+  baseUrl: string,
 ) {
   const stored = db.prepare("SELECT email FROM users WHERE id = ?").get(userId) as { email?: unknown } | undefined;
   const storedEmail = normalizedEmail(stored?.email);
@@ -51,7 +51,7 @@ async function resolveEmail(
   if (!apiKey) return "";
 
   try {
-    const response = await fetch(`https://${hostname}/user_management/users/${encodeURIComponent(userId)}`, {
+    const response = await fetch(`${baseUrl}/user_management/users/${encodeURIComponent(userId)}`, {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
     if (!response.ok) return "";
@@ -82,15 +82,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   loadEnv();
   const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
+  const baseUrl = process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`;
   if (!clientId) return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });
   const match = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i);
   if (!match) return sendJson(res, 401, { ok: false, error: "Authentication required." });
 
   try {
-    let issuer = `https://${hostname}/`;
-    let jwksUrl = `https://${hostname}/sso/jwks/${clientId}`;
+    let issuer = `${baseUrl}/`;
+    let jwksUrl = `${baseUrl}/sso/jwks/${clientId}`;
     try {
-      const discovery = await fetch(`https://${hostname}/user_management/${clientId}/.well-known/openid-configuration`);
+      const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
         const metadata = await discovery.json() as { issuer?: string; jwks_uri?: string };
         if (metadata.issuer) issuer = metadata.issuer;
@@ -128,7 +129,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (req.method === "POST") {
       let email = storedEmail;
       if (!email) {
-        const workosEmail = await resolveEmail(userId, hostname);
+        const workosEmail = await resolveEmail(userId, baseUrl);
         if (workosEmail && profileHashFor(workosEmail) === routeHash) email = workosEmail;
       }
       if (!email && sessionEmailMatchesRoute) email = sessionEmail;
