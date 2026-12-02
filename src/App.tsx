@@ -1495,6 +1495,7 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
   const nodes = useDiagram((s) => s.nodes),
     edges = useDiagram((s) => s.edges);
+  const reactFlow = useReactFlow<Node<NodeData>, Edge<EdgeData>>();
   const updateNodeInternals = useUpdateNodeInternals();
   const connectionLayout = `${data.kind}:${connectionPointCount(data.connectionPoints)}`;
   const previousConnectionLayout = useRef(connectionLayout);
@@ -1503,11 +1504,11 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     previousConnectionLayout.current = connectionLayout;
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
-  const updateLabel = (value: string) =>
-    update(
-      nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: value } } : n)),
-      edges,
-    );
+  const updateLabel = (value: string) => {
+    const nextNodes = nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: value } } : n));
+    reactFlow.setNodes(nextNodes);
+    update(nextNodes, edges);
+  };
   const imagePosition = data.imagePosition ?? "left";
   const imageCentered = imagePosition === "center";
   const imageHorizontal = imagePosition === "left" || imagePosition === "right";
