@@ -1,5 +1,5 @@
 import type { OnMount } from "@monaco-editor/react";
-import { useAuth } from "@workos-inc/authkit-react";
+import { useAppAuth } from "./useAppAuth";
 import {
   addEdge,
   Background,
@@ -118,6 +118,7 @@ import {
   listRemoteProjects,
   publishProjectShare,
   type ShareFormat,
+  type RemoteProject,
   saveRemoteProject,
   setLiveShareSettings,
 } from "./project-api";
@@ -2106,7 +2107,8 @@ function inferIconCategory(identifier: string): IconCategory {
 }
 
 function App() {
-  const { isLoading, user, signIn, signUp, signOut, getAccessToken } = useAuth();
+  const { isLoading, isDev, user, signIn, signUp, signOut, getAccessToken } = useAppAuth();
+  if (isDev) setProjectStorageScope("dev-user");
   const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
     const currentPath = window.location.pathname;
     const returnTo =
@@ -2119,14 +2121,15 @@ function App() {
   const [path, setPath] = useState(window.location.pathname);
   const [hash, setHash] = useState(window.location.hash);
   const [projects, setProjects] = useState<ProjectSummary[]>(() => {
+    if (isDev) return readProjectSummaries(false);
     clearLegacySharedProjectStorage();
     return [];
   });
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
-  const profileHash = normalizedEmail ? md5(normalizedEmail) : "";
+  const profileHash = isDev ? md5("dev@localhost") : (normalizedEmail ? md5(normalizedEmail) : "");
   const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
-  const isAuthRoute = path === "/auth";
+  const isAuthRoute = path === "/auth" || path === "/login";
   const isRootRoute = path === "/";
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
@@ -2140,7 +2143,7 @@ function App() {
   }, [signOut, user?.id]);
   const syncProjectToRemote = useCallback(
     async (project: Project) => {
-      if (!user) return;
+      if (!user && !isDev) return;
       await saveRemoteProject(getAccessToken, {
         id: project.id,
         name: project.name,
@@ -2152,10 +2155,21 @@ function App() {
         workspaceId: readWorkspaces().membership[project.id] ?? null,
       });
     },
-    [getAccessToken, user],
+    [getAccessToken, user, isDev],
   );
 
   useEffect(() => {
+    if (isDev) return;
+    if (!isLoading && user && isAuthRoute) {
+      window.history.replaceState({}, "", "/");
+      setPath("/");
+      return;
+    }
+    if (!isLoading && path === "/login") {
+      sessionStorage.setItem("archboard-post-auth-return", "/");
+      void signIn({ state: { returnTo: "/" } });
+      return;
+    }
     if (
       !isLoading &&
       user &&
@@ -2170,7 +2184,7 @@ function App() {
       window.history.replaceState({}, "", `/${profileHash}`);
       setPath(`/${profileHash}`);
     }
-  }, [isLoading, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId]);
+  }, [isLoading, isDev, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId, path, signIn]);
   useEffect(() => {
     if (!isLoading) {
       setAuthTimedOut(false);
@@ -2181,7 +2195,11 @@ function App() {
   }, [isLoading]);
 
   useEffect(() => {
-    setProjectStorageScope(user?.id ?? null);
+    setProjectStorageScope(isDev ? "dev-user" : (user?.id ?? null));
+    if (isDev) {
+      setProjects(readProjectSummaries(false));
+      return;
+    }
     if (!user) {
       setProjects([]);
       setLoadedProject(null);
@@ -2189,10 +2207,10 @@ function App() {
       setProjects([]);
       setLoadedProject(null);
     }
-  }, [user?.id, user]);
+  }, [isDev, user?.id, user]);
   useEffect(() => {
     if (isLoading) return;
-    if (!user) {
+    if (!user && !isDev) {
       return;
     }
     let cancelled = false;
@@ -2218,10 +2236,10 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [isLoading, user?.id, getAccessToken, user]);
+  }, [isLoading, user, isDev, getAccessToken]);
   useEffect(() => {
     const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
-    if (!routePresentationId || isLoading || !user) {
+    if (!routePresentationId || isLoading || (!user && !isDev)) {
       setRemotePresentation({ id: "", project: null, loading: false });
       return;
     }
@@ -2244,7 +2262,7 @@ function App() {
       if (!cancelled) setRemotePresentation({ id: routePresentationId, project: null, loading: false });
     });
     return () => { cancelled = true; };
-  }, [path, isLoading, user?.id, getAccessToken]);
+  }, [path, isLoading, user, isDev, getAccessToken]);
   useEffect(() => {
     const onPopState = () => {
       setPath(window.location.pathname);
@@ -2295,11 +2313,22 @@ function App() {
     }
     const project = openProject(projectId);
     if (!project) {
-      navigate(profileHash ? `/${profileHash}` : "/");
+      if (!isDev) navigate(profileHash ? `/${profileHash}` : "/");
+      if (isDev) {
+        void listRemoteProjects(getAccessToken).then((remote) => {
+          const summary = remote.projects.find((item) => item.id === projectId);
+          if (!summary) return;
+          const summaries = remote.projects.map(remoteProjectSummary);
+          writeProjectSummaries(summaries);
+          setProjects(summaries);
+          const loaded = openProject(projectId);
+          if (loaded) setLoadedProject(loaded);
+        }).catch(() => {});
+      }
       return;
     }
     setLoadedProject(project);
-  }, [isHome, projectId, profileHash]);
+  }, [isHome, projectId, profileHash, isDev, getAccessToken]);
   if (livePresentationId) return <LivePresentationView shareId={livePresentationId} />;
   if (/^\/view-archboard-dig\/?$/.test(path)) {
     const project = readViewProject(hash);
@@ -2320,8 +2349,8 @@ function App() {
     if (isLoading || (user && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))) {
       return <div className="auth-loading"><span>Loading presentation…</span></div>;
     }
-    if (!user) {
-      return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" onClick={() => startAuth("sign-in")}>Sign in</button></div></section></main>;
+    if (!user && !isDev) {
+      return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" type="button" onClick={() => startAuth("sign-in")}>Sign in</button></div></section></main>;
     }
     return project ? <ReactFlowProvider><PresentationView project={project} /></ReactFlowProvider> : <div className="presentation-missing">Project not found.</div>;
   }
@@ -2360,7 +2389,7 @@ function App() {
       </div>
     );
   }
-  if (!user) {
+  if (!user && !isDev) {
     if (isRoot) {
       return (
         <PremiumAuthScreen
@@ -2392,42 +2421,54 @@ function App() {
       </main>
     );
   }
+  if (isDev && isRoot) {
+    return (
+      <HomeScreen
+        projects={projects}
+        refresh={() => setProjects(readProjectSummaries(false))}
+        userName="Local workspace"
+        userEmail="dev@localhost"
+        remoteError={remoteError}
+        getAccessToken={getAccessToken}
+        isDev
+      />
+    );
+  }
   if (isProfilePage) {
-    const displayName =
-      [user.firstName, user.lastName]
-        .filter((value): value is string => !!value)
-        .join(" ")
-        .trim() || (typeof user.email === "string" ? user.email.split("@")[0] : "Archboard user");
+    const displayName = isDev ? "Local workspace" : "Archboard user";
     return (
       <ProfileScreen
         userName={displayName}
-        userEmail={user.email ?? ""}
+        userEmail={isDev ? "dev@localhost" : (user?.email ?? "")}
         profileHash={profileHash}
         getAccessToken={getAccessToken}
         signOut={handleSignOut}
+        isDev={isDev}
       />
     );
   }
   if (isHome) {
-    const displayName =
-      [user.firstName, user.lastName]
-        .filter((value): value is string => !!value)
-        .join(" ")
-        .trim() || (typeof user.email === "string" ? user.email.split("@")[0] : "Archboard user");
+    const displayName = isDev ? "Local workspace" : "Archboard user";
     return (
       <HomeScreen
         projects={projects}
         refresh={() => setProjects(readProjectSummaries(false))}
         userName={displayName}
-        userEmail={user.email ?? ""}
+        userEmail={isDev ? "dev@localhost" : (user?.email ?? "")}
         remoteError={remoteError}
         getAccessToken={getAccessToken}
+        isDev={isDev}
       />
     );
   }
   // Remote sync runs in the background. Cached projects render immediately,
   // so a slow or unavailable SQLite API cannot block an authenticated user.
-  if (!loadedProject || loadedProject.id !== projectId) return null;
+  if (!loadedProject || loadedProject.id !== projectId) {
+    if (isDev && projectId) {
+      return <div className="auth-loading"><span>Loading local project…</span></div>;
+    }
+    return null;
+  }
   return (
     <ReactFlowProvider>
       <Editor
@@ -3125,12 +3166,14 @@ function ProfileScreen({
   profileHash,
   getAccessToken,
   signOut,
+  isDev,
 }: {
   userName: string;
   userEmail: string;
   profileHash: string;
   getAccessToken: () => Promise<string | null>;
   signOut: () => Promise<void> | void;
+  isDev: boolean;
 }) {
   const [authToken, setAuthToken] = useState("");
   const [loading, setLoading] = useState(true);
@@ -3140,6 +3183,11 @@ function ProfileScreen({
   const [copied, setCopied] = useState(false);
   const [assistantNotice, setAssistantNotice] = useState("");
   useEffect(() => {
+    if (isDev) {
+      setAuthToken("");
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setError("");
     setLoading(true);
@@ -3160,7 +3208,7 @@ function ProfileScreen({
     return () => {
       cancelled = true;
     };
-  }, [getAccessToken, profileHash, userEmail]);
+  }, [getAccessToken, profileHash, userEmail, isDev]);
   const createToken = async () => {
     setCreating(true);
     setError("");
@@ -3245,9 +3293,11 @@ function ProfileScreen({
           >
             <ChevronRight size={15} style={{ transform: "rotate(180deg)" }} /> Workspace
           </button>
-          <button className="profile-page-signout" type="button" onClick={() => void signOut()}>
-            <LogOut size={14} /> Sign out
-          </button>
+          {!isDev && (
+            <button className="profile-page-signout" type="button" onClick={() => void signOut()}>
+              <LogOut size={14} /> Sign out
+            </button>
+          )}
         </div>
       </header>
       <section className="profile-page-content">
@@ -3264,6 +3314,7 @@ function ProfileScreen({
               <p>{userEmail}</p>
             </div>
           </section>
+          {!isDev && (
           <section className="profile-token-card" aria-labelledby="profile-token-heading">
             <div className="profile-token-heading">
               <div>
@@ -3327,6 +3378,7 @@ function ProfileScreen({
             )}
             <small>Keep this token private. It is unique to your account.</small>
           </section>
+          )}
         </div>
         <section
           className="profile-settings-section"
@@ -3375,6 +3427,7 @@ function HomeScreen({
   userName = "Archboard user",
   userEmail = "",
   getAccessToken,
+  isDev,
 }: {
   projects: ProjectSummary[];
   refresh: () => void;
@@ -3382,6 +3435,7 @@ function HomeScreen({
   userEmail?: string;
   remoteError?: string;
   getAccessToken: () => Promise<string | null>;
+  isDev: boolean;
 }) {
   const [dialog, setDialog] = useState<ProjectDialog | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -3571,7 +3625,7 @@ function HomeScreen({
     };
   }, [homeMenu]);
   const createProject = () => {
-    if (projects.length >= 25) {
+    if (!isDev && projects.length >= 25) {
       setImportNotice("Free accounts are limited to 25 projects. Delete a project to create another.");
       return;
     }
@@ -3596,7 +3650,7 @@ function HomeScreen({
     setDialog({ type: "rename", project });
   };
   const duplicateProject = (project: ProjectSummary) => {
-    if (projects.length >= 25) {
+    if (!isDev && projects.length >= 25) {
       setImportNotice("Free accounts are limited to 25 projects. Delete a project to duplicate another.");
       return;
     }
@@ -3948,7 +4002,7 @@ function HomeScreen({
             )}
           </div>
           <span className="project-count">
-            <strong>{projects.length}/25</strong> projects{" "}
+            <strong>{projects.length}{isDev ? "" : "/25"}</strong> projects{" "}
             <span className="project-storage-size">({projectsSize})</span>
           </span>
         </div>

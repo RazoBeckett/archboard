@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
+import { isDev, devUserId, devUserEmail, devProfileHash } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
@@ -209,8 +210,20 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     }
   }
+  let auth: { userId: string; email: string; profileHash: string };
+  if (isDev) {
+    auth = { userId: devUserId, email: devUserEmail, profileHash: devProfileHash };
+  } else {
+    try {
+      auth = await authenticate(req);
+    } catch (error) {
+      return json(res, (error as { status?: number }).status ?? 400, {
+        ok: false,
+        error: error instanceof Error ? error.message : "Share request failed.",
+      });
+    }
+  }
   try {
-    const auth = await authenticate(req);
     if (req.method === "GET") {
       const projectId = new URL(req.url ?? "", "http://localhost").searchParams.get("projectId") ?? "";
       const shares = rows<{ format: ShareFormat; revision: string; published_at: number }>(

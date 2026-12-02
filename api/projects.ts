@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
+import { isDev, devUserId, devUserEmail } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
@@ -36,6 +37,7 @@ type ProjectRecord = {
 };
 
 const FREE_PROJECT_LIMIT = 25;
+const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 let jwksCache: {
   clientId: string;
   baseUrl: string;
@@ -192,14 +194,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   let auth: { userId: string; email: string | null };
-  try {
-    auth = await authenticate(req);
-  } catch (error) {
-    const status = (error as { status?: number }).status ?? 401;
-    return sendJson(res, status, {
-      ok: false,
-      error: error instanceof Error ? error.message : "Authentication failed.",
-    });
+  if (isDev) {
+    auth = { userId: devUserId, email: devUserEmail };
+  } else {
+    try {
+      auth = await authenticate(req);
+    } catch (error) {
+      const status = (error as { status?: number }).status ?? 401;
+      return sendJson(res, status, {
+        ok: false,
+        error: error instanceof Error ? error.message : "Authentication failed.",
+      });
+    }
   }
 
   try {
@@ -222,7 +228,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           name: email.split("@")[0],
           email,
           projectCount: countRow.count,
-          projectLimit: FREE_PROJECT_LIMIT,
+          projectLimit: projectLimit,
           profileUrl: `/${hash}`,
           profileApiUrl: `/${hash}/profile`,
         },
@@ -234,7 +240,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
-        limit: FREE_PROJECT_LIMIT,
+        limit: projectLimit,
         count: countRow.count,
         projects: await listProjects(auth.userId),
       });
@@ -252,11 +258,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const existing = (
         await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [project.id, auth.userId])
       ).rows[0];
-      if (!existing && count >= FREE_PROJECT_LIMIT)
+      if (!existing && count >= projectLimit)
         return sendJson(res, 403, {
           ok: false,
           error: `Free accounts are limited to ${FREE_PROJECT_LIMIT} projects.`,
-          limit: FREE_PROJECT_LIMIT,
+          limit: projectLimit,
           count,
         });
       await execute(
@@ -285,12 +291,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const value = raw.length ? (JSON.parse(raw.toString("utf8")) as { ids?: unknown }) : {};
       const ids = Array.isArray(value.ids) ? value.ids.filter((id): id is string => typeof id === "string") : [];
       if (!ids.length) return sendJson(res, 400, { ok: false, error: "Project ids are required." });
-      await (await import("./db.js")).getDb().then((client) =>
-        client.batch(
-          ids.map((id) => ({ sql: "DELETE FROM projects WHERE id = ? AND user_id = ?", args: [id, auth.userId] })),
-          { mode: "write" },
-        ),
-      );
+      for (const id of ids) {
+        await execute("DELETE FROM projects WHERE id = ? AND user_id = ?", [id, auth.userId]);
+      }
       return sendJson(res, 200, { ok: true, deleted: ids.length });
     }
 

@@ -5,6 +5,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
 import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
+import { isDev, devUserId, devUserEmail, devProfileHash } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue> };
@@ -15,6 +16,7 @@ type ApiResponse = {
 };
 
 const FREE_PROJECT_LIMIT = 25;
+const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 function loadEnv() {
   try {
     for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
@@ -67,6 +69,39 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
   if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE")
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
+
+  if (isDev) {
+    const now = Date.now();
+    await execute(
+      `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
+      [devUserId, devUserEmail, now, now],
+    );
+    const authToken = await getOrCreateAuthToken(devUserId, devUserEmail);
+    const countRow = row<{ count: number }>(
+      (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [devUserId])).rows[0],
+    ) ?? { count: 0 };
+
+    if (req.method === "POST") {
+      return sendJson(res, 200, { ok: true, authToken });
+    }
+    if (req.method === "DELETE") {
+      const result = await execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [devUserId]);
+      return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      profile: {
+        id: devUserId,
+        name: "dev",
+        email: devUserEmail,
+        authToken,
+        projectCount: countRow.count,
+        projectLimit: projectLimit,
+        profileUrl: `/${devProfileHash}`,
+        profileApiUrl: `/${devProfileHash}/profile`,
+      },
+    });
+  }
 
   loadEnv();
   const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
@@ -177,7 +212,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         email: profileEmail,
         authToken,
         projectCount: countRow.count,
-        projectLimit: FREE_PROJECT_LIMIT,
+        projectLimit: projectLimit,
         profileUrl: `/${routeHash}`,
         profileApiUrl: `/${routeHash}/profile`,
       },

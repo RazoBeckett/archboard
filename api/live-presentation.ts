@@ -6,6 +6,7 @@ import { inflateSync, strFromU8 } from "fflate";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
+import { isDev, devUserId } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
@@ -155,13 +156,17 @@ function settingsPayload(row: { share_id: string; enabled: number; tools: number
 
 async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: string) {
   let auth: { userId: string };
-  try {
-    auth = await authenticate(req);
-  } catch (error) {
-    return sendJson(res, (error as { status?: number }).status ?? 401, {
-      ok: false,
-      error: error instanceof Error ? error.message : "Authentication failed.",
-    });
+  if (isDev) {
+    auth = { userId: devUserId };
+  } else {
+    try {
+      auth = await authenticate(req);
+    } catch (error) {
+      return sendJson(res, (error as { status?: number }).status ?? 401, {
+        ok: false,
+        error: error instanceof Error ? error.message : "Authentication failed.",
+      });
+    }
   }
   const share = row<{ share_id: string; enabled: number; tools: number }>(
     (
@@ -176,13 +181,17 @@ async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: s
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   let auth: { userId: string };
-  try {
-    auth = await authenticate(req);
-  } catch (error) {
-    return sendJson(res, (error as { status?: number }).status ?? 401, {
-      ok: false,
-      error: error instanceof Error ? error.message : "Authentication failed.",
-    });
+  if (isDev) {
+    auth = { userId: devUserId };
+  } else {
+    try {
+      auth = await authenticate(req);
+    } catch (error) {
+      return sendJson(res, (error as { status?: number }).status ?? 401, {
+        ok: false,
+        error: error instanceof Error ? error.message : "Authentication failed.",
+      });
+    }
   }
 
   let body: { projectId?: unknown; enabled?: unknown; tools?: unknown };
