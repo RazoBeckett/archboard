@@ -7,7 +7,6 @@ const tokenEndpoint = "https://auth.openai.com/api/accounts/oauth/token";
 const resource = "https://api.openai.com/v1";
 const requiredScope = "chatgpt.tokens.use.direct";
 const requestedScope = `openid profile email offline_access resource.invoke ${requiredScope}`;
-const issuer = "https://auth.openai.com";
 // OpenAI pins the ChatGPT sign-in redirect to 127.0.0.1 with this path; only
 // the port may vary between attempts.
 export const defaultChatGPTSignInRedirect = "http://127.0.0.1:1456/auth/callback";

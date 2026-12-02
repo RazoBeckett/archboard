@@ -14,7 +14,6 @@ import {
   Controls,
   EdgeLabelRenderer,
   Handle,
-  MarkerType,
   MiniMap,
   NodeResizer,
   Position,
@@ -48,7 +47,6 @@ import {
   publishProjectShare,
   saveRemoteProject,
   setLiveShareSettings,
-  type RemoteProject,
   type ShareFormat,
 } from "./project-api";
 import GradientWaves from "./components/react-bits/GradientWaves/GradientWaves";
@@ -93,7 +91,6 @@ import {
   PanelRight,
   Pencil,
   PenLine,
-  Pentagon,
   Pipette,
   Plus,
   Presentation as PresentationIcon,
@@ -204,9 +201,9 @@ type Project = DiagramSnapshot & {
 };
 type CanvasFlow = Pick<ReactFlowInstance, "getViewport" | "setViewport">;
 
-function required<T>(value: T | undefined, message: string): T {
-  if (value === undefined) throw new Error(message);
-  return value;
+function required<T>(value: T | null | undefined, message: string): NonNullable<T> {
+  if (value === null || value === undefined) throw new Error(message);
+  return value as NonNullable<T>;
 }
 type AssistantRenderOptions = { width?: number; height?: number; scale?: number; originX?: number; originY?: number };
 type WheelEventWithLegacyDeltas = WheelEvent & { wheelDeltaY?: number };
@@ -1060,55 +1057,9 @@ function decompressProject(summary: ProjectSummary): Project | null {
     return null;
   }
 }
-const seedVersion = "3";
 const sampleProjectName = "Client-Server Architecture";
-const legacySeedName = "Untitled architecture";
-const legacySeedLabels = ["Client / Browser", "Web Application", "API Gateway", "PostgreSQL"];
-const previousSamplePositions: Record<string, { x: number; y: number }> = {
-  client: { x: 60, y: 220 },
-  server: { x: 430, y: 220 },
-  database: { x: 820, y: 218 },
-};
 /** True for starter diagrams from earlier releases that the user never rearranged. */
-function isUneditedStarter(project: Project): boolean {
-  if (project.name === legacySeedName)
-    return project.nodes.map((node) => node.data.label).join("|") === legacySeedLabels.join("|");
-  if (project.name !== sampleProjectName || project.nodes.length !== 3) return false;
-  return project.nodes.every((node) => {
-    const previous = previousSamplePositions[node.id];
-    return !!previous && node.position.x === previous.x && node.position.y === previous.y;
-  });
-}
 /** Swaps untouched starter diagrams from earlier releases for the current sample, so existing installs see it too. */
-function migrateLegacySeedProject() {
-  if (localStorage.getItem(scopedStorageKey(seedVersionKey)) === seedVersion) return;
-  const active = readActiveProject();
-  if (active && isUneditedStarter(active.project)) {
-    writeActiveProject({
-      ...active.project,
-      name: sampleProjectName,
-      nodes: initialNodes,
-      edges: initialEdges,
-      updatedAt: Date.now(),
-    });
-  }
-  let changed = false;
-  const summaries = readProjectSummaries(false).map((summary) => {
-    if (summary.name !== legacySeedName && summary.name !== sampleProjectName) return summary;
-    const project = decompressProject(summary);
-    if (!project || !isUneditedStarter(project)) return summary;
-    changed = true;
-    return compressProject({
-      ...project,
-      name: sampleProjectName,
-      nodes: initialNodes,
-      edges: initialEdges,
-      updatedAt: Date.now(),
-    });
-  });
-  if (changed) writeProjectSummaries(summaries);
-  localStorage.setItem(scopedStorageKey(seedVersionKey), seedVersion);
-}
 function readProject(id: string): Project | null {
   const active = readActiveProject();
   if (active?.project.id === id) return active.project;
@@ -1702,7 +1653,6 @@ function SmartEdge({
   sourcePosition,
   targetPosition,
   data,
-  selected,
 }: EdgeProps<Edge<EdgeData>>) {
   const update = useDiagram((s) => s.setDiagram),
     nodes = useDiagram((s) => s.nodes),
@@ -1738,9 +1688,6 @@ function SmartEdge({
   const orthogonalPoints = verticalTarget
     ? [lineSource, { x: lineSource.x, y: midY }, { x: lineTarget.x, y: midY }, lineTarget]
     : [lineSource, { x: midX, y: lineSource.y }, { x: midX, y: lineTarget.y }, lineTarget];
-  const orthogonalPath = orthogonalPoints
-    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-    .join(" ");
   const bezierPoints = Array.from({ length: 33 }, (_, index) => {
     const t = index / 32,
       inverse = 1 - t;
@@ -1796,17 +1743,6 @@ function SmartEdge({
       : data?.labelDirection === "along"
         ? (Math.atan2(segmentEnd.y - segmentStart.y, segmentEnd.x - segmentStart.x) * 180) / Math.PI
         : 0;
-  const arrow = (x: number, y: number, angle: number) => (
-    <polygon
-      points="0,0 -12,-6 -12,6"
-      transform={`translate(${x} ${y}) rotate(${angle})`}
-      fill={data?.stroke}
-      stroke={data?.stroke}
-      strokeWidth="1"
-    />
-  );
-  const endTip = lineTarget,
-    startTip = lineSource;
   return (
     <>
       <BaseEdge
@@ -2067,7 +2003,6 @@ function App() {
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = normalizedEmail ? md5(normalizedEmail) : "";
-  const [remoteReady, setRemoteReady] = useState(false);
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
   const [remotePresentation, setRemotePresentation] = useState<{ id: string; project: Project | null; loading: boolean }>({ id: "", project: null, loading: false });
@@ -2076,7 +2011,6 @@ function App() {
     setProjectStorageScope(null);
     setProjects([]);
     setLoadedProject(null);
-    setRemoteReady(false);
     await signOut();
   }, [signOut, user?.id]);
   const syncProjectToRemote = useCallback(
@@ -2121,17 +2055,14 @@ function App() {
     if (!user) {
       setProjects([]);
       setLoadedProject(null);
-      setRemoteReady(false);
     } else {
       setProjects([]);
       setLoadedProject(null);
-      setRemoteReady(false);
     }
   }, [user?.id]);
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      setRemoteReady(false);
       return;
     }
     let cancelled = false;
@@ -2148,12 +2079,10 @@ function App() {
         writeProjectSummaries(summaries);
         setProjects(summaries);
         setRemoteError("");
-        setRemoteReady(true);
-      } catch (error) {
+      } catch {
         if (cancelled) return;
         setRemoteError("");
         setProjects(readProjectSummaries(false));
-        setRemoteReady(true);
       }
     })();
     return () => {
@@ -3315,7 +3244,6 @@ function HomeScreen({
   refresh,
   userName = "Archboard user",
   userEmail = "",
-  remoteError = "",
   getAccessToken,
 }: {
   projects: ProjectSummary[];
@@ -4312,7 +4240,7 @@ function Editor({
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
-  const [chatProvider, setChatProvider] = useState<AssistantProvider>(() => {
+  const [chatProvider] = useState<AssistantProvider>(() => {
     try {
       const saved = localStorage.getItem("archboard-assistant-provider");
       return saved === "anthropic" || saved === "groq" ? saved : "openai";
@@ -4724,8 +4652,8 @@ function Editor({
     [editingName, setEditingName] = useState(false),
     [nameDraft, setNameDraft] = useState(project.name),
     [tab, setTab] = useState<InspectorTab>(readInspectorTab),
-    [grid, setGrid] = useState(true),
-    [snap, setSnap] = useState(true),
+    [grid] = useState(true),
+    [snap] = useState(true),
     [leftTab, setLeftTab] = useState<"shapes" | "layers" | "code">("shapes"),
     [leftWidth, setLeftWidth] = useState(250),
     [rightWidth, setRightWidth] = useState(250),
@@ -5071,7 +4999,6 @@ function Editor({
       else setCodeError(message);
     }
   };
-  const activeCodeSource = () => (codeFormat === "mermaid" ? mermaidDiagram() : codeDraft);
   const refreshCodeSource = () => {
     setCodeError("");
     setCodeCopied(false);
@@ -5664,61 +5591,6 @@ function Editor({
     },
     [selected, setNodes, snapshot],
   );
-  const dropShape = (event: React.DragEvent) => {
-    event.preventDefault();
-    const kind = event.dataTransfer.getData("application/archboard-shape") as ShapeKind;
-    if (kind) {
-      dropRef.current = true;
-      const position = reactFlow.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-      const width =
-          kind === "text"
-            ? 180
-            : kind === "image"
-              ? 300
-              : kind === "container"
-                ? 330
-                : kind === "diamond"
-                  ? 120
-                  : kind === "line"
-                    ? 170
-                    : 170,
-        height =
-          kind === "text"
-            ? 48
-            : kind === "image"
-              ? 180
-              : kind === "container"
-                ? 220
-                : kind === "diamond"
-                  ? 120
-                  : kind === "line"
-                    ? 32
-                    : 76;
-      const frame = kind === "container" ? undefined : frameAt(position, width, height);
-      const framePosition = frame ? absolutePosition(frame) : undefined;
-      snapshot();
-      const id = `${kind}-${Date.now()}`;
-      setNodes((ns) => {
-        const nextNode: Node<NodeData> = {
-          id,
-          type: "shape",
-          parentId: frame?.id,
-          extent: frame ? ("parent" as const) : undefined,
-          position: framePosition ? { x: position.x - framePosition.x, y: position.y - framePosition.y } : position,
-          zIndex: kind === "container" ? 0 : 2,
-          style: { width, height },
-          selected: true,
-          data: { ...baseData(kind), width, height },
-        };
-        const next = [...ns.map((item) => ({ ...item, selected: false })), nextNode];
-        return frame ? arrangeFrame(frame.id, next) : next;
-      });
-      setSelectedId(id);
-    }
-  };
   const onConnect = useCallback(
     (connection: Connection) => {
       snapshot();
@@ -5793,62 +5665,6 @@ function Editor({
           : e,
       ),
     );
-  };
-  const groupSelected = () => {
-    const selectedNodes = nodes.filter((node) => node.selected && node.data.kind !== "container");
-    if (!selectedNodes.length) return;
-    const boxes = selectedNodes.map((node) => ({
-      node,
-      position: absolutePosition(node),
-      width: Number(node.style?.width ?? node.data.width ?? 170),
-      height: Number(node.style?.height ?? node.data.height ?? 76),
-    }));
-    const left = Math.min(...boxes.map((box) => box.position.x)) - 24;
-    const top = Math.min(...boxes.map((box) => box.position.y)) - 44;
-    const right = Math.max(...boxes.map((box) => box.position.x + box.width)) + 24;
-    const bottom = Math.max(...boxes.map((box) => box.position.y + box.height)) + 24;
-    const width = right - left,
-      height = bottom - top;
-    const id = `container-${crypto.randomUUID()}`;
-    const positions = new Map(boxes.map((box) => [box.node.id, box.position]));
-    const selectedIds = new Set(selectedNodes.map((node) => node.id));
-    const firstIndex = Math.min(...selectedNodes.map((node) => nodes.findIndex((item) => item.id === node.id)));
-    const container: Node<NodeData> = {
-      id,
-      type: "shape",
-      position: { x: left, y: top },
-      zIndex: 0,
-      style: { width, height },
-      data: { ...baseData("container", "Frame"), width, height },
-    };
-    snapshot();
-    setNodes((items) => {
-      const next = items.map((node) => {
-        if (!selectedIds.has(node.id)) return node;
-        const point = positions.get(node.id) ?? node.position;
-        return { ...node, parentId: id, extent: "parent" as const, position: { x: point.x - left, y: point.y - top } };
-      });
-      next.splice(firstIndex, 0, container);
-      return next;
-    });
-    setSelectedId(id);
-  };
-  const ungroupSelected = () => {
-    if (!selected || selected.data.kind !== "container") return;
-    const id = selected.id;
-    const children = nodes.filter((node) => node.parentId === id);
-    const positions = new Map(children.map((node) => [node.id, absolutePosition(node)]));
-    snapshot();
-    setNodes((items) =>
-      items
-        .filter((node) => node.id !== id)
-        .map((node) =>
-          node.parentId === id
-            ? { ...node, parentId: undefined, extent: undefined, position: positions.get(node.id) ?? node.position }
-            : node,
-        ),
-    );
-    setSelectedId("");
   };
   const selectedLayoutNodes = () => nodes.filter((node) => node.selected);
   const applyLayoutPositions = (positions: Map<string, { x: number; y: number }>) => {

@@ -24,7 +24,6 @@ type DiagramEdge = {
   data?: Record<string, unknown>;
 };
 type Diagram = { nodes: DiagramNode[]; edges: DiagramEdge[] };
-type OutputFormat = "png" | "jpg" | "svg" | "json";
 type Warning = { code: string; path: string; message: string };
 type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
@@ -166,7 +165,7 @@ const safeColor = (value: unknown, fallback: string) => {
     : fallback;
 };
 const stripHtml = (value: string) => value.replace(/<[^>]*>/g, "");
-const displayLabel = (value: unknown, html = false) => stripHtml(stringValue(value, "")).replace(/\\n/g, "\n");
+const displayLabel = (value: unknown) => stripHtml(stringValue(value, "")).replace(/\\n/g, "\n");
 const labelLines = (value: string) => value.split(/\r?\n/);
 
 function normalizeDiagram(value: unknown): Diagram {
@@ -451,7 +450,7 @@ function analyzeDiagram(diagram: Diagram) {
         path: `nodes[${index}].data.html`,
         message: "html ignored (label-only renderer).",
       });
-    const label = displayLabel(node.data?.label, node.data?.html === true),
+    const label = displayLabel(node.data?.label),
       padding = numberValue(node.data?.padding, 12),
       availableWidth = numberValue(node.style?.width, numberValue(node.data?.width, 170)) - padding * 2,
       estimatedWidth =
@@ -551,7 +550,7 @@ function analyzeDiagram(diagram: Diagram) {
               ? 0.8
               : 0.5;
     const anchor = pointOnRoute(points, at),
-      label = displayLabel(data.label, data.labelHtml === true),
+      label = displayLabel(data.label),
       labelWidth = Math.min(220, Math.max(0, Math.max(...labelLines(label).map((line) => line.length)) * 6.2 + 14)),
       labelBox = {
         x: anchor.x - labelWidth / 2,
@@ -667,7 +666,7 @@ function renderSvg(diagram: Diagram, geometry: ReturnType<typeof analyzeDiagram>
             : kind === "diamond"
               ? `<polygon points="${position.x + nodeWidth / 2},${position.y} ${position.x + nodeWidth},${position.y + nodeHeight / 2} ${position.x + nodeWidth / 2},${position.y + nodeHeight} ${position.x},${position.y + nodeHeight / 2}" fill="${fill}" stroke="${border}" stroke-width="${borderWidth}" ${style}/>`
               : `<rect x="${position.x}" y="${position.y}" width="${nodeWidth}" height="${nodeHeight}" rx="${radius}" fill="${kind === "text" ? "transparent" : fill}" stroke="${kind === "text" ? "transparent" : border}" stroke-width="${kind === "text" ? 0 : borderWidth}" stroke-dasharray="${borderStyle === "dashed" ? `${numberValue(data.dashLength, 8)} ${numberValue(data.dashGap, 5)}` : "none"}" ${style}/>`;
-      const label = displayLabel(data.label, data.html === true),
+      const label = displayLabel(data.label),
         isFrame = kind === "container",
         align = isFrame ? "start" : stringValue(data.align, "center"),
         labelX = isFrame
