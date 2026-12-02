@@ -1,11 +1,11 @@
-import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { createEmulator, type Emulator } from "@workos/emulate";
-import viewArchboardDig from "./api/view-archboard-dig";
-import projectsApi from "./api/projects";
+import { defineConfig, type Plugin } from "vite";
+import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
 import projectShareApi from "./api/project-share";
-import livePresentationApi from "./api/live-presentation";
+import projectsApi from "./api/projects";
+import viewArchboardDig from "./api/view-archboard-dig";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
 
 function workosEmulatorDevApi(): Plugin {

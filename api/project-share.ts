@@ -1,7 +1,7 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 

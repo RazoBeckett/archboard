@@ -1,9 +1,9 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { execute, row } from "./db.js";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
+import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
