@@ -1,17 +1,17 @@
+import DOMPurify from "dompurify";
+import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
+import { marked } from "marked";
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from "react";
-import DOMPurify from "dompurify";
-import { marked } from "marked";
-import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 
 export type ChatAttachment = {
   id: string;
@@ -88,7 +88,10 @@ function TooltipIconButton({
 
 function AssistantMarkdown({ text }: { text: string }) {
   const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false }) as string), [text]);
-  return <div className="assistant-markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized with DOMPurify above
+    <div className="assistant-markdown" dangerouslySetInnerHTML={{ __html: html }} />
+  );
 }
 
 function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachment; onRemove?: () => void }) {
@@ -145,19 +148,34 @@ function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }>
       </summary>
       <div className="assistant-tool-body">
         {part.args !== undefined && <pre className="assistant-tool-json">{JSON.stringify(part.args, null, 2)}</pre>}
-        {part.result?.map((result, index) =>
+        {part.result?.map((result) =>
           result.type === "text" ? (
-            <div className={`assistant-tool-result ${status === "error" ? "error" : ""}`} key={index}>
+            <div className={`assistant-tool-result ${status === "error" ? "error" : ""}`} key={partKey(result)}>
               {result.text}
             </div>
           ) : result.type === "image" ? (
-            <PartImage key={index} data={result.data} mimeType={result.mimeType} alt="Diagram export" />
+            <PartImage key={partKey(result)} data={result.data} mimeType={result.mimeType} alt="Diagram export" />
           ) : null,
         )}
         {!part.result?.length && status === "running" && <span className="assistant-tool-wait">Working…</span>}
       </div>
     </details>
   );
+}
+
+function partKey(part: ChatPart): string {
+  switch (part.type) {
+    case "text":
+      return `text-${part.text.slice(0, 64)}`;
+    case "reasoning":
+      return `reasoning-${part.text.slice(0, 64)}`;
+    case "tool-call":
+      return `tool-${part.id}`;
+    case "image":
+      return `image-${part.data.slice(0, 64)}`;
+    case "file":
+      return `file-${part.name}`;
+  }
 }
 
 function toolLabel(name: string) {
@@ -182,10 +200,10 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
   }
   return (
     <div className="assistant-message-parts">
-      {groups.map((group, index) => {
+      {groups.map((group) => {
         if (group.type === "tools")
           return (
-            <details className="assistant-tool-group" key={`tools-${index}`}>
+            <details className="assistant-tool-group" key={`tools-${group.parts[0].id}`}>
               <summary>
                 <span className="assistant-tool-group-mark">
                   <Check size={12} />
@@ -201,10 +219,10 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
             </details>
           );
         const { part } = group;
-        if (part.type === "text") return <AssistantMarkdown key={`text-${index}`} text={part.text} />;
+        if (part.type === "text") return <AssistantMarkdown key={partKey(part)} text={part.text} />;
         if (part.type === "reasoning")
           return (
-            <details className="assistant-reasoning" key={`reasoning-${index}`}>
+            <details className="assistant-reasoning" key={partKey(part)}>
               <summary>
                 <span className="assistant-reasoning-mark">✳</span>Reasoning
                 <ChevronDown size={14} />
@@ -215,10 +233,10 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
             </details>
           );
         if (part.type === "image")
-          return <PartImage key={`image-${index}`} data={part.data} mimeType={part.mimeType} alt={part.alt} />;
+          return <PartImage key={partKey(part)} data={part.data} mimeType={part.mimeType} alt={part.alt} />;
         if (part.type === "file")
           return part.dataUrl ? (
-            <a className="assistant-message-file" href={part.dataUrl} download={part.name} key={`file-${index}`}>
+            <a className="assistant-message-file" href={part.dataUrl} download={part.name} key={partKey(part)}>
               <FileText size={15} />
               <span>
                 {part.name}
@@ -229,7 +247,7 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
               </span>
             </a>
           ) : (
-            <div className="assistant-message-file" key={`file-${index}`}>
+            <div className="assistant-message-file" key={partKey(part)}>
               <FileText size={15} />
               <span>
                 {part.name}
@@ -399,13 +417,13 @@ export function AssistantChat({
           </div>
         )}
         {hasLatestAssistant && (
-          <div className="assistant-followups" aria-label="Suggested follow-up prompts">
+          <section className="assistant-followups" aria-label="Suggested follow-up prompts">
             {followUpPrompts.map((prompt) => (
               <button type="button" key={prompt} onClick={() => onSend(prompt, [])}>
                 {prompt}
               </button>
             ))}
-          </div>
+          </section>
         )}
         {error && (
           <p className="assistant-error" role="alert">
@@ -425,7 +443,7 @@ export function AssistantChat({
       {dragActive && <div className="assistant-drop-overlay">Drop images or text files to attach</div>}
       <form className="assistant-compose" onSubmit={onSubmit}>
         {attachments.length > 0 && (
-          <div className="assistant-attachments" aria-label="Attachments">
+          <section className="assistant-attachments" aria-label="Attachments">
             {attachments.map((attachment) => (
               <AttachmentPreview
                 key={attachment.id}
@@ -433,7 +451,7 @@ export function AssistantChat({
                 onRemove={() => onAttachmentsChange(attachments.filter((item) => item.id !== attachment.id))}
               />
             ))}
-          </div>
+          </section>
         )}
         {attachmentError && (
           <p className="assistant-attachment-error" role="alert">

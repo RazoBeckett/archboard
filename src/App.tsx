@@ -1,56 +1,33 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import type { OnMount } from "@monaco-editor/react";
-import { create } from "zustand";
-import DOMPurify from "dompurify";
-import logoSrc from "../logo.png";
-import { deflateCompress, deflateDecompress, type CompressedProject } from "./compression";
-import { huffmanDecompress, type HuffmanCompressed } from "./huffman";
-import { applyDiagramPatch, readDiagram, type Diagram, type DiagramReference } from "./diagram";
+import { useAuth } from "@workos-inc/authkit-react";
 import {
   addEdge,
   Background,
   BaseEdge,
+  type Connection,
   Controls,
+  type Edge,
   EdgeLabelRenderer,
+  type EdgeProps,
   Handle,
   MiniMap,
+  type Node,
+  type NodeProps,
   NodeResizer,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
   ReactFlowProvider,
-  ViewportPortal,
   reconnectEdge,
   SelectionMode,
   useEdgesState,
   useNodesState,
   useReactFlow,
   useUpdateNodeInternals,
-  type Connection,
-  type Edge,
-  type EdgeProps,
-  type Node,
-  type NodeProps,
-  type ReactFlowInstance,
   type Viewport,
+  ViewportPortal,
 } from "@xyflow/react";
-import { useAuth } from "@workos-inc/authkit-react";
-import md5 from "md5";
-import {
-  authenticatedProjectRequest,
-  deleteProjectShare,
-  deleteRemoteProjects,
-  fetchLivePresentation,
-  getLiveShareSettings,
-  getProjectShares,
-  listRemoteProjects,
-  publishProjectShare,
-  saveRemoteProject,
-  setLiveShareSettings,
-  type ShareFormat,
-} from "./project-api";
-import GradientWaves from "./components/react-bits/GradientWaves/GradientWaves";
-import TechText from "./components/react-bits/TechText/TechText";
+import DOMPurify from "dompurify";
 import {
   AlignCenter,
   AlignLeft,
@@ -78,14 +55,15 @@ import {
   Grid3X3,
   Group,
   Hand,
-  Highlighter,
   Hexagon,
+  Highlighter,
   Home,
   Image as ImageIcon,
   Link2,
   Loader2,
   LogOut,
   Maximize2,
+  MessageCircle,
   Minus,
   MousePointer2,
   PanelRight,
@@ -96,18 +74,40 @@ import {
   Presentation as PresentationIcon,
   RectangleHorizontal,
   Redo2,
+  Settings2,
   Square,
   Trash2,
   Type,
   Undo2,
   Upload,
   Waypoints,
-  MessageCircle,
-  Settings2,
   X,
 } from "lucide-react";
+import md5 from "md5";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { create } from "zustand";
+import logoSrc from "../logo.png";
 import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
 import { AssistantSettings } from "./AssistantSettings";
+import GradientWaves from "./components/react-bits/GradientWaves/GradientWaves";
+import TechText from "./components/react-bits/TechText/TechText";
+import { type CompressedProject, deflateCompress, deflateDecompress } from "./compression";
+import { applyDiagramPatch, type Diagram, type DiagramReference, readDiagram } from "./diagram";
+import { type HuffmanCompressed, huffmanDecompress } from "./huffman";
+import {
+  authenticatedProjectRequest,
+  deleteProjectShare,
+  deleteRemoteProjects,
+  fetchLivePresentation,
+  getLiveShareSettings,
+  getProjectShares,
+  listRemoteProjects,
+  publishProjectShare,
+  type ShareFormat,
+  saveRemoteProject,
+  setLiveShareSettings,
+} from "./project-api";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -1487,6 +1487,7 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           }}
           contentEditable
           suppressContentEditableWarning
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized with DOMPurify or escaped line breaks
           dangerouslySetInnerHTML={{
             __html: data.lineLabelHtml ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />"),
           }}
@@ -1624,6 +1625,7 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           }}
           contentEditable
           suppressContentEditableWarning
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized before it reaches this element
           dangerouslySetInnerHTML={{ __html: content }}
           onDoubleClick={(e) => {
             e.stopPropagation();
@@ -1819,7 +1821,10 @@ function SmartEdge({
               }}
             >
               {data.labelHtml ? (
-                <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }} />
+                <span
+                  // biome-ignore lint/security/noDangerouslySetInnerHtml: label is sanitized with DOMPurify here
+                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }}
+                />
               ) : (
                 data.label
               )}
@@ -3147,7 +3152,7 @@ function ProfileScreen({
             </p>
             {authToken ? (
               <div className="profile-token-value">
-                <code aria-label="Masked auth token">{maskedToken}</code>
+                <code>{maskedToken}</code>
                 <div className="profile-token-actions">
                   <button
                     type="button"
@@ -4169,6 +4174,7 @@ function HomeScreen({
               {moveTarget === "__new__" && (
                 <input
                   className="move-new-input"
+                  // biome-ignore lint/a11y/noAutofocus: dialog input should receive focus when it opens
                   autoFocus
                   placeholder="Workspace name"
                   value={moveNewName}
@@ -4203,6 +4209,7 @@ function HomeScreen({
             <h2>{dialogHeading}</h2>
             {dialogHasInput ? (
               <input
+                // biome-ignore lint/a11y/noAutofocus: dialog input should receive focus when it opens
                 autoFocus
                 value={draftName}
                 onChange={(event) => setDraftName(event.target.value)}
@@ -4388,7 +4395,9 @@ function Editor({
               expected: "{width?:number,height?:number,scale?:number,originX?:number,originY?:number}",
             };
       } finally {
-        badges.forEach((badge) => badge.remove());
+        badges.forEach((badge) => {
+          badge.remove();
+        });
         setReferenceVisible(previousReferenceVisibility);
       }
     }
@@ -5298,7 +5307,9 @@ function Editor({
     const offset = 24 * pasteStep.current;
     const stamp = Date.now();
     const ids = new Map<string, string>();
-    payload.nodes.forEach((node, index) => ids.set(node.id, `${node.data.kind}-${stamp}-${index}`));
+    payload.nodes.forEach((node, index) => {
+      ids.set(node.id, `${node.data.kind}-${stamp}-${index}`);
+    });
     const pastedNodes: Node<NodeData>[] = payload.nodes.map((node) => {
       const parentId = node.parentId ? ids.get(node.parentId) : undefined;
       const position = node.parentId && !parentId ? absolutePosition(node) : node.position;
@@ -5532,7 +5543,7 @@ function Editor({
     });
   };
   const arrangeSelectedFrame = () => {
-    if (!selected || selected.data.kind !== "container") return;
+    if (selected?.data.kind !== "container") return;
     snapshot();
     setNodes((items) => arrangeFrame(selected.id, items));
   };
@@ -5802,9 +5813,11 @@ function Editor({
       positions = new Map<string, { x: number; y: number }>();
     [...groups.entries()]
       .sort(([a], [b]) => a - b)
-      .forEach(([rank, group]) =>
-        group.forEach((node, index) => positions.set(node.id, { x: left + rank * 260, y: top + index * 150 })),
-      );
+      .forEach(([rank, group]) => {
+        group.forEach((node, index) => {
+          positions.set(node.id, { x: left + rank * 260, y: top + index * 150 });
+        });
+      });
     applyLayoutPositions(positions);
   };
   const handleNodeDragStop = (_event: MouseEvent | TouchEvent, node: Node<NodeData>) => {
@@ -6239,6 +6252,7 @@ function Editor({
             {editingName ? (
               <input
                 className="document-title-input"
+                // biome-ignore lint/a11y/noAutofocus: title field should receive focus when renaming starts
                 autoFocus
                 value={nameDraft}
                 onChange={(event) => setNameDraft(event.target.value)}
@@ -7276,7 +7290,7 @@ function Editor({
                     <span className="eyebrow">Full preview</span>
                     <h3 id="export-preview-title">Export image</h3>
                   </div>
-                  <div className="export-preview-zoom" role="group" aria-label="Preview zoom">
+                  <div className="export-preview-zoom" role="toolbar" aria-label="Preview zoom">
                     <button
                       type="button"
                       onClick={() => setExportPreviewZoom((value) => Math.max(25, value - 25))}
@@ -7507,6 +7521,7 @@ function Editor({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the supplied children include the form control
     <label className="field">
       <span>{label}</span>
       {children}
@@ -8178,6 +8193,7 @@ function IconStoreModal({
         </header>
         <div className="icon-store-tools">
           <input
+            // biome-ignore lint/a11y/noAutofocus: search field should receive focus when the picker opens
             autoFocus
             type="search"
             value={query}
@@ -8895,6 +8911,7 @@ function LayerView({
           }}
           onClick={(event) => selectRow(event, node.id)}
         >
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: the caret sits inside the layer button and is a mouse affordance */}
           <span
             className={`layer-caret${children.length ? "" : " empty"}`}
             onClick={(event) => {
