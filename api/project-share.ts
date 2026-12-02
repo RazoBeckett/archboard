@@ -72,8 +72,18 @@ async function authenticate(req: ApiRequest) {
   }
   const token = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) throw Object.assign(new Error("Authentication required."), { status: 401 });
-  const verified = await jwtVerify(token, jwks.keys, { issuer: jwks.issuer });
-  const tokenClientId = typeof verified.payload.client_id === "string" ? verified.payload.client_id : "";
+  const verified = await jwtVerify(token, jwks.keys);
+  const tokenAudience = Array.isArray(verified.payload.aud)
+    ? verified.payload.aud.find((value): value is string => typeof value === "string")
+    : typeof verified.payload.aud === "string"
+      ? verified.payload.aud
+      : "";
+  const tokenClientId =
+    typeof verified.payload.client_id === "string"
+      ? verified.payload.client_id
+      : typeof verified.payload.azp === "string"
+        ? verified.payload.azp
+        : tokenAudience;
   if (tokenClientId && tokenClientId !== config.clientId) {
     throw Object.assign(new Error("Access token was issued for a different WorkOS application."), { status: 401 });
   }
