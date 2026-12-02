@@ -84,7 +84,19 @@ import {
   X,
 } from "lucide-react";
 import md5 from "md5";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  cloneElement,
+  Fragment,
+  isValidElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { create } from "zustand";
 import logoSrc from "../logo.png";
@@ -204,6 +216,12 @@ type CanvasFlow = Pick<ReactFlowInstance, "getViewport" | "setViewport">;
 function required<T>(value: T | null | undefined, message: string): NonNullable<T> {
   if (value === null || value === undefined) throw new Error(message);
   return value as NonNullable<T>;
+}
+
+function useInitialFocus<T extends HTMLElement>(): React.RefCallback<T> {
+  return useCallback((node: T | null) => {
+    node?.focus();
+  }, []);
 }
 type AssistantRenderOptions = { width?: number; height?: number; scale?: number; originX?: number; originY?: number };
 type WheelEventWithLegacyDeltas = WheelEvent & { wheelDeltaY?: number };
@@ -1487,7 +1505,6 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           }}
           contentEditable
           suppressContentEditableWarning
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized with DOMPurify or escaped line breaks
           dangerouslySetInnerHTML={{
             __html: data.lineLabelHtml ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />"),
           }}
@@ -1625,7 +1642,6 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           }}
           contentEditable
           suppressContentEditableWarning
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized before it reaches this element
           dangerouslySetInnerHTML={{ __html: content }}
           onDoubleClick={(e) => {
             e.stopPropagation();
@@ -1821,10 +1837,7 @@ function SmartEdge({
               }}
             >
               {data.labelHtml ? (
-                <span
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: label is sanitized with DOMPurify here
-                  dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }}
-                />
+                <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }} />
               ) : (
                 data.label
               )}
@@ -3263,6 +3276,8 @@ function HomeScreen({
   const [importNotice, setImportNotice] = useState("");
   const [importing, setImporting] = useState(false);
   const importingRef = useRef(false);
+  const moveNewInputRef = useInitialFocus<HTMLInputElement>();
+  const dialogInputRef = useInitialFocus<HTMLInputElement>();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(readWorkspaces);
   const [openWorkspaceId, setOpenWorkspaceId] = useState("");
@@ -4173,9 +4188,8 @@ function HomeScreen({
               </label>
               {moveTarget === "__new__" && (
                 <input
+                  ref={moveNewInputRef}
                   className="move-new-input"
-                  // biome-ignore lint/a11y/noAutofocus: dialog input should receive focus when it opens
-                  autoFocus
                   placeholder="Workspace name"
                   value={moveNewName}
                   onChange={(event) => setMoveNewName(event.target.value)}
@@ -4209,8 +4223,7 @@ function HomeScreen({
             <h2>{dialogHeading}</h2>
             {dialogHasInput ? (
               <input
-                // biome-ignore lint/a11y/noAutofocus: dialog input should receive focus when it opens
-                autoFocus
+                ref={dialogInputRef}
                 value={draftName}
                 onChange={(event) => setDraftName(event.target.value)}
                 onKeyDown={(event) => event.key === "Enter" && submitDialog()}
@@ -4243,6 +4256,7 @@ function Editor({
   getAccessToken: () => Promise<string | null>;
   syncProjectToRemote: (project: Project) => Promise<void>;
 }) {
+  const documentTitleInputRef = useInitialFocus<HTMLInputElement>();
   const [rightTab, setRightTab] = useState<"inspector" | "assistant">("inspector");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -6251,9 +6265,8 @@ function Editor({
           <div className="document-name-group">
             {editingName ? (
               <input
+                ref={documentTitleInputRef}
                 className="document-title-input"
-                // biome-ignore lint/a11y/noAutofocus: title field should receive focus when renaming starts
-                autoFocus
                 value={nameDraft}
                 onChange={(event) => setNameDraft(event.target.value)}
                 onBlur={saveProjectName}
@@ -7520,12 +7533,15 @@ function Editor({
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  const labelId = useId();
+  const control = isValidElement(children)
+    ? cloneElement(children as React.ReactElement<{ "aria-labelledby"?: string }>, { "aria-labelledby": labelId })
+    : children;
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the supplied children include the form control
-    <label className="field">
-      <span>{label}</span>
-      {children}
-    </label>
+    <div className="field">
+      <span id={labelId}>{label}</span>
+      {control}
+    </div>
   );
 }
 function hexToHsv(value: string | undefined) {
@@ -7574,10 +7590,12 @@ function ColorPicker({
   value,
   opacity = 100,
   onChange,
+  "aria-labelledby": labelledBy,
 }: {
   value: string;
   opacity?: number;
   onChange: (color: string, opacity: number) => void;
+  "aria-labelledby"?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
@@ -7637,7 +7655,13 @@ function ColorPicker({
   };
   return (
     <div className="color-picker" ref={root}>
-      <button className="color-swatch" type="button" aria-label="Open color picker" onClick={togglePicker}>
+      <button
+        className="color-swatch"
+        type="button"
+        aria-label="Open color picker"
+        aria-labelledby={labelledBy}
+        onClick={togglePicker}
+      >
         <span style={{ background: rgba(value, opacity) }} />
       </button>
       {open && (
@@ -8052,6 +8076,7 @@ function IconStoreModal({
   onClose: () => void;
   onSelect: (icon: StoreIcon) => void;
 }) {
+  const searchInputRef = useInitialFocus<HTMLInputElement>();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [visibleCount, setVisibleCount] = useState(24);
@@ -8193,8 +8218,7 @@ function IconStoreModal({
         </header>
         <div className="icon-store-tools">
           <input
-            // biome-ignore lint/a11y/noAutofocus: search field should receive focus when the picker opens
-            autoFocus
+            ref={searchInputRef}
             type="search"
             value={query}
             placeholder="Search Python, Render, PostgreSQL..."
@@ -8911,7 +8935,6 @@ function LayerView({
           }}
           onClick={(event) => selectRow(event, node.id)}
         >
-          {/* biome-ignore lint/a11y/useKeyWithClickEvents: the caret sits inside the layer button and is a mouse affordance */}
           <span
             className={`layer-caret${children.length ? "" : " empty"}`}
             onClick={(event) => {

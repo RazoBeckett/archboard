@@ -89,7 +89,6 @@ function TooltipIconButton({
 function AssistantMarkdown({ text }: { text: string }) {
   const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false }) as string), [text]);
   return (
-    // biome-ignore lint/security/noDangerouslySetInnerHtml: content is sanitized with DOMPurify above
     <div className="assistant-markdown" dangerouslySetInnerHTML={{ __html: html }} />
   );
 }
