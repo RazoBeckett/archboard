@@ -2268,10 +2268,11 @@ function App() {
             <h1>Login is taking too long</h1>
             <p>The callback may not have completed. Retry sign-in or clear this browser session and try again.</p>
             <div className="auth-actions">
-              <button className="primary" onClick={() => startAuth("sign-in")}>
+              <button type="button" className="primary" onClick={() => startAuth("sign-in")}>
                 Retry sign-in
               </button>
               <button
+                type="button"
                 onClick={() => {
                   for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
                     const key = sessionStorage.key(index);
@@ -2317,7 +2318,7 @@ function App() {
           <h1>Authentication required</h1>
           <p>Sign in to open this project.</p>
           <div className="auth-actions">
-            <button className="primary" onClick={() => startAuth("sign-in")}>
+            <button type="button" className="primary" onClick={() => startAuth("sign-in")}>
               Sign in
             </button>
           </div>
@@ -2711,23 +2712,35 @@ function PresentationView({
           </div>
           <div className="presentation-tools">
             <button
+              type="button"
               className={tool === "laser" ? "active laser-tool" : ""}
               onClick={() => setTool("laser")}
               title="Red laser pointer (L)"
             >
               <span className="laser-tool-dot" /> Laser
             </button>
-            <button className={tool === "pencil" ? "active" : ""} onClick={() => setTool("pencil")} title="Pencil (P)">
+            <button
+              type="button"
+              className={tool === "pencil" ? "active" : ""}
+              onClick={() => setTool("pencil")}
+              title="Pencil (P)"
+            >
               <PenLine size={15} /> Pencil
             </button>
             <button
+              type="button"
               className={tool === "highlighter" ? "active" : ""}
               onClick={() => setTool("highlighter")}
               title="Highlighter (H)"
             >
               <Highlighter size={15} /> Highlighter
             </button>
-            <button className={tool === "eraser" ? "active" : ""} onClick={() => setTool("eraser")} title="Eraser (E)">
+            <button
+              type="button"
+              className={tool === "eraser" ? "active" : ""}
+              onClick={() => setTool("eraser")}
+              title="Eraser (E)"
+            >
               <Eraser size={15} /> Eraser
             </button>
             <span className="presentation-divider" />
@@ -2754,18 +2767,24 @@ function PresentationView({
               <b>{inkSize}px</b>
               <small>[ ]</small>
             </label>
-            <button onClick={clearAnnotations} title="Clear annotations">
+            <button type="button" onClick={clearAnnotations} title="Clear annotations">
               <Eraser size={15} /> Clear
             </button>
             {showExit && (
               <>
                 <span className="presentation-divider" />
-                <button className="presentation-exit" onClick={() => window.close()} title="Close presentation">
+                <button
+                  type="button"
+                  className="presentation-exit"
+                  onClick={() => window.close()}
+                  title="Close presentation"
+                >
                   <X size={16} /> Exit
                 </button>
               </>
             )}
             <button
+              type="button"
               className="presentation-collapse"
               onClick={() => setToolbarCollapsed((collapsed) => !collapsed)}
               title={toolbarCollapsed ? "Expand toolbar" : "Collapse toolbar"}
@@ -3703,6 +3722,7 @@ function HomeScreen({
         }}
       >
         <button
+          type="button"
           className={`project-select ${selected ? "selected" : ""}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -3716,6 +3736,7 @@ function HomeScreen({
           {selected && <Check size={13} />}
         </button>
         <button
+          type="button"
           className="project-preview"
           aria-label={`Open ${project.name}`}
           onClick={() =>
@@ -3739,23 +3760,35 @@ function HomeScreen({
           </div>
           <div className="project-actions">
             <button
+              type="button"
               title="Open project"
               aria-label={`Open ${project.name}`}
               onClick={() => navigate(`/project/${project.id}`)}
             >
               <FolderOpen size={14} />
             </button>
-            <button title="Rename project" aria-label={`Rename ${project.name}`} onClick={() => renameProject(project)}>
+            <button
+              type="button"
+              title="Rename project"
+              aria-label={`Rename ${project.name}`}
+              onClick={() => renameProject(project)}
+            >
               <Pencil size={14} />
             </button>
             <button
+              type="button"
               title="Duplicate project"
               aria-label={`Duplicate ${project.name}`}
               onClick={() => duplicateProject(project)}
             >
               <Copy size={14} />
             </button>
-            <button title="Delete project" aria-label={`Delete ${project.name}`} onClick={() => deleteProject(project)}>
+            <button
+              type="button"
+              title="Delete project"
+              aria-label={`Delete ${project.name}`}
+              onClick={() => deleteProject(project)}
+            >
               <Trash2 size={14} />
             </button>
           </div>
@@ -3777,6 +3810,7 @@ function HomeScreen({
         <BrandMark />
         <div className="home-actions">
           <button
+            type="button"
             className="home-multi-import"
             disabled={importing}
             aria-busy={importing}
@@ -3786,6 +3820,7 @@ function HomeScreen({
             {importing ? "Importing…" : "Import"}
           </button>
           <button
+            type="button"
             className="home-multi-import skill-button"
             onClick={() => void downloadSkillFile()}
             title="Download SKILL"
@@ -3793,6 +3828,7 @@ function HomeScreen({
             <FileJson size={16} /> Download SKILL
           </button>
           <button
+            type="button"
             className="home-multi-import"
             onClick={() => {
               setDraftName("");
@@ -3801,11 +3837,12 @@ function HomeScreen({
           >
             <FolderPlus size={16} /> New workspace
           </button>
-          <button className="primary home-create" onClick={createProject}>
+          <button type="button" className="primary home-create" onClick={createProject}>
             <Plus size={16} /> New project
           </button>
           <div className="profile-menu-wrap">
             <button
+              type="button"
               className="profile-circle"
               onClick={() => navigate("/profile")}
               title="Open profile"
@@ -3844,16 +3881,16 @@ function HomeScreen({
         {selectedProjects.length > 0 && (
           <div className="project-selection-bar" role="status">
             <strong>{selectedProjects.length} selected</strong>
-            <button onClick={allSelected ? clearSelection : selectAllProjects}>
+            <button type="button" onClick={allSelected ? clearSelection : selectAllProjects}>
               {allSelected ? "Clear selection" : "Select all"}
             </button>
-            <button onClick={() => openMoveDialog([...selectedIds])}>
+            <button type="button" onClick={() => openMoveDialog([...selectedIds])}>
               <FolderInput size={14} /> Move
             </button>
-            <button className="danger" onClick={deleteSelectedProjects}>
+            <button type="button" className="danger" onClick={deleteSelectedProjects}>
               <Trash2 size={14} /> Delete
             </button>
-            <button className="quiet" onClick={clearSelection}>
+            <button type="button" className="quiet" onClick={clearSelection}>
               Cancel
             </button>
           </div>
@@ -3866,6 +3903,7 @@ function HomeScreen({
                 const count = projectsInFolder(folder.id).length;
                 return (
                   <button
+                    type="button"
                     className={`workspace-tile ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === folder.id ? "drag-over" : ""}`}
                     key={folder.id}
                     onClick={() => setOpenWorkspaceId(folder.id)}
@@ -3940,6 +3978,7 @@ function HomeScreen({
               </div>
               <div className="workspace-popup-actions">
                 <button
+                  type="button"
                   title="Rename workspace"
                   aria-label={`Rename ${openWorkspace.name}`}
                   onClick={() => {
@@ -3950,6 +3989,7 @@ function HomeScreen({
                   <Pencil size={15} />
                 </button>
                 <button
+                  type="button"
                   title="Delete workspace"
                   aria-label={`Delete ${openWorkspace.name}`}
                   onClick={() => setDialog({ type: "workspace-delete", folder: openWorkspace })}
@@ -3957,6 +3997,7 @@ function HomeScreen({
                   <Trash2 size={15} />
                 </button>
                 <button
+                  type="button"
                   className="workspace-popup-close"
                   title="Close workspace"
                   aria-label="Close workspace"
@@ -3969,16 +4010,20 @@ function HomeScreen({
             {selectedInOpenWorkspace.length > 0 && (
               <div className="project-selection-bar" role="status">
                 <strong>{selectedInOpenWorkspace.length} selected</strong>
-                <button onClick={() => openMoveDialog(selectedInOpenWorkspace.map((project) => project.id))}>
+                <button
+                  type="button"
+                  onClick={() => openMoveDialog(selectedInOpenWorkspace.map((project) => project.id))}
+                >
                   <FolderInput size={14} /> Move
                 </button>
                 <button
+                  type="button"
                   className="danger"
                   onClick={() => setDialog({ type: "delete", projects: selectedInOpenWorkspace })}
                 >
                   <Trash2 size={14} /> Delete
                 </button>
-                <button className="quiet" onClick={clearSelection}>
+                <button type="button" className="quiet" onClick={clearSelection}>
                   Cancel
                 </button>
               </div>
@@ -4022,6 +4067,7 @@ function HomeScreen({
               return (
                 <>
                   <button
+                    type="button"
                     onClick={() => {
                       navigate(
                         profileHash
@@ -4034,6 +4080,7 @@ function HomeScreen({
                     <FolderOpen size={14} /> Open
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       renameProject(menuProject);
                       setHomeMenu(null);
@@ -4042,6 +4089,7 @@ function HomeScreen({
                     <Pencil size={14} /> Rename
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       duplicateProject(menuProject);
                       setHomeMenu(null);
@@ -4049,11 +4097,12 @@ function HomeScreen({
                   >
                     <Copy size={14} /> Duplicate
                   </button>
-                  <button onClick={() => openMoveDialog([menuProject.id])}>
+                  <button type="button" onClick={() => openMoveDialog([menuProject.id])}>
                     <FolderInput size={14} /> Move to workspace…
                   </button>
                   {folder && (
                     <button
+                      type="button"
                       onClick={() => {
                         moveProjectsToWorkspace([menuProject.id], null);
                         syncProjectsToRemote([menuProject.id], null);
@@ -4065,6 +4114,7 @@ function HomeScreen({
                     </button>
                   )}
                   <button
+                    type="button"
                     className="danger"
                     onClick={() => {
                       deleteProject(menuProject);
@@ -4079,6 +4129,7 @@ function HomeScreen({
           ) : menuWorkspace ? (
             <>
               <button
+                type="button"
                 onClick={() => {
                   setOpenWorkspaceId(menuWorkspace.id);
                   setHomeMenu(null);
@@ -4087,6 +4138,7 @@ function HomeScreen({
                 <FolderOpen size={14} /> Open workspace
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setDraftName(menuWorkspace.name);
                   setDialog({ type: "workspace-rename", folder: menuWorkspace });
@@ -4096,6 +4148,7 @@ function HomeScreen({
                 <Pencil size={14} /> Rename workspace
               </button>
               <button
+                type="button"
                 className="danger"
                 onClick={() => {
                   setDialog({ type: "workspace-delete", folder: menuWorkspace });
@@ -4108,6 +4161,7 @@ function HomeScreen({
           ) : (
             <>
               <button
+                type="button"
                 onClick={() => {
                   createProject();
                   setHomeMenu(null);
@@ -4116,6 +4170,7 @@ function HomeScreen({
                 <Plus size={14} /> New project
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setDraftName("");
                   setDialog({ type: "workspace-create" });
@@ -4125,6 +4180,7 @@ function HomeScreen({
                 <FolderPlus size={14} /> New workspace
               </button>
               <button
+                type="button"
                 onClick={() => {
                   importInput.current?.click();
                   setHomeMenu(null);
@@ -4187,8 +4243,11 @@ function HomeScreen({
               )}
             </div>
             <div className="project-dialog-actions">
-              <button onClick={() => setMoveDialog(null)}>Cancel</button>
+              <button type="button" onClick={() => setMoveDialog(null)}>
+                Cancel
+              </button>
               <button
+                type="button"
                 className="primary"
                 disabled={moveTarget === "__new__" && !moveNewName.trim()}
                 onClick={submitMove}
@@ -4218,8 +4277,10 @@ function HomeScreen({
               <p>{dialogBody}</p>
             )}
             <div className="project-dialog-actions">
-              <button onClick={closeDialog}>Cancel</button>
-              <button className={dialogDanger ? "danger" : "primary"} onClick={submitDialog}>
+              <button type="button" onClick={closeDialog}>
+                Cancel
+              </button>
+              <button type="button" className={dialogDanger ? "danger" : "primary"} onClick={submitDialog}>
                 {dialogConfirm}
               </button>
             </div>
@@ -6369,7 +6430,12 @@ function Editor({
               />
             ) : (
               <>
-                <button className="document-name" onClick={() => setEditingName(true)} title="Rename project">
+                <button
+                  type="button"
+                  className="document-name"
+                  onClick={() => setEditingName(true)}
+                  title="Rename project"
+                >
                   {nameDraft}
                 </button>
                 <button
@@ -6386,13 +6452,14 @@ function Editor({
           </div>
         </div>
         <div className="top-actions">
-          <button className="icon-button" onClick={goHome} title="Home">
+          <button type="button" className="icon-button" onClick={goHome} title="Home">
             <Home size={17} />
           </button>
-          <button className="icon-button" onClick={openImportDialog} title="Import JSON">
+          <button type="button" className="icon-button" onClick={openImportDialog} title="Import JSON">
             <Upload size={17} />
           </button>
           <button
+            type="button"
             className="icon-button"
             disabled={copyPngBusy || exportBusy}
             onClick={() => void copyPngToClipboard()}
@@ -6403,6 +6470,7 @@ function Editor({
           </button>
           <div className="top-actions-separator" />
           <button
+            type="button"
             className="presentation-button"
             onClick={() => window.open(`/present/${project.id}`, "_blank", "noopener,noreferrer")}
             title="Open presentation in a new tab"
@@ -6411,6 +6479,7 @@ function Editor({
             Present
           </button>
           <button
+            type="button"
             className="quick-png-button"
             disabled={exportBusy}
             onClick={() => void exportImage("png", { dpi: 300, transparent: true })}
@@ -6420,6 +6489,7 @@ function Editor({
             Quick PNG
           </button>
           <button
+            type="button"
             className="primary"
             onClick={() => {
               setExportPreviewOpen(false);
@@ -6438,13 +6508,13 @@ function Editor({
       <div className="workspace">
         <aside className="left-panel" style={{ width: leftWidth, flexBasis: leftWidth }}>
           <div className="panel-tabs">
-            <button className={leftTab === "shapes" ? "active" : ""} onClick={() => setLeftTab("shapes")}>
+            <button type="button" className={leftTab === "shapes" ? "active" : ""} onClick={() => setLeftTab("shapes")}>
               Shapes
             </button>
-            <button className={leftTab === "layers" ? "active" : ""} onClick={() => setLeftTab("layers")}>
+            <button type="button" className={leftTab === "layers" ? "active" : ""} onClick={() => setLeftTab("layers")}>
               Layers
             </button>
-            <button className={leftTab === "code" ? "active" : ""} onClick={() => setLeftTab("code")}>
+            <button type="button" className={leftTab === "code" ? "active" : ""} onClick={() => setLeftTab("code")}>
               <FileJson size={13} /> Code
             </button>
           </div>
@@ -6461,6 +6531,7 @@ function Editor({
                 <div className="shape-list">
                   {shapeOptions.map(([kind, label, Icon]) => (
                     <button
+                      type="button"
                       key={kind}
                       className="shape-item"
                       draggable
@@ -6486,6 +6557,7 @@ function Editor({
                     <strong>Shared image is stale.</strong>
                     <span>Your public image no longer matches this canvas.</span>
                     <button
+                      type="button"
                       onClick={() => {
                         setExportOpen(true);
                         setExportTab("link");
@@ -6507,6 +6579,7 @@ function Editor({
                 </div>
                 <div className="code-format-tabs" role="tablist" aria-label="Code format">
                   <button
+                    type="button"
                     className={codeFormat === "json" ? "active" : ""}
                     onClick={() => {
                       setCodeFormat("json");
@@ -6520,6 +6593,7 @@ function Editor({
                     <FileJson size={13} /> JSON
                   </button>
                   <button
+                    type="button"
                     className={codeFormat === "mermaid" ? "active" : ""}
                     onClick={() => {
                       setCodeFormat("mermaid");
@@ -6535,21 +6609,32 @@ function Editor({
                 </div>
                 <div className="code-panel-actions">
                   <button
+                    type="button"
                     className="quiet"
                     onClick={refreshCodeSource}
                     title={`Refresh ${codeFormat === "mermaid" ? "Mermaid" : "JSON"}`}
                   >
                     Refresh
                   </button>
-                  <button className="quiet" onClick={() => void copyCodeSource()} title="Copy current code">
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => void copyCodeSource()}
+                    title="Copy current code"
+                  >
                     <Copy size={13} /> {codeCopied ? "Copied" : "Copy"}
                   </button>
                   {codeFormat === "mermaid" && (
-                    <button className="quiet" onClick={downloadMermaidMarkdown} title="Download Markdown">
+                    <button type="button" className="quiet" onClick={downloadMermaidMarkdown} title="Download Markdown">
                       <Download size={13} /> .md
                     </button>
                   )}
-                  <button className="quiet" onClick={() => setCodeFullscreen(true)} title="Open code in full screen">
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => setCodeFullscreen(true)}
+                    title="Open code in full screen"
+                  >
                     <Maximize2 size={14} /> <span>Full screen</span>
                   </button>
                 </div>
@@ -6586,7 +6671,7 @@ function Editor({
               )}
               {codeError && <p className="code-error">{codeError}</p>}
               {codeFormat === "json" && (
-                <button className="code-apply" onClick={() => applyDiagramJson(codeDraft)}>
+                <button type="button" className="code-apply" onClick={() => applyDiagramJson(codeDraft)}>
                   <FileJson size={14} /> Apply JSON
                 </button>
               )}
@@ -6607,36 +6692,44 @@ function Editor({
             {selectedLayoutNodes().length >= 2 && (
               <div className="selection-toolbar" role="toolbar" aria-label="Align selected shapes">
                 <span className="selection-count">{selectedLayoutNodes().length} selected</span>
-                <button onClick={() => alignSelected("left")} title="Align left">
+                <button type="button" onClick={() => alignSelected("left")} title="Align left">
                   <AlignLeft size={14} />
                 </button>
-                <button onClick={() => alignSelected("centerX")} title="Horizontal centers">
+                <button type="button" onClick={() => alignSelected("centerX")} title="Horizontal centers">
                   <AlignCenter size={14} />
                 </button>
-                <button onClick={() => alignSelected("right")} title="Align right">
+                <button type="button" onClick={() => alignSelected("right")} title="Align right">
                   <AlignRight size={14} />
                 </button>
                 <span className="selection-divider" />
-                <button onClick={() => alignSelected("top")} title="Align top">
+                <button type="button" onClick={() => alignSelected("top")} title="Align top">
                   <AlignVerticalJustifyStart size={14} />
                 </button>
-                <button onClick={() => alignSelected("centerY")} title="Vertical centers">
+                <button type="button" onClick={() => alignSelected("centerY")} title="Vertical centers">
                   <AlignVerticalJustifyCenter size={14} />
                 </button>
-                <button onClick={() => alignSelected("bottom")} title="Align bottom">
+                <button type="button" onClick={() => alignSelected("bottom")} title="Align bottom">
                   <AlignVerticalJustifyEnd size={14} />
                 </button>
                 <span className="selection-divider" />
-                <button onClick={() => distributeSelected("horizontal")} title="Distribute horizontal spacing">
+                <button
+                  type="button"
+                  onClick={() => distributeSelected("horizontal")}
+                  title="Distribute horizontal spacing"
+                >
                   H Space
                 </button>
-                <button onClick={() => distributeSelected("vertical")} title="Distribute vertical spacing">
+                <button
+                  type="button"
+                  onClick={() => distributeSelected("vertical")}
+                  title="Distribute vertical spacing"
+                >
                   V Space
                 </button>
-                <button onClick={tidySelected} title="Tidy up selected shapes">
+                <button type="button" onClick={tidySelected} title="Tidy up selected shapes">
                   Tidy
                 </button>
-                <button onClick={autoLayoutSelected} title="Auto layout selected shapes">
+                <button type="button" onClick={autoLayoutSelected} title="Auto layout selected shapes">
                   Auto
                 </button>
               </div>
@@ -6777,11 +6870,12 @@ function Editor({
                 style={{ left: contextMenu.x, top: contextMenu.y }}
                 onMouseDown={(event) => event.stopPropagation()}
               >
-                <button onClick={() => showNodeInCode(contextMenu.nodeId)}>
+                <button type="button" onClick={() => showNodeInCode(contextMenu.nodeId)}>
                   <FileJson size={14} /> Show in Code Pane
                 </button>
                 {contextMenu.nodeIds.length === 1 && (
                   <button
+                    type="button"
                     onClick={() => {
                       selectSingleNode(contextMenu.nodeId);
                       setContextMenu(null);
@@ -6790,28 +6884,28 @@ function Editor({
                     <PanelRight size={14} /> Edit Properties
                   </button>
                 )}
-                <button onClick={() => changeLayerOrder(contextMenu.nodeIds, "front")}>
+                <button type="button" onClick={() => changeLayerOrder(contextMenu.nodeIds, "front")}>
                   <ChevronUp size={14} /> Bring to Front
                 </button>
-                <button onClick={() => changeLayerOrder(contextMenu.nodeIds, "back")}>
+                <button type="button" onClick={() => changeLayerOrder(contextMenu.nodeIds, "back")}>
                   <ChevronDown size={14} /> Bring to Back
                 </button>
-                <button onClick={() => changeLayerOrder(contextMenu.nodeIds, "forward")}>
+                <button type="button" onClick={() => changeLayerOrder(contextMenu.nodeIds, "forward")}>
                   <ChevronUp size={14} /> Move Front
                 </button>
-                <button onClick={() => changeLayerOrder(contextMenu.nodeIds, "backward")}>
+                <button type="button" onClick={() => changeLayerOrder(contextMenu.nodeIds, "backward")}>
                   <ChevronDown size={14} /> Move Back
                 </button>
-                <button onClick={() => exportSelectedJson(contextMenu.nodeIds)}>
+                <button type="button" onClick={() => exportSelectedJson(contextMenu.nodeIds)}>
                   <Download size={14} /> Export Shape(s)
                 </button>
               </div>
             )}
             <div className="canvas-history">
-              <button onClick={undoDiagram} disabled={!state.past.length} title="Undo">
+              <button type="button" onClick={undoDiagram} disabled={!state.past.length} title="Undo">
                 <Undo2 size={15} />
               </button>
-              <button onClick={redoDiagram} disabled={!state.future.length} title="Redo">
+              <button type="button" onClick={redoDiagram} disabled={!state.future.length} title="Redo">
                 <Redo2 size={15} />
               </button>
             </div>
@@ -6824,6 +6918,7 @@ function Editor({
           <div className="right-panel-head">
             <div className="panel-mode-tabs" role="tablist" aria-label="Right panel">
               <button
+                type="button"
                 className={rightTab === "inspector" ? "active" : ""}
                 role="tab"
                 aria-selected={rightTab === "inspector"}
@@ -6832,6 +6927,7 @@ function Editor({
                 Inspector
               </button>
               <button
+                type="button"
                 className={rightTab === "assistant" ? "active" : ""}
                 role="tab"
                 aria-selected={rightTab === "assistant"}
@@ -6847,6 +6943,7 @@ function Editor({
             </div>
             {rightTab === "assistant" && (
               <button
+                type="button"
                 className="assistant-gear"
                 title="Assistant settings"
                 aria-label="Open assistant settings in your profile"
@@ -6900,7 +6997,12 @@ function Editor({
                 <>
                   <div className="inspector-tabs">
                     {availableTabs.map((t) => (
-                      <button className={activeTab === t ? "active" : ""} key={t} onClick={() => setTab(t)}>
+                      <button
+                        type="button"
+                        className={activeTab === t ? "active" : ""}
+                        key={t}
+                        onClick={() => setTab(t)}
+                      >
                         {selected?.data.kind === "line" && t === "connector" ? "Text" : t}
                       </button>
                     ))}
@@ -6984,6 +7086,7 @@ function Editor({
                     )}
                   </div>
                   <button
+                    type="button"
                     className="delete-object"
                     onClick={() => {
                       snapshot();
@@ -7021,18 +7124,30 @@ function Editor({
                   <span className="eyebrow">Canvas export</span>
                   <h2 id="export-title">Export &amp; Share</h2>
                 </div>
-                <button className="quiet" onClick={() => setExportOpen(false)}>
+                <button type="button" className="quiet" onClick={() => setExportOpen(false)}>
                   <X size={17} />
                 </button>
               </div>
               <div className="export-tabs" role="tablist">
-                <button className={exportTab === "export" ? "active" : ""} onClick={() => setExportTab("export")}>
+                <button
+                  type="button"
+                  className={exportTab === "export" ? "active" : ""}
+                  onClick={() => setExportTab("export")}
+                >
                   Export
                 </button>
-                <button className={exportTab === "link" ? "active" : ""} onClick={() => setExportTab("link")}>
+                <button
+                  type="button"
+                  className={exportTab === "link" ? "active" : ""}
+                  onClick={() => setExportTab("link")}
+                >
                   Link
                 </button>
-                <button className={exportTab === "share" ? "active" : ""} onClick={() => setExportTab("share")}>
+                <button
+                  type="button"
+                  className={exportTab === "share" ? "active" : ""}
+                  onClick={() => setExportTab("share")}
+                >
                   Share
                 </button>
               </div>
@@ -7128,8 +7243,10 @@ function Editor({
                     )}
                   </div>
                   <div className="export-actions">
-                    <button onClick={() => setExportOpen(false)}>Cancel</button>
-                    <button className="primary" disabled={exportBusy} onClick={() => void exportImage()}>
+                    <button type="button" onClick={() => setExportOpen(false)}>
+                      Cancel
+                    </button>
+                    <button type="button" className="primary" disabled={exportBusy} onClick={() => void exportImage()}>
                       <Download size={15} /> Download {exportFormat.toUpperCase()}
                     </button>
                   </div>
@@ -7156,7 +7273,11 @@ function Editor({
                     <div className="share-stale-banner share-dialog-stale" role="status">
                       <strong>Shared image is stale.</strong>
                       <span>Your public image no longer matches this canvas.</span>
-                      <button disabled={shareBusy || shareDeleteBusy || exportBusy} onClick={() => void publishShare()}>
+                      <button
+                        type="button"
+                        disabled={shareBusy || shareDeleteBusy || exportBusy}
+                        onClick={() => void publishShare()}
+                      >
                         {shareBusy ? "Publishing…" : "Update public URL"}
                       </button>
                     </div>
@@ -7169,11 +7290,13 @@ function Editor({
                       </code>
                       <div className="share-url-actions">
                         <button
+                          type="button"
                           onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}${shareUrl}`)}
                         >
                           <Copy size={14} /> Copy public URL
                         </button>
                         <button
+                          type="button"
                           className="share-delete-button"
                           disabled={shareBusy || shareDeleteBusy}
                           onClick={() => void stopSharing()}
@@ -7185,7 +7308,9 @@ function Editor({
                   )}
                   {shareError && <p className="code-error">{shareError}</p>}
                   <div className="export-actions">
-                    <button onClick={() => setExportOpen(false)}>Cancel</button>
+                    <button type="button" onClick={() => setExportOpen(false)}>
+                      Cancel
+                    </button>
                     {shareLoading ? (
                       <span className="share-active-status" role="status">
                         Checking public URL…
@@ -7193,6 +7318,7 @@ function Editor({
                     ) : shareUrl ? (
                       sharedImageStale ? (
                         <button
+                          type="button"
                           className="primary"
                           disabled={shareBusy || shareDeleteBusy || exportBusy}
                           onClick={() => void publishShare()}
@@ -7206,6 +7332,7 @@ function Editor({
                       )
                     ) : (
                       <button
+                        type="button"
                         className="primary"
                         disabled={shareBusy || shareDeleteBusy || exportBusy}
                         onClick={() => void publishShare()}
@@ -7300,7 +7427,9 @@ function Editor({
                     </div>
                   )}
                   <div className="export-actions">
-                    <button onClick={() => setExportOpen(false)}>Close</button>
+                    <button type="button" onClick={() => setExportOpen(false)}>
+                      Close
+                    </button>
                   </div>
                 </div>
               )}
@@ -7377,7 +7506,7 @@ function Editor({
                 <span className="eyebrow">Diagram source</span>
                 <h2 id="import-title">Import JSON</h2>
               </div>
-              <button className="quiet" onClick={() => setImportOpen(false)}>
+              <button type="button" className="quiet" onClick={() => setImportOpen(false)}>
                 <X size={17} />
               </button>
             </div>
@@ -7417,8 +7546,10 @@ function Editor({
             />
             {importError && <p className="code-error">{importError}</p>}
             <div className="import-actions">
-              <button onClick={() => setImportOpen(false)}>Cancel</button>
-              <button className="primary" onClick={() => applyDiagramJson(importDraft, true)}>
+              <button type="button" onClick={() => setImportOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="primary" onClick={() => applyDiagramJson(importDraft, true)}>
                 <Upload size={15} /> Upload JSON
               </button>
             </div>
@@ -7438,6 +7569,7 @@ function Editor({
               </div>
               <div className="code-format-tabs" role="tablist" aria-label="Full screen code format">
                 <button
+                  type="button"
                   className={codeFormat === "json" ? "active" : ""}
                   onClick={() => {
                     setCodeFormat("json");
@@ -7448,6 +7580,7 @@ function Editor({
                   <FileJson size={13} /> JSON
                 </button>
                 <button
+                  type="button"
                   className={codeFormat === "mermaid" ? "active" : ""}
                   onClick={() => {
                     setCodeFormat("mermaid");
@@ -7459,18 +7592,23 @@ function Editor({
                 </button>
               </div>
               <div className="code-panel-actions">
-                <button className="quiet" onClick={refreshCodeSource}>
+                <button type="button" className="quiet" onClick={refreshCodeSource}>
                   Refresh
                 </button>
-                <button className="quiet" onClick={() => void copyCodeSource()}>
+                <button type="button" className="quiet" onClick={() => void copyCodeSource()}>
                   <Copy size={13} /> {codeCopied ? "Copied" : "Copy"}
                 </button>
                 {codeFormat === "mermaid" && (
-                  <button className="quiet" onClick={downloadMermaidMarkdown}>
+                  <button type="button" className="quiet" onClick={downloadMermaidMarkdown}>
                     <Download size={13} /> .md
                   </button>
                 )}
-                <button className="quiet" onClick={() => setCodeFullscreen(false)} title="Close full screen">
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => setCodeFullscreen(false)}
+                  title="Close full screen"
+                >
                   <X size={16} /> Close
                 </button>
               </div>
@@ -7506,9 +7644,12 @@ function Editor({
             </div>
             {codeError && <p className="code-error">{codeError}</p>}
             <footer className="code-fullscreen-actions">
-              <button onClick={() => setCodeFullscreen(false)}>Close</button>
+              <button type="button" onClick={() => setCodeFullscreen(false)}>
+                Close
+              </button>
               {codeFormat === "json" ? (
                 <button
+                  type="button"
                   className="primary"
                   onClick={() => {
                     applyDiagramJson(codeDraft);
@@ -7518,7 +7659,7 @@ function Editor({
                   <FileJson size={14} /> Apply JSON
                 </button>
               ) : (
-                <button className="primary" onClick={downloadMermaidMarkdown}>
+                <button type="button" className="primary" onClick={downloadMermaidMarkdown}>
                   <Download size={14} /> Download Markdown
                 </button>
               )}
@@ -7799,6 +7940,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
       <div className="section-label">Content format</div>
       <div className="segmented">
         <button
+          type="button"
           className={!html ? "active" : ""}
           onClick={() => {
             setHtml(false);
@@ -7808,6 +7950,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
           Text
         </button>
         <button
+          type="button"
           className={html ? "active" : ""}
           onClick={() => {
             setHtml(true);
@@ -7979,6 +8122,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
       <div className="section-label">Alignment</div>
       <div className="align-row">
         <button
+          type="button"
           className={data.align === "left" ? "active" : ""}
           onClick={() => update({ align: "left" })}
           title="Align left"
@@ -7986,6 +8130,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
           <AlignLeft size={16} />
         </button>
         <button
+          type="button"
           className={data.align === "center" ? "active" : ""}
           onClick={() => update({ align: "center" })}
           title="Align center"
@@ -7993,6 +8138,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
           <AlignCenter size={16} />
         </button>
         <button
+          type="button"
           className={data.align === "right" ? "active" : ""}
           onClick={() => update({ align: "right" })}
           title="Align right"
@@ -8001,6 +8147,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
         </button>
         <span className="align-divider" />
         <button
+          type="button"
           className={data.vertical === "top" ? "active" : ""}
           onClick={() => update({ vertical: "top" })}
           title="Align top"
@@ -8008,6 +8155,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
           <AlignVerticalJustifyStart size={16} />
         </button>
         <button
+          type="button"
           className={data.vertical === "center" ? "active" : ""}
           onClick={() => update({ vertical: "center" })}
           title="Align middle"
@@ -8015,6 +8163,7 @@ function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
           <AlignVerticalJustifyCenter size={16} />
         </button>
         <button
+          type="button"
           className={data.vertical === "bottom" ? "active" : ""}
           onClick={() => update({ vertical: "bottom" })}
           title="Align bottom"
@@ -8039,7 +8188,7 @@ function IconStoreCard({
   onSelect: (icon: StoreIcon) => void;
 }) {
   return (
-    <button className={`icon-store-card ${selected ? "selected" : ""}`} onClick={() => onSelect(icon)}>
+    <button type="button" className={`icon-store-card ${selected ? "selected" : ""}`} onClick={() => onSelect(icon)}>
       <span className="icon-store-preview">
         {failed ? (
           <b>{icon.name.slice(0, 2).toUpperCase()}</b>
@@ -8198,7 +8347,7 @@ function IconStoreModal({
             <h2 id="icon-store-title">Browse from Store</h2>
             <p>Real logos loaded on demand from Simple Icons, SVG Logos, and Iconify.</p>
           </div>
-          <button className="quiet" onClick={onClose} title="Close">
+          <button type="button" className="quiet" onClick={onClose} title="Close">
             <X size={17} />
           </button>
         </header>
@@ -8216,6 +8365,7 @@ function IconStoreModal({
           <div className="icon-category-list">
             {iconCategories.map((item) => (
               <button
+                type="button"
                 key={item}
                 className={category === item ? "active" : ""}
                 onClick={() => {
@@ -8257,7 +8407,7 @@ function IconStoreModal({
           )
         )}
         {visible.length < filtered.length && (
-          <button className="icon-store-more" onClick={() => setVisibleCount((count) => count + 24)}>
+          <button type="button" className="icon-store-more" onClick={() => setVisibleCount((count) => count + 24)}>
             Load more icons
           </button>
         )}
@@ -8462,6 +8612,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <div className="segmented">
             {connectionPointOptions.map((count) => (
               <button
+                type="button"
                 key={count}
                 className={connectionPointCount(data.connectionPoints) === count ? "active" : ""}
                 title={`${count} connection points`}
@@ -8481,31 +8632,35 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <div className="section-label">Flow</div>
           <div className="segmented">
             <button
+              type="button"
               className={(data.layout ?? "grid") === "free" ? "active" : ""}
               onClick={() => update({ layout: "free" })}
             >
               Free
             </button>
             <button
+              type="button"
               className={(data.layout ?? "grid") === "grid" ? "active" : ""}
               onClick={() => update({ layout: "grid" })}
             >
               Grid
             </button>
             <button
+              type="button"
               className={data.layout === "horizontal" ? "active" : ""}
               onClick={() => update({ layout: "horizontal" })}
             >
               Row
             </button>
             <button
+              type="button"
               className={data.layout === "vertical" ? "active" : ""}
               onClick={() => update({ layout: "vertical" })}
             >
               Column
             </button>
           </div>
-          <button className="arrange-frame" onClick={arrange}>
+          <button type="button" className="arrange-frame" onClick={arrange}>
             <Grid3X3 size={14} /> Arrange children
           </button>
           <label className="frame-toggle">
@@ -8521,6 +8676,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
       <div className="section-label">Alignment</div>
       <div className="align-row">
         <button
+          type="button"
           className={data.align === "left" ? "active" : ""}
           onClick={() => update({ align: "left" })}
           title="Align left"
@@ -8528,6 +8684,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <AlignLeft size={16} />
         </button>
         <button
+          type="button"
           className={data.align === "center" ? "active" : ""}
           onClick={() => update({ align: "center" })}
           title="Align center"
@@ -8535,6 +8692,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <AlignCenter size={16} />
         </button>
         <button
+          type="button"
           className={data.align === "right" ? "active" : ""}
           onClick={() => update({ align: "right" })}
           title="Align right"
@@ -8543,6 +8701,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
         </button>
         <span className="align-divider" />
         <button
+          type="button"
           className={data.vertical === "top" ? "active" : ""}
           onClick={() => update({ vertical: "top" })}
           title="Align top"
@@ -8550,6 +8709,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <AlignVerticalJustifyStart size={16} />
         </button>
         <button
+          type="button"
           className={data.vertical === "center" ? "active" : ""}
           onClick={() => update({ vertical: "center" })}
           title="Align middle"
@@ -8557,6 +8717,7 @@ function AppearancePanel({ data, update, arrange }: { data: NodeData; update: No
           <AlignVerticalJustifyCenter size={16} />
         </button>
         <button
+          type="button"
           className={data.vertical === "bottom" ? "active" : ""}
           onClick={() => update({ vertical: "bottom" })}
           title="Align bottom"
@@ -8571,7 +8732,7 @@ function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
   return (
     <div className="theme-grid">
       {themes.map((t) => (
-        <button className="theme-swatch" key={t.name} onClick={() => apply(t)}>
+        <button type="button" className="theme-swatch" key={t.name} onClick={() => apply(t)}>
           <span
             className={t.fill === "transparent" ? "is-transparent" : ""}
             style={{
@@ -8609,10 +8770,10 @@ function ConnectorPanel({
         />
       </Field>
       <div className="segmented">
-        <button className={!data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: false })}>
+        <button type="button" className={!data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: false })}>
           Plain text
         </button>
-        <button className={data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: true })}>
+        <button type="button" className={data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: true })}>
           HTML source
         </button>
       </div>
@@ -8715,18 +8876,21 @@ function ConnectorPanel({
       {includeRouting && (
         <div className="segmented">
           <button
+            type="button"
             className={(data.labelDirection ?? "horizontal") === "horizontal" ? "active" : ""}
             onClick={() => update({ labelDirection: "horizontal" })}
           >
             Horizontal
           </button>
           <button
+            type="button"
             className={data.labelDirection === "along" ? "active" : ""}
             onClick={() => update({ labelDirection: "along" })}
           >
             Along line
           </button>
           <button
+            type="button"
             className={data.labelDirection === "vertical" ? "active" : ""}
             onClick={() => update({ labelDirection: "vertical" })}
           >
@@ -8737,13 +8901,25 @@ function ConnectorPanel({
       {includeRouting && <div className="section-label">Arrowhead</div>}
       {includeRouting && (
         <div className="segmented">
-          <button className={data.arrow === "none" ? "active" : ""} onClick={() => update({ arrow: "none" })}>
+          <button
+            type="button"
+            className={data.arrow === "none" ? "active" : ""}
+            onClick={() => update({ arrow: "none" })}
+          >
             Plain
           </button>
-          <button className={data.arrow === "single" ? "active" : ""} onClick={() => update({ arrow: "single" })}>
+          <button
+            type="button"
+            className={data.arrow === "single" ? "active" : ""}
+            onClick={() => update({ arrow: "single" })}
+          >
             Single
           </button>
-          <button className={data.arrow === "double" ? "active" : ""} onClick={() => update({ arrow: "double" })}>
+          <button
+            type="button"
+            className={data.arrow === "double" ? "active" : ""}
+            onClick={() => update({ arrow: "double" })}
+          >
             Double
           </button>
         </div>
@@ -8751,16 +8927,25 @@ function ConnectorPanel({
       {includeRouting && <div className="section-label">Route</div>}
       {includeRouting && (
         <div className="segmented">
-          <button className={data.route === "straight" ? "active" : ""} onClick={() => update({ route: "straight" })}>
+          <button
+            type="button"
+            className={data.route === "straight" ? "active" : ""}
+            onClick={() => update({ route: "straight" })}
+          >
             Straight
           </button>
           <button
+            type="button"
             className={data.route === "orthogonal" ? "active" : ""}
             onClick={() => update({ route: "orthogonal" })}
           >
             Elbow
           </button>
-          <button className={data.route === "free" ? "active" : ""} onClick={() => update({ route: "free" })}>
+          <button
+            type="button"
+            className={data.route === "free" ? "active" : ""}
+            onClick={() => update({ route: "free" })}
+          >
             Free
           </button>
         </div>

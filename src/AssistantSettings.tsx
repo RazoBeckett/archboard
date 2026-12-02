@@ -469,7 +469,7 @@ export function AssistantSettings({
             <span className="eyebrow">Preferences</span>
             <strong>Assistant settings</strong>
           </div>
-          <button className="assistant-settings-done" onClick={onDone}>
+          <button type="button" className="assistant-settings-done" onClick={onDone}>
             Done
           </button>
         </div>
@@ -516,6 +516,7 @@ export function AssistantSettings({
                   </label>
                   {!active && (
                     <button
+                      type="button"
                       className="assistant-provider-use"
                       onClick={() => chooseModel(provider, modelByProvider[provider])}
                     >
@@ -542,18 +543,20 @@ export function AssistantSettings({
                     {chatGPTConnected ? (
                       <div className="assistant-chatgpt-actions">
                         <button
+                          type="button"
                           className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"}
                           onClick={() => useOpenAIAuthMethod("chatgpt")}
                         >
                           {authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}
                         </button>
                         {authMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
-                        <button className="assistant-key-remove" onClick={disconnectChatGPT}>
+                        <button type="button" className="assistant-key-remove" onClick={disconnectChatGPT}>
                           Disconnect
                         </button>
                       </div>
                     ) : (
                       <button
+                        type="button"
                         className="assistant-chatgpt-connect"
                         disabled={flowBusy}
                         onClick={() => void prepareChatGPTSignIn()}
@@ -661,6 +664,7 @@ export function AssistantSettings({
                   </label>
                   <div className="assistant-provider-actions">
                     <button
+                      type="button"
                       className="assistant-key-save"
                       disabled={!keyDrafts[provider].trim()}
                       onClick={() => saveProviderKey(provider)}
@@ -668,12 +672,20 @@ export function AssistantSettings({
                       {savedKeys[provider] ? "Replace key" : "Save key"}
                     </button>
                     {savedKeys[provider] && (
-                      <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>
+                      <button
+                        type="button"
+                        className="assistant-key-remove"
+                        onClick={() => removeProviderKey(provider)}
+                      >
                         Remove key
                       </button>
                     )}
                     {provider === "openai" && authMethod === "chatgpt" && savedKeys.openai && (
-                      <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>
+                      <button
+                        type="button"
+                        className="assistant-provider-use"
+                        onClick={() => useOpenAIAuthMethod("api_key")}
+                      >
                         Use API key
                       </button>
                     )}
@@ -714,7 +726,7 @@ export function AssistantSettings({
               <strong>Conversation</strong>
               <span>Manage saved assistant data</span>
             </div>
-            <button className="danger" disabled={forgetBusy} onClick={() => void forgetHistory()}>
+            <button type="button" className="danger" disabled={forgetBusy} onClick={() => void forgetHistory()}>
               <Trash2 size={14} /> {forgetBusy ? "Deleting conversations…" : "Forget assistant history"}
               <span>Delete saved conversations for every project, but keep API keys and provider settings</span>
             </button>
