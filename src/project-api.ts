@@ -50,6 +50,7 @@ export async function authenticatedProjectRequest<T>(
     count?: number;
   } & T;
   if (!response.ok) {
+    console.error("[Archboard auth] project server response", { path, status: response.status, payload });
     const serverError = typeof payload.error === "string" ? payload.error.trim() : "";
     const error = Object.assign(new Error(serverError || `Project server rejected ${path} (HTTP ${response.status}).`), {
       status: response.status,
