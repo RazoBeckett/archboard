@@ -116,12 +116,22 @@ async function authenticate(req: ApiRequest) {
   if (!match) throw Object.assign(new Error("Authentication required: missing Bearer access token."), { status: 401 });
   let verified: Awaited<ReturnType<typeof jwtVerify>>;
   try {
-    verified = await jwtVerify(match[1], config.jwks, { issuer: config.issuer });
+    verified = await jwtVerify(match[1], config.jwks);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "invalid token";
     throw Object.assign(new Error(`Authentication failed: ${detail}`), { status: 401 });
   }
-  const tokenClientId = typeof verified.payload.client_id === "string" ? verified.payload.client_id : "";
+  const tokenAudience = Array.isArray(verified.payload.aud)
+    ? verified.payload.aud.find((value): value is string => typeof value === "string")
+    : typeof verified.payload.aud === "string"
+      ? verified.payload.aud
+      : "";
+  const tokenClientId =
+    typeof verified.payload.client_id === "string"
+      ? verified.payload.client_id
+      : typeof verified.payload.azp === "string"
+        ? verified.payload.azp
+        : tokenAudience;
   if (tokenClientId && tokenClientId !== config.clientId) {
     throw Object.assign(
       new Error(`Access token was issued for WorkOS client ${tokenClientId}, not configured client ${config.clientId}.`),

@@ -48,7 +48,9 @@ if (isDev) {
         window.history.replaceState({}, "", postAuthPath);
         window.dispatchEvent(new PopStateEvent("popstate"));
       }}
-      onRefreshFailure={({ signIn }) => signIn()}
+      onRefreshFailure={() => {
+        // Do not trigger a redirect loop. The unauthenticated UI will offer sign-in.
+      }}
     >
       <ProdAuthBridge>
         <App />
