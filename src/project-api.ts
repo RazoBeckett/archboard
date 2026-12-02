@@ -45,7 +45,8 @@ export async function authenticatedProjectRequest<T>(
     count?: number;
   } & T;
   if (!response.ok) {
-    const error = Object.assign(new Error(payload.error || `Project request failed (${response.status}).`), {
+    const serverError = typeof payload.error === "string" ? payload.error.trim() : "";
+    const error = Object.assign(new Error(serverError || `Project server rejected ${path} (HTTP ${response.status}).`), {
       status: response.status,
       limit: payload.limit,
       count: payload.count,
