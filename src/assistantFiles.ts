@@ -256,8 +256,7 @@ class VolumeFs implements FileSystem {
   }
 
   // one change at a time, in order, each stored before it shows in memory
-  // biome-ignore lint/suspicious/noConfusingVoidType: callbacks signal success by returning nothing
-  #change(build: (change: Change, apply: Array<() => void>) => FileError | void) {
+  #change(build: (change: Change, apply: Array<() => void>) => FileError | undefined) {
     const run = this.#queue.then(async () => {
       const change: Change = { files: new Map(), chunks: [], drop: [] },
         apply: Array<() => void> = [];
@@ -370,12 +369,13 @@ class VolumeFs implements FileSystem {
       const f = this.#files.get(p);
       if (!f) return this.#parentMissing(p) ?? this.#put(change, apply, p, data);
       if (f.kind !== "file") return new FileError("is_directory", `Is a directory: ${path}`, path);
-      if (!data.length) return;
+      if (!data.length) return undefined;
       if (f.chunks.length + 1 >= MAX_CHUNKS) return this.#put(change, apply, p, concat([...f.chunks, data]));
       const next: LoadedFile = { kind: "file", mtimeMs: now(), chunks: [...f.chunks, data] };
       change.chunks.push({ path: p, n: f.chunks.length, data });
       change.files.set(p, this.#meta(next));
       apply.push(() => this.#files.set(p, next));
+      return undefined;
     });
   }
   truncateFile(path: string, size: number, _context: Context) {
@@ -388,6 +388,7 @@ class VolumeFs implements FileSystem {
         out = new Uint8Array(size);
       out.set(data.subarray(0, Math.min(size, data.length)));
       this.#put(change, apply, p, out);
+      return undefined;
     });
   }
   // every change is a finished IndexedDB transaction already
@@ -410,6 +411,7 @@ class VolumeFs implements FileSystem {
       change.files.set(a, null);
       this.#put(change, apply, b, concat(f.chunks));
       apply.push(() => this.#files.delete(a));
+      return undefined;
     });
   }
   createDir(path: string, options: { recursive?: boolean } | undefined, _context: Context) {
@@ -425,6 +427,7 @@ class VolumeFs implements FileSystem {
           return new FileError("not_found", `No such directory: ${parentOf(p)}`, path);
         this.#put(change, apply, q, new Uint8Array(0), "directory");
       }
+      return undefined;
     });
   }
   remove(path: string, options: { recursive?: boolean; force?: boolean } | undefined, _context: Context) {
@@ -439,6 +442,7 @@ class VolumeFs implements FileSystem {
         change.files.set(q, null);
         apply.push(() => this.#files.delete(q));
       }
+      return undefined;
     });
   }
 

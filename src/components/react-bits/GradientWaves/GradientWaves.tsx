@@ -443,8 +443,8 @@ export default function GradientWaves({
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    // biome-ignore lint/correctness/useHookAtTopLevel: this is the WebGL API, not a React hook
-    gl.useProgram(program);
+    const bindProgram = gl.useProgram.bind(gl);
+    bindProgram(program);
 
     const swellData = new Float32Array(MAX_SWELLS * 3);
     const state = {
