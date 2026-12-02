@@ -1,11 +1,13 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Type } from "@earendil-works/pi-ai";
+import { streamSimple as openAISimple, stream as openAIStream } from "@earendil-works/pi-ai/api/openai-completions";
+import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { createModels, createProvider } from "@earendil-works/pi-ai/models";
-import { stream as openAIStream, streamSimple as openAISimple } from "@earendil-works/pi-ai/api/openai-completions";
-import { Harness, createRegistry, defineExtension, defineTool, section } from "@earendil-works/pi-durable";
+import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
+import diagramSkill from "../SKILL.md?raw";
+import { idbVolume, openFiles } from "./assistantFiles";
 import {
   beginChatGPTSignIn,
   chatGPTAccessToken,
@@ -17,8 +19,6 @@ import {
   disconnectChatGPT,
   openAIAuthMethod,
 } from "./chatgptAuth";
-import { idbVolume, openFiles } from "./assistantFiles";
-import diagramSkill from "../SKILL.md?raw";
 
 export type AssistantProvider = "openai" | "anthropic" | "groq";
 export type AssistantToolName = "read_diagram" | "edit_diagram" | "look_diagram";
@@ -238,7 +238,7 @@ export async function forgetAllAssistantHistory() {
   const databases = await indexedDB.databases();
   const names = databases
     .map((database) => database.name)
-    .filter((name): name is string => Boolean(name && name.startsWith(assistantStoragePrefix)));
+    .filter((name): name is string => Boolean(name?.startsWith(assistantStoragePrefix)));
   for (const name of names) {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(name);

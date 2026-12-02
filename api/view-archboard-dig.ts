@@ -122,7 +122,7 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
   const parsed = JSON.parse(raw.toString("utf8")) as unknown;
   if (!parsed || typeof parsed !== "object") throw new Error("Request body must contain a JSON diagram.");
   const record = parsed as Record<string, unknown>;
-  const hasPresentation = Object.prototype.hasOwnProperty.call(record, "presentation");
+  const hasPresentation = Object.hasOwn(record, "presentation");
   return {
     token: typeof record.auth_token === "string" ? record.auth_token : "",
     diagram: record.diagram ?? (Array.isArray(record.nodes) && Array.isArray(record.edges) ? record : undefined),

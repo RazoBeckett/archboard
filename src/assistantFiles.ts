@@ -10,9 +10,10 @@
 // pages can never interleave commits.
 // IndexedDB JSONL filesystem adapted from mitsuhiko/dungeon-crawler learn/tutor/files.js.
 // The original tutor is MIT-licensed. This adapter keeps its atomic, owner-checked storage pattern.
-import { FileError, ok, err } from "@earendil-works/pi-durable/env";
+
 import type { Context } from "@earendil-works/chord";
-import type { FileSystem, FileInfo, Result } from "@earendil-works/pi-durable/env";
+import type { FileInfo, FileSystem, Result } from "@earendil-works/pi-durable/env";
+import { err, FileError, ok } from "@earendil-works/pi-durable/env";
 
 const MAX_CHUNKS = 64;
 const now = () => Date.now();
@@ -34,7 +35,7 @@ const norm = (path: string) => {
     if (part === "..") out.pop();
     else out.push(part);
   }
-  return "/" + out.join("/");
+  return `/${out.join("/")}`;
 };
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -255,6 +256,7 @@ class VolumeFs implements FileSystem {
   }
 
   // one change at a time, in order, each stored before it shows in memory
+  // biome-ignore lint/suspicious/noConfusingVoidType: callbacks signal success by returning nothing
   #change(build: (change: Change, apply: Array<() => void>) => FileError | void) {
     const run = this.#queue.then(async () => {
       const change: Change = { files: new Map(), chunks: [], drop: [] },
@@ -303,7 +305,7 @@ class VolumeFs implements FileSystem {
   }
 
   async absolutePath(path: string, _context: Context) {
-    return fileOk(norm(String(path).startsWith("/") ? path : this.cwd + "/" + path));
+    return fileOk(norm(String(path).startsWith("/") ? path : `${this.cwd}/${path}`));
   }
   async canonicalPath(path: string, context: Context) {
     return this.absolutePath(path, context);
@@ -430,7 +432,7 @@ class VolumeFs implements FileSystem {
     return this.#change((change, apply) => {
       const f = this.#files.get(p);
       if (!f) return options?.force ? undefined : new FileError("not_found", `No such file: ${path}`, path);
-      const below = [...this.#files.keys()].filter((q) => q.startsWith(p === "/" ? "/" : p + "/") && q !== p);
+      const below = [...this.#files.keys()].filter((q) => q.startsWith(p === "/" ? "/" : `${p}/`) && q !== p);
       if (below.length && !options?.recursive) return new FileError("invalid", `Directory not empty: ${path}`, path);
       for (const q of [p, ...below]) {
         change.drop.push({ path: q, from: 0 });

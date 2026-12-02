@@ -1,6 +1,6 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -10,6 +10,18 @@ type ApiResponse = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;
   end: (body?: string | Buffer) => void;
+};
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+  presentation: number;
+  node_count: number;
+  compression_data: string;
+  compression_original_size: number;
+  workspace_id: string | null;
 };
 
 type ProjectRecord = {
@@ -117,7 +129,7 @@ async function authenticate(req: ApiRequest) {
   return { userId, email };
 }
 
-function rowToProject(row: any): ProjectRecord {
+function rowToProject(row: ProjectRow): ProjectRecord {
   return {
     id: row.id,
     name: row.name,
@@ -132,7 +144,7 @@ function rowToProject(row: any): ProjectRecord {
 
 async function listProjects(userId: string) {
   const result = await execute(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC`, [userId]);
-  return rows(result.rows).map(rowToProject);
+  return rows<ProjectRow>(result.rows).map(rowToProject);
 }
 
 function validateProject(value: unknown): ProjectRecord {

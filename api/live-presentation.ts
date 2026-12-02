@@ -1,9 +1,9 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { inflateSync, strFromU8 } from "fflate";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -228,8 +228,7 @@ async function handlePublicPresentation(res: ApiResponse, shareId: string) {
       )
     ).rows[0],
   );
-  if (!share || share.enabled !== 1)
-    return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
+  if (share?.enabled !== 1) return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
   let diagram: { nodes?: unknown; edges?: unknown };
   try {
     diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))) as typeof diagram;

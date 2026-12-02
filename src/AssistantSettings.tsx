@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AssistantProvider } from "./assistantAgent";
 
 type AssistantModule = typeof import("./assistantAgent");
@@ -231,7 +231,7 @@ export function AssistantSettings({
     if (provider === selectionRef.current.provider) notify({ provider, model: modelByProvider[provider] });
   };
 
-  const useOpenAIAuthMethod = (method: "api_key" | "chatgpt") => {
+  const chooseAuthMethod = (method: "api_key" | "chatgpt") => {
     if (!moduleRef.current?.chooseOpenAIAuthMethod(method)) {
       setError("The OpenAI sign-in preference couldn't be saved in this browser.");
       return;
@@ -302,7 +302,7 @@ export function AssistantSettings({
       }
       if (event.origin !== origin) return;
       const data = event.data as { type?: unknown; url?: unknown } | null;
-      if (!data || data.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") return;
+      if (data?.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") return;
       applyCallbackRef.current(data.url);
     };
     window.addEventListener("message", onMessage);
@@ -545,7 +545,7 @@ export function AssistantSettings({
                         <button
                           type="button"
                           className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"}
-                          onClick={() => useOpenAIAuthMethod("chatgpt")}
+                          onClick={() => chooseAuthMethod("chatgpt")}
                         >
                           {authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}
                         </button>
@@ -684,7 +684,7 @@ export function AssistantSettings({
                       <button
                         type="button"
                         className="assistant-provider-use"
-                        onClick={() => useOpenAIAuthMethod("api_key")}
+                        onClick={() => chooseAuthMethod("api_key")}
                       >
                         Use API key
                       </button>
