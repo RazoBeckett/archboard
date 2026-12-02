@@ -1528,9 +1528,15 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     <div
       className={`diagram-node ${data.kind} ${data.kind === "image" ? "image-node" : ""} ${selected ? "is-selected" : ""}`}
       style={{
-        background: data.kind === "text" || data.kind === "line" ? "transparent" : rgba(data.fill, data.fillOpacity),
+        background:
+          data.kind === "text" || data.kind === "line" || data.kind === "diamond"
+            ? "transparent"
+            : rgba(data.fill, data.fillOpacity),
         borderColor: rgba(data.border, data.borderOpacity),
-        borderWidth: data.kind === "text" || data.kind === "container" || data.kind === "line" ? 0 : data.borderWidth,
+        borderWidth:
+          data.kind === "text" || data.kind === "container" || data.kind === "line" || data.kind === "diamond"
+            ? 0
+            : data.borderWidth,
         borderStyle: data.borderStyle,
         borderRadius: data.kind === "ellipse" ? "50%" : data.radius,
         color: rgba(data.textColor, data.textOpacity),
