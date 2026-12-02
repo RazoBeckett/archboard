@@ -1,0 +1,6 @@
+- If your TS code looks like python dev wrote it, it is bad TS Code.
+- Avoid one-line functions that are just casting wrappers.
+- Never touch production, live database, or daily-driver build/preview channels unless explicitly told to. When a task is adjacent to any of them, name what you're about to touch before touching it.
+- Inferred types over annotations. any is the enemy.
+- If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+- Security is important, but should not be over-indexed on, especially for dev mode/maintainer-only features.

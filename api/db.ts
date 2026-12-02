@@ -1,6 +1,6 @@
-import { connect, type BatchStatement, type Connection } from "@tursodatabase/serverless";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { type BatchStatement, type Connection, connect } from "@tursodatabase/serverless";
 import { ensureSchema } from "./schema.js";
 
 type ResultSet = Awaited<ReturnType<Connection["batch"]>>[number];
@@ -23,7 +23,7 @@ function loadLocalEnvFallback() {
       if (!match || !tursoEnvNames.has(match[1]) || process.env[match[1]]) continue;
 
       let value = match[2];
-      if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
         value = value.slice(1, -1);
       }
       process.env[match[1]] = value;

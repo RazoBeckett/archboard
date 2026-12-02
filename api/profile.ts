@@ -1,14 +1,18 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { execute, row } from "./db.js";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
+import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
-type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; };
-type ApiResponse = { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string | Buffer) => void };
+type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue> };
+type ApiResponse = {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: (body?: string | Buffer) => void;
+};
 
 const FREE_PROJECT_LIMIT = 25;
 function loadEnv() {
@@ -17,7 +21,9 @@ function loadEnv() {
       const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
       if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
     }
-  } catch { /* Hosting platforms provide environment variables directly. */ }
+  } catch {
+    /* Hosting platforms provide environment variables directly. */
+  }
 }
 
 function header(req: ApiRequest, name: string) {
@@ -32,10 +38,7 @@ function sendJson(res: ApiResponse, status: number, payload: unknown) {
   res.end(JSON.stringify(payload));
 }
 
-async function resolveEmail(
-  userId: string,
-  baseUrl: string,
-) {
+async function resolveEmail(userId: string, baseUrl: string) {
   const stored = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
   const storedEmail = normalizedEmail(stored?.email);
   if (storedEmail) return storedEmail;
@@ -57,8 +60,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Archboard-Email");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  if (req.method === "OPTIONS") { res.statusCode = 204; res.end(); return; }
-  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE") return sendJson(res, 405, { ok: false, error: "Method not allowed." });
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE")
+    return sendJson(res, 405, { ok: false, error: "Method not allowed." });
 
   loadEnv();
   const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
@@ -74,11 +82,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     try {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = await discovery.json() as { issuer?: string; jwks_uri?: string };
+        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
         if (metadata.issuer) issuer = metadata.issuer;
         if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
       }
-    } catch { /* Fallback issuer/JWKS configuration is used. */ }
+    } catch {
+      /* Fallback issuer/JWKS configuration is used. */
+    }
     const accessToken = match[1];
     const verified = await jwtVerify(accessToken, createRemoteJWKSet(new URL(jwksUrl)), { issuer });
     const tokenClientId = typeof verified.payload.client_id === "string" ? verified.payload.client_id : "";
@@ -90,13 +100,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     const pathname = (req.url ?? "").split("?")[0];
     const requestUrl = new URL(req.url ?? "", "http://localhost");
-    const routeHash = requestUrl.searchParams.get("profileHash") ?? pathname.match(/^\/([a-f0-9]{32})\/profile\/?$/)?.[1];
-    if (!routeHash || !/^[a-f0-9]{32}$/.test(routeHash)) return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
+    const routeHash =
+      requestUrl.searchParams.get("profileHash") ?? pathname.match(/^\/([a-f0-9]{32})\/profile\/?$/)?.[1];
+    if (!routeHash || !/^[a-f0-9]{32}$/.test(routeHash))
+      return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
 
-    const existingToken = row<{ token?: unknown }>((await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0]);
+    const existingToken = row<{ token?: unknown }>(
+      (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
+    );
     const authToken = typeof existingToken?.token === "string" && existingToken.token ? existingToken.token : null;
 
-    const storedRow = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
+    const storedRow = row<{ email?: unknown }>(
+      (await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0],
+    );
     const storedEmail = normalizedEmail(storedRow?.email);
     const sessionEmail = normalizedEmail(header(req, "x-archboard-email"));
     const sessionEmailMatchesRoute = sessionEmail !== "" && profileHashFor(sessionEmail) === routeHash;
@@ -115,10 +131,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         if (workosEmail && profileHashFor(workosEmail) === routeHash) email = workosEmail;
       }
       if (!email) {
-        return sendJson(res, 422, { ok: false, error: "Could not determine a valid email for this profile. Sign in again." });
+        return sendJson(res, 422, {
+          ok: false,
+          error: "Could not determine a valid email for this profile. Sign in again.",
+        });
       }
       if (!storedEmail && workosEmail === email) {
-        await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, email, Date.now(), Date.now()]);
+        await execute(
+          `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
+          [userId, email, Date.now(), Date.now()],
+        );
       }
       const createdToken = await getOrCreateAuthToken(userId, email);
       return sendJson(res, 200, { ok: true, authToken: createdToken });
@@ -129,7 +151,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
     }
 
-    const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0])!;
+    const countRow = row<{ count: number }>(
+      (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0],
+    ) ?? { count: 0 };
     let workosEmail = "";
     if (!storedEmail) {
       workosEmail = await resolveEmail(userId, baseUrl);
@@ -140,11 +164,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     let profileEmail = storedEmail;
     if (workosEmail) profileEmail = workosEmail;
     if (workosEmail) {
-      await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`, [userId, profileEmail, Date.now(), Date.now()]);
+      await execute(
+        `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
+        [userId, profileEmail, Date.now(), Date.now()],
+      );
     }
-    return sendJson(res, 200, { ok: true, profile: { id: userId, name: profileEmail ? profileEmail.split("@")[0] : "", email: profileEmail, authToken, projectCount: countRow.count, projectLimit: FREE_PROJECT_LIMIT, profileUrl: `/${routeHash}`, profileApiUrl: `/${routeHash}/profile` } });
+    return sendJson(res, 200, {
+      ok: true,
+      profile: {
+        id: userId,
+        name: profileEmail ? profileEmail.split("@")[0] : "",
+        email: profileEmail,
+        authToken,
+        projectCount: countRow.count,
+        projectLimit: FREE_PROJECT_LIMIT,
+        profileUrl: `/${routeHash}`,
+        profileApiUrl: `/${routeHash}/profile`,
+      },
+    });
   } catch (error) {
     const status = (error as { status?: number }).status ?? 401;
-    return sendJson(res, status, { ok: false, error: error instanceof Error ? error.message : "Authentication failed." });
+    return sendJson(res, status, {
+      ok: false,
+      error: error instanceof Error ? error.message : "Authentication failed.",
+    });
   }
 }

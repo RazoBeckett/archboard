@@ -7,7 +7,6 @@ const tokenEndpoint = "https://auth.openai.com/api/accounts/oauth/token";
 const resource = "https://api.openai.com/v1";
 const requiredScope = "chatgpt.tokens.use.direct";
 const requestedScope = `openid profile email offline_access resource.invoke ${requiredScope}`;
-const issuer = "https://auth.openai.com";
 // OpenAI pins the ChatGPT sign-in redirect to 127.0.0.1 with this path; only
 // the port may vary between attempts.
 export const defaultChatGPTSignInRedirect = "http://127.0.0.1:1456/auth/callback";
@@ -42,7 +41,7 @@ function randomValue(size = 32) {
 function readJson<T>(key: string): T | null {
   try {
     const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) as T : null;
+    return value ? (JSON.parse(value) as T) : null;
   } catch {
     return null;
   }
@@ -69,7 +68,7 @@ function emailFromIdToken(idToken: string) {
     const payload = idToken.split(".")[1];
     if (!payload) return "";
     const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const json = JSON.parse(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4))) as { email?: unknown };
+    const json = JSON.parse(atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4))) as { email?: unknown };
     return typeof json.email === "string" ? json.email : "";
   } catch {
     return "";
@@ -82,7 +81,10 @@ function readRegistration() {
 
 function saveCredential(credential: Credential) {
   writeJson(credentialKey, credential);
-  writeJson(registrationKey, { clientId: credential.clientId, ...(credential.email ? { email: credential.email } : {}) });
+  writeJson(registrationKey, {
+    clientId: credential.clientId,
+    ...(credential.email ? { email: credential.email } : {}),
+  });
 }
 
 async function postToken(body: URLSearchParams) {
@@ -96,7 +98,7 @@ async function postToken(body: URLSearchParams) {
     const detail = await response.text().catch(() => "");
     throw new Error(`ChatGPT sign-in failed (${response.status}). ${detail.slice(0, 240)}`);
   }
-  return await response.json() as Record<string, unknown>;
+  return (await response.json()) as Record<string, unknown>;
 }
 
 function stringField(value: unknown, name: string) {
@@ -106,18 +108,26 @@ function stringField(value: unknown, name: string) {
 
 function scopesFrom(value: unknown, fallback: string[] = []) {
   const scopes = typeof value === "string" ? value.trim().split(/\s+/).filter(Boolean) : fallback;
-  if (!scopes.includes(requiredScope)) throw new Error("ChatGPT plan access was not granted. Please approve the requested permission and try again.");
+  if (!scopes.includes(requiredScope))
+    throw new Error("ChatGPT plan access was not granted. Please approve the requested permission and try again.");
   return scopes;
 }
 
 function registrationHostId() {
   let id = "";
-  try { id = localStorage.getItem(hostIdKey) ?? ""; } catch { /* checked below */ }
+  try {
+    id = localStorage.getItem(hostIdKey) ?? "";
+  } catch {
+    /* checked below */
+  }
   if (id) return id.startsWith("urn:uuid:") ? id : `urn:uuid:${id}`;
   const uuid = crypto.randomUUID?.();
-  if (!uuid) throw new Error("This browser can't create a secure ChatGPT sign-in. Use a secure connection and try again.");
+  if (!uuid)
+    throw new Error("This browser can't create a secure ChatGPT sign-in. Use a secure connection and try again.");
   const hostId = `urn:uuid:${uuid}`;
-  try { localStorage.setItem(hostIdKey, hostId); } catch {
+  try {
+    localStorage.setItem(hostIdKey, hostId);
+  } catch {
     throw new Error("This browser can't save the ChatGPT sign-in identity. Check browser storage settings.");
   }
   return hostId;
@@ -137,7 +147,9 @@ export async function beginChatGPTSignIn(redirectUri = defaultChatGPTSignInRedir
   const state = randomValue();
   const nonce = randomValue();
   const pending: PendingLogin = { clientId, redirectUri, state, verifier, nonce };
-  try { sessionStorage.setItem(`${credentialKey}-pending`, JSON.stringify(pending)); } catch {
+  try {
+    sessionStorage.setItem(`${credentialKey}-pending`, JSON.stringify(pending));
+  } catch {
     throw new Error("This browser can't save the temporary sign-in state. Check browser storage settings.");
   }
 
@@ -162,14 +174,17 @@ export async function completeChatGPTSignIn(callbackUrl: string) {
   if (!pending) throw new Error("This sign-in attempt expired. Start again from Settings → Assistant.");
 
   let callback: URL;
-  try { callback = new URL(callbackUrl.trim()); } catch {
+  try {
+    callback = new URL(callbackUrl.trim());
+  } catch {
     throw new Error("Paste the full redirect URL from the sign-in tab.");
   }
   const expected = new URL(pending.redirectUri);
   if (callback.origin !== expected.origin || callback.pathname !== expected.pathname) {
     throw new Error(`The sign-in redirect URL must begin with ${pending.redirectUri}`);
   }
-  if (callback.searchParams.get("state") !== pending.state) throw new Error("The sign-in response didn't match this attempt. Start again.");
+  if (callback.searchParams.get("state") !== pending.state)
+    throw new Error("The sign-in response didn't match this attempt. Start again.");
   const oauthError = callback.searchParams.get("error");
   if (oauthError) {
     const description = callback.searchParams.get("error_description");
@@ -184,14 +199,16 @@ export async function completeChatGPTSignIn(callbackUrl: string) {
   }
 
   try {
-    const token = await postToken(new URLSearchParams({
-      grant_type: "authorization_code",
-      client_id: clientId,
-      code,
-      code_verifier: pending.verifier,
-      redirect_uri: pending.redirectUri,
-      resource,
-    }));
+    const token = await postToken(
+      new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: clientId,
+        code,
+        code_verifier: pending.verifier,
+        redirect_uri: pending.redirectUri,
+        resource,
+      }),
+    );
     const scopes = scopesFrom(token.scope);
     const idToken = stringField(token.id_token, "ID token");
     const accessToken = stringField(token.access_token, "access token");
@@ -220,12 +237,14 @@ export async function chatGPTAccessToken() {
   if (!credential) return "";
   if (credential.expiresAt > Date.now()) return credential.accessToken;
 
-  const token = await postToken(new URLSearchParams({
-    grant_type: "refresh_token",
-    client_id: credential.clientId,
-    refresh_token: credential.refreshToken,
-    resource,
-  }));
+  const token = await postToken(
+    new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: credential.clientId,
+      refresh_token: credential.refreshToken,
+      resource,
+    }),
+  );
   const scopes = scopesFrom(token.scope, credential.scopes);
   const accessToken = stringField(token.access_token, "access token");
   const refreshToken = typeof token.refresh_token === "string" ? token.refresh_token : credential.refreshToken;
@@ -248,11 +267,20 @@ export function chatGPTConnection() {
 }
 
 export function openAIAuthMethod(): "api_key" | "chatgpt" {
-  try { return localStorage.getItem(authMethodKey) === "chatgpt" ? "chatgpt" : "api_key"; } catch { return "api_key"; }
+  try {
+    return localStorage.getItem(authMethodKey) === "chatgpt" ? "chatgpt" : "api_key";
+  } catch {
+    return "api_key";
+  }
 }
 
 export function chooseOpenAIAuthMethod(method: "api_key" | "chatgpt") {
-  try { localStorage.setItem(authMethodKey, method); return true; } catch { return false; }
+  try {
+    localStorage.setItem(authMethodKey, method);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function disconnectChatGPT() {
@@ -261,7 +289,9 @@ export function disconnectChatGPT() {
     sessionStorage.removeItem(`${credentialKey}-pending`);
     localStorage.setItem(authMethodKey, "api_key");
     return true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 export async function chatGPTModelIds() {
@@ -272,9 +302,11 @@ export async function chatGPTModelIds() {
     credentials: "omit",
   });
   if (!response.ok) throw new Error(`Couldn't load ChatGPT models (${response.status}).`);
-  const data = await response.json() as { models?: Array<{ slug?: unknown; visibility?: unknown }> };
-  const accountModels = new Set((data.models ?? [])
-    .filter((model) => model.visibility === "list" && typeof model.slug === "string")
-    .map((model) => model.slug as string));
+  const data = (await response.json()) as { models?: Array<{ slug?: unknown; visibility?: unknown }> };
+  const accountModels = new Set(
+    (data.models ?? [])
+      .filter((model) => model.visibility === "list" && typeof model.slug === "string")
+      .map((model) => model.slug as string),
+  );
   return accountModels;
 }

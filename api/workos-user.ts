@@ -6,7 +6,7 @@ export async function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
       headers: { Authorization: `Bearer ${apiKey}` },
     });
     if (!response.ok) return null;
-    const info = await response.json() as { email?: unknown };
+    const info = (await response.json()) as { email?: unknown };
     if (typeof info.email !== "string") return null;
     const email = info.email.trim().toLowerCase();
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;

@@ -28,7 +28,9 @@ export async function authenticatedProjectRequest<T>(
   headers.set("Authorization", `Bearer ${token}`);
   if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...init, headers });
-  const payload = await response.json().catch(() => ({ ok: false, error: "Project server returned invalid data." })) as {
+  const payload = (await response
+    .json()
+    .catch(() => ({ ok: false, error: "Project server returned invalid data." }))) as {
     ok?: boolean;
     error?: string;
     limit?: number;
@@ -46,7 +48,10 @@ export async function authenticatedProjectRequest<T>(
 }
 
 export const listRemoteProjects = (getAccessToken: () => Promise<string | null>) =>
-  authenticatedProjectRequest<{ ok: true; limit: number; count: number; projects: RemoteProject[] }>(getAccessToken, "/api/projects");
+  authenticatedProjectRequest<{ ok: true; limit: number; count: number; projects: RemoteProject[] }>(
+    getAccessToken,
+    "/api/projects",
+  );
 
 export const saveRemoteProject = (getAccessToken: () => Promise<string | null>, project: RemoteProject) =>
   authenticatedProjectRequest<{ ok: true; project: RemoteProject }>(getAccessToken, "/api/projects", {
@@ -64,17 +69,25 @@ export type ShareFormat = "png" | "svg";
 export type ProjectShare = { format: ShareFormat; url: string; revision: string; publishedAt: number };
 
 export const getProjectShares = (getAccessToken: () => Promise<string | null>, projectId: string) =>
-  authenticatedProjectRequest<{ ok: true; shares: ProjectShare[] }>(getAccessToken, `/api/project-share?projectId=${encodeURIComponent(projectId)}`);
+  authenticatedProjectRequest<{ ok: true; shares: ProjectShare[] }>(
+    getAccessToken,
+    `/api/project-share?projectId=${encodeURIComponent(projectId)}`,
+  );
 
 export const publishProjectShare = (
   getAccessToken: () => Promise<string | null>,
   payload: { projectId: string; format: ShareFormat; data: string; revision: string; sourceUpdatedAt: number },
-) => authenticatedProjectRequest<{ ok: true; share: ProjectShare }>(getAccessToken, "/api/project-share", {
-  method: "POST",
-  body: JSON.stringify(payload),
-});
+) =>
+  authenticatedProjectRequest<{ ok: true; share: ProjectShare }>(getAccessToken, "/api/project-share", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 
-export const deleteProjectShare = (getAccessToken: () => Promise<string | null>, projectId: string, format: ShareFormat) =>
+export const deleteProjectShare = (
+  getAccessToken: () => Promise<string | null>,
+  projectId: string,
+  format: ShareFormat,
+) =>
   authenticatedProjectRequest<{ ok: true; deleted: boolean }>(getAccessToken, "/api/project-share", {
     method: "DELETE",
     body: JSON.stringify({ projectId, format }),
@@ -83,28 +96,41 @@ export const deleteProjectShare = (getAccessToken: () => Promise<string | null>,
 export type LiveShareSettings = { enabled: boolean; tools: boolean; sharePath: string };
 
 export const getLiveShareSettings = (getAccessToken: () => Promise<string | null>, projectId: string) =>
-  authenticatedProjectRequest<LiveShareSettings>(getAccessToken, `/api/live-presentation?projectId=${encodeURIComponent(projectId)}`);
+  authenticatedProjectRequest<LiveShareSettings>(
+    getAccessToken,
+    `/api/live-presentation?projectId=${encodeURIComponent(projectId)}`,
+  );
 
 export const setLiveShareSettings = (
   getAccessToken: () => Promise<string | null>,
   projectId: string,
   enabled: boolean,
   tools: boolean,
-) => authenticatedProjectRequest<LiveShareSettings>(getAccessToken, "/api/live-presentation", {
-  method: "POST",
-  body: JSON.stringify({ projectId, enabled, tools }),
-});
+) =>
+  authenticatedProjectRequest<LiveShareSettings>(getAccessToken, "/api/live-presentation", {
+    method: "POST",
+    body: JSON.stringify({ projectId, enabled, tools }),
+  });
 
-export type LivePresentationPayload = { ok: true; name: string; presentation: boolean; nodes: unknown[]; edges: unknown[] };
+export type LivePresentationPayload = {
+  ok: true;
+  name: string;
+  presentation: boolean;
+  nodes: unknown[];
+  edges: unknown[];
+};
 
 export async function fetchLivePresentation(shareId: string): Promise<LivePresentationPayload> {
   const response = await fetch(`/live/presentation/${encodeURIComponent(shareId)}?response=json`, {
     headers: { Accept: "application/json" },
   });
-  const payload = await response.json().catch(() => ({ ok: false, error: "Presentation server returned invalid data." })) as {
+  const payload = (await response
+    .json()
+    .catch(() => ({ ok: false, error: "Presentation server returned invalid data." }))) as {
     ok?: boolean;
     error?: string;
   } & Partial<LivePresentationPayload>;
-  if (!response.ok || !payload.ok) throw new Error(payload.error || `Presentation request failed (${response.status}).`);
+  if (!response.ok || !payload.ok)
+    throw new Error(payload.error || `Presentation request failed (${response.status}).`);
   return payload as LivePresentationPayload;
 }

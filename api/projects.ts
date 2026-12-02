@@ -1,12 +1,28 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
-type ApiResponse = { statusCode: number; setHeader: (name: string, value: string) => void; end: (body?: string | Buffer) => void };
+type ApiResponse = {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: (body?: string | Buffer) => void;
+};
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+  presentation: number;
+  node_count: number;
+  compression_data: string;
+  compression_original_size: number;
+  workspace_id: string | null;
+};
 
 type ProjectRecord = {
   id: string;
@@ -20,7 +36,12 @@ type ProjectRecord = {
 };
 
 const FREE_PROJECT_LIMIT = 25;
-let jwksCache: { clientId: string; baseUrl: string; issuer: string; jwks: ReturnType<typeof createRemoteJWKSet> } | null = null;
+let jwksCache: {
+  clientId: string;
+  baseUrl: string;
+  issuer: string;
+  jwks: ReturnType<typeof createRemoteJWKSet>;
+} | null = null;
 
 function loadLocalEnvFallback() {
   if (process.env.WORKOS_CLIENT_ID || process.env.VITE_WORKOS_CLIENT_ID) return;
@@ -30,7 +51,9 @@ function loadLocalEnvFallback() {
       const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
       if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
     }
-  } catch { /* Environment variables may be supplied by the hosting platform. */ }
+  } catch {
+    /* Environment variables may be supplied by the hosting platform. */
+  }
 }
 
 function workosConfig() {
@@ -50,11 +73,13 @@ async function workosJwks() {
     try {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = await discovery.json() as { issuer?: string; jwks_uri?: string };
+        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
         if (metadata.issuer) issuer = metadata.issuer;
         if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
       }
-    } catch { /* Fallback to the environment API origin and legacy JWKS URL. */ }
+    } catch {
+      /* Fallback to the environment API origin and legacy JWKS URL. */
+    }
     jwksCache = { clientId, baseUrl, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
   return { clientId, baseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
@@ -77,7 +102,8 @@ async function readBody(req: ApiRequest): Promise<Buffer> {
   if (typeof req.body === "string") return Buffer.from(req.body);
   if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body));
   const chunks: Buffer[] = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) chunks.push(Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(chunk));
+  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>)
+    chunks.push(Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(chunk));
   return Buffer.concat(chunks);
 }
 
@@ -96,11 +122,14 @@ async function authenticate(req: ApiRequest) {
   let email = typeof verified.payload.email === "string" ? verified.payload.email : null;
   if (!email) email = await resolveWorkOSUserEmail(config.baseUrl, userId);
   const now = Date.now();
-  await execute(`INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`, [userId, email, now, now]);
+  await execute(
+    `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`,
+    [userId, email, now, now],
+  );
   return { userId, email };
 }
 
-function rowToProject(row: any): ProjectRecord {
+function rowToProject(row: ProjectRow): ProjectRecord {
   return {
     id: row.id,
     name: row.name,
@@ -115,16 +144,31 @@ function rowToProject(row: any): ProjectRecord {
 
 async function listProjects(userId: string) {
   const result = await execute(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC`, [userId]);
-  return rows(result.rows).map(rowToProject);
+  return rows<ProjectRow>(result.rows).map(rowToProject);
 }
 
 function validateProject(value: unknown): ProjectRecord {
   if (!value || typeof value !== "object") throw new Error("Project body is required.");
   const source = value as Record<string, unknown>;
   const compression = source.compression as Record<string, unknown> | undefined;
-  if (typeof source.id !== "string" || !source.id || typeof source.name !== "string" || typeof source.createdAt !== "number" || typeof source.updatedAt !== "number") throw new Error("Invalid project metadata.");
-  if (typeof source.nodeCount !== "number" || !compression || compression.codec !== "deflate" || typeof compression.data !== "string" || typeof compression.originalSize !== "number") throw new Error("Project compression data is invalid.");
-  if (Buffer.byteLength(compression.data, "utf8") > 5 * 1024 * 1024) throw new Error("Compressed project exceeds 5 MB.");
+  if (
+    typeof source.id !== "string" ||
+    !source.id ||
+    typeof source.name !== "string" ||
+    typeof source.createdAt !== "number" ||
+    typeof source.updatedAt !== "number"
+  )
+    throw new Error("Invalid project metadata.");
+  if (
+    typeof source.nodeCount !== "number" ||
+    !compression ||
+    compression.codec !== "deflate" ||
+    typeof compression.data !== "string" ||
+    typeof compression.originalSize !== "number"
+  )
+    throw new Error("Project compression data is invalid.");
+  if (Buffer.byteLength(compression.data, "utf8") > 5 * 1024 * 1024)
+    throw new Error("Compressed project exceeds 5 MB.");
   return {
     id: source.id,
     name: source.name.slice(0, 160),
@@ -141,11 +185,22 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  if (req.method === "OPTIONS") { res.statusCode = 204; res.end(); return; }
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
 
   let auth: { userId: string; email: string | null };
-  try { auth = await authenticate(req); }
-  catch (error) { const status = (error as { status?: number }).status ?? 401; return sendJson(res, status, { ok: false, error: error instanceof Error ? error.message : "Authentication failed." }); }
+  try {
+    auth = await authenticate(req);
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 401;
+    return sendJson(res, status, {
+      ok: false,
+      error: error instanceof Error ? error.message : "Authentication failed.",
+    });
+  }
 
   try {
     const pathname = (req.url ?? "").split("?")[0];
@@ -157,7 +212,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (!email || crypto.createHash("md5").update(email).digest("hex") !== hash) {
         return sendJson(res, 403, { ok: false, error: "Profile hash does not belong to the authenticated user." });
       }
-       const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0])!;
+      const countRow = row<{ count: number }>(
+        (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+      ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
         profile: {
@@ -172,35 +229,76 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
     }
     if (req.method === "GET") {
-       const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0])!;
-       return sendJson(res, 200, { ok: true, limit: FREE_PROJECT_LIMIT, count: countRow.count, projects: await listProjects(auth.userId) });
+      const countRow = row<{ count: number }>(
+        (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+      ) ?? { count: 0 };
+      return sendJson(res, 200, {
+        ok: true,
+        limit: FREE_PROJECT_LIMIT,
+        count: countRow.count,
+        projects: await listProjects(auth.userId),
+      });
     }
 
     if (req.method === "POST") {
       const raw = await readBody(req);
-      if (raw.length > 6 * 1024 * 1024) return sendJson(res, 413, { ok: false, error: "Project payload is too large." });
+      if (raw.length > 6 * 1024 * 1024)
+        return sendJson(res, 413, { ok: false, error: "Project payload is too large." });
       const project = validateProject(JSON.parse(raw.toString("utf8")));
-       const countRow = row<{ count: number }>((await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0])!;
+      const countRow = row<{ count: number }>(
+        (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+      ) ?? { count: 0 };
       const count = countRow.count;
-       const existing = (await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [project.id, auth.userId])).rows[0];
-      if (!existing && count >= FREE_PROJECT_LIMIT) return sendJson(res, 403, { ok: false, error: `Free accounts are limited to ${FREE_PROJECT_LIMIT} projects.`, limit: FREE_PROJECT_LIMIT, count });
-       await execute(`INSERT INTO projects(id,user_id,name,created_at,updated_at,presentation,node_count,compression_codec,compression_data,compression_original_size,workspace_id)
+      const existing = (
+        await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [project.id, auth.userId])
+      ).rows[0];
+      if (!existing && count >= FREE_PROJECT_LIMIT)
+        return sendJson(res, 403, {
+          ok: false,
+          error: `Free accounts are limited to ${FREE_PROJECT_LIMIT} projects.`,
+          limit: FREE_PROJECT_LIMIT,
+          count,
+        });
+      await execute(
+        `INSERT INTO projects(id,user_id,name,created_at,updated_at,presentation,node_count,compression_codec,compression_data,compression_original_size,workspace_id)
         VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at,presentation=excluded.presentation,node_count=excluded.node_count,
-         compression_codec=excluded.compression_codec,compression_data=excluded.compression_data,compression_original_size=excluded.compression_original_size,workspace_id=excluded.workspace_id`, [project.id, auth.userId, project.name, project.createdAt, project.updatedAt, project.presentation ? 1 : 0, project.nodeCount, project.compression.codec, project.compression.data, project.compression.originalSize, project.workspaceId ?? null]);
+         compression_codec=excluded.compression_codec,compression_data=excluded.compression_data,compression_original_size=excluded.compression_original_size,workspace_id=excluded.workspace_id`,
+        [
+          project.id,
+          auth.userId,
+          project.name,
+          project.createdAt,
+          project.updatedAt,
+          project.presentation ? 1 : 0,
+          project.nodeCount,
+          project.compression.codec,
+          project.compression.data,
+          project.compression.originalSize,
+          project.workspaceId ?? null,
+        ],
+      );
       return sendJson(res, 200, { ok: true, project });
     }
 
     if (req.method === "DELETE") {
       const raw = await readBody(req);
-      const value = raw.length ? JSON.parse(raw.toString("utf8")) as { ids?: unknown } : {};
+      const value = raw.length ? (JSON.parse(raw.toString("utf8")) as { ids?: unknown }) : {};
       const ids = Array.isArray(value.ids) ? value.ids.filter((id): id is string => typeof id === "string") : [];
       if (!ids.length) return sendJson(res, 400, { ok: false, error: "Project ids are required." });
-       await (await import("./db.js")).getDb().then((client) => client.batch(ids.map((id) => ({ sql: "DELETE FROM projects WHERE id = ? AND user_id = ?", args: [id, auth.userId] })), { mode: "write" }));
+      await (await import("./db.js")).getDb().then((client) =>
+        client.batch(
+          ids.map((id) => ({ sql: "DELETE FROM projects WHERE id = ? AND user_id = ?", args: [id, auth.userId] })),
+          { mode: "write" },
+        ),
+      );
       return sendJson(res, 200, { ok: true, deleted: ids.length });
     }
 
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
   } catch (error) {
-    return sendJson(res, error instanceof SyntaxError ? 400 : 500, { ok: false, error: error instanceof Error ? error.message : "Project storage failed." });
+    return sendJson(res, error instanceof SyntaxError ? 400 : 500, {
+      ok: false,
+      error: error instanceof Error ? error.message : "Project storage failed.",
+    });
   }
 }

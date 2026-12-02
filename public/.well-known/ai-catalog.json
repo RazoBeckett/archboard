@@ -11,15 +11,8 @@
         "Generate an architecture diagram for a web application",
         "Create an Archboard system diagram from this JSON"
       ],
-      "capabilities": [
-        "generate_architecture_diagram"
-      ],
-      "tags": [
-        "architecture",
-        "diagram",
-        "mcp",
-        "visualization"
-      ],
+      "capabilities": ["generate_architecture_diagram"],
+      "tags": ["architecture", "diagram", "mcp", "visualization"],
       "version": "1.1.0",
       "updatedAt": "2026-11-12T00:00:00Z"
     }
