@@ -100,6 +100,7 @@ import {
 import { createRoot, type Root } from "react-dom/client";
 import { create } from "zustand";
 import logoSrc from "../logo.png";
+import { RichLabel } from "./richText";
 import { AssistantChat, type ChatAttachment, type ChatMessage, type ChatPart } from "./AssistantChat";
 import { AssistantSettings } from "./AssistantSettings";
 import GradientWaves from "./components/react-bits/GradientWaves/GradientWaves";
@@ -216,6 +217,39 @@ type CanvasFlow = Pick<ReactFlowInstance, "getViewport" | "setViewport">;
 function required<T>(value: T | null | undefined, message: string): NonNullable<T> {
   if (value === null || value === undefined) throw new Error(message);
   return value as NonNullable<T>;
+}
+
+function absoluteNodePosition(node: Node<NodeData>, allNodes: Node<NodeData>[]): { x: number; y: number } {
+  const parent = node.parentId ? allNodes.find((item) => item.id === node.parentId) : undefined;
+  if (!parent) return node.position;
+  const parentPosition = absoluteNodePosition(parent, allNodes);
+  const parentWidth = Number(parent.style?.width ?? parent.data.width ?? 330);
+  const parentHeight = Number(parent.style?.height ?? parent.data.height ?? 220);
+  const savedAsAbsolute = node.position.x > parentWidth || node.position.y > parentHeight;
+  return savedAsAbsolute
+    ? node.position
+    : { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
+}
+
+function findContainingFrame(
+  nodes: Node<NodeData>[],
+  position: { x: number; y: number },
+  width: number,
+  height: number,
+  ignoredId?: string,
+) {
+  return nodes.find((frame) => {
+    if (frame.data.kind !== "container" || frame.id === ignoredId) return false;
+    const framePosition = absoluteNodePosition(frame, nodes);
+    const frameWidth = Number(frame.style?.width ?? frame.data.width ?? 330);
+    const frameHeight = Number(frame.style?.height ?? frame.data.height ?? 220);
+    return (
+      position.x < framePosition.x + frameWidth &&
+      position.x + width > framePosition.x &&
+      position.y < framePosition.y + frameHeight &&
+      position.y + height > framePosition.y
+    );
+  });
 }
 
 function useInitialFocus<T extends HTMLElement>(): React.RefCallback<T> {
@@ -1396,13 +1430,12 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     previousConnectionLayout.current = connectionLayout;
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
-  const input = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const updateLabel = (value: string) =>
     update(
       nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: value } } : n)),
       edges,
     );
-  const content = data.html ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />");
   const imagePosition = data.imagePosition ?? "left";
   const imageCentered = imagePosition === "center";
   const imageHorizontal = imagePosition === "left" || imagePosition === "right";
@@ -1485,7 +1518,10 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         </div>
       )}
       {data.kind === "line" && data.label && (
-        <div
+        <textarea
+          value={data.label}
+          onChange={(event) => updateLabel(event.target.value)}
+          aria-label="Line label"
           className="line-label-box node-copy"
           style={{
             background: rgba(data.fill, data.fillOpacity),
@@ -1503,14 +1539,6 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
             whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
             overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
           }}
-          contentEditable
-          suppressContentEditableWarning
-          dangerouslySetInnerHTML={{
-            __html: data.lineLabelHtml ? DOMPurify.sanitize(data.label) : data.label.replaceAll("\n", "<br />"),
-          }}
-          onBlur={(event) =>
-            updateLabel(data.lineLabelHtml ? event.currentTarget.innerHTML : event.currentTarget.textContent || "")
-          }
         />
       )}
       {data.kind === "diamond" && (
@@ -1621,7 +1649,10 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         ))
       )}
       {data.kind !== "line" && !(data.kind === "image" && !data.label.trim()) && (
-        <div
+        <textarea
+          value={data.html ? data.label : data.label}
+          onChange={(event) => updateLabel(event.target.value)}
+          aria-label="Shape label"
           ref={input}
           className="node-copy"
           style={{
@@ -1640,19 +1671,6 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
                 }
               : {}),
           }}
-          contentEditable
-          suppressContentEditableWarning
-          dangerouslySetInnerHTML={{ __html: content }}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            e.currentTarget.focus();
-            const range = document.createRange();
-            range.selectNodeContents(e.currentTarget);
-            const selection = window.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
-          }}
-          onBlur={(e) => updateLabel(data.html ? e.currentTarget.innerHTML : e.currentTarget.textContent || "")}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !data.html) e.preventDefault();
           }}
@@ -1795,7 +1813,8 @@ function SmartEdge({
       )}
       {data?.label && (
         <EdgeLabelRenderer>
-          <div
+          <button
+            type="button"
             className="edge-label nodrag nopan"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px) rotate(${labelAngle}deg)`,
@@ -1836,13 +1855,9 @@ function SmartEdge({
                 lineHeight: data.labelLineHeight ?? 1.25,
               }}
             >
-              {data.labelHtml ? (
-                <span dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(data.label) }} />
-              ) : (
-                data.label
-              )}
+              {data.labelHtml ? <RichLabel html={data.label} /> : data.label}
             </span>
-          </div>
+          </button>
         </EdgeLabelRenderer>
       )}
     </>
@@ -2021,6 +2036,9 @@ function App() {
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = normalizedEmail ? md5(normalizedEmail) : "";
+  const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
+  const isAuthRoute = path === "/auth";
+  const isRootRoute = path === "/";
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
   const [remotePresentation, setRemotePresentation] = useState<{ id: string; project: Project | null; loading: boolean }>({ id: "", project: null, loading: false });
@@ -2049,16 +2067,21 @@ function App() {
   );
 
   useEffect(() => {
-    if (!isLoading && user && profileHash && (isRoot || isAuth || (profileId && profileId !== profileHash))) {
+    if (
+      !isLoading &&
+      user &&
+      profileHash &&
+      (isRootRoute || isAuthRoute || (redirectProfileId && redirectProfileId !== profileHash))
+    ) {
       window.history.replaceState({}, "", `/${profileHash}`);
       setPath(`/${profileHash}`);
       return;
     }
-    if (!isLoading && user && profileHash && profileId && profileId !== profileHash) {
+    if (!isLoading && user && profileHash && redirectProfileId && redirectProfileId !== profileHash) {
       window.history.replaceState({}, "", `/${profileHash}`);
       setPath(`/${profileHash}`);
     }
-  }, [isLoading, user?.id, profileHash]);
+  }, [isLoading, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId]);
   useEffect(() => {
     if (!isLoading) {
       setAuthTimedOut(false);
@@ -2077,7 +2100,7 @@ function App() {
       setProjects([]);
       setLoadedProject(null);
     }
-  }, [user?.id]);
+  }, [user?.id, user]);
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
@@ -2106,7 +2129,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [isLoading, user?.id, getAccessToken, signIn]);
+  }, [isLoading, user?.id, getAccessToken, user]);
   useEffect(() => {
     const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
     if (!routePresentationId || isLoading || !user) {
@@ -2187,7 +2210,7 @@ function App() {
       return;
     }
     setLoadedProject(project);
-  }, [isHome, projectId]);
+  }, [isHome, projectId, profileHash]);
   if (livePresentationId) return <LivePresentationView shareId={livePresentationId} />;
   if (/^\/view-archboard-dig\/?$/.test(path)) {
     const project = readViewProject(hash);
@@ -3369,6 +3392,13 @@ function HomeScreen({
     }
     finishProjectDrag();
   };
+  const moveDraggingProjectsToRoot = () => {
+    if (!draggingIds.length) return;
+    moveProjectsToWorkspace(draggingIds, null);
+    syncProjectsToRemote(draggingIds, null);
+    syncWorkspaces();
+    finishProjectDrag();
+  };
   const toggleProjectSelection = (id: string) => {
     setSelectedIds((current) => {
       const next = new Set(current);
@@ -3377,7 +3407,7 @@ function HomeScreen({
       return next;
     });
   };
-  const clearSelection = () => setSelectedIds(new Set());
+  const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
   const selectAllProjects = () => setSelectedIds(new Set(projects.map((project) => project.id)));
   const deleteSelectedProjects = () => {
     if (selectedProjects.length) setDialog({ type: "delete", projects: selectedProjects });
@@ -3431,7 +3461,7 @@ function HomeScreen({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dialog, moveDialog, openWorkspaceId, selectedProjects]);
+  }, [dialog, moveDialog, openWorkspaceId, selectedProjects, clearSelection]);
   useEffect(() => {
     if (!homeMenu) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -3890,7 +3920,8 @@ function HomeScreen({
           </>
         )}
         {draggingIds.length > 0 && draggingIds.some((id) => workspaceState.membership[id]) && (
-          <div
+          <button
+            type="button"
             className={`workspace-drop-zone ${dragOverRoot ? "over" : ""}`}
             onDragOver={(event) => {
               event.preventDefault();
@@ -3899,10 +3930,11 @@ function HomeScreen({
             }}
             onDragLeave={() => setDragOverRoot(false)}
             onDrop={(event) => dropProjects(event, null)}
+            onClick={moveDraggingProjectsToRoot}
           >
             Drop here to move {draggingIds.length === 1 ? "this project" : `${draggingIds.length} projects`} out of the
             workspace
-          </div>
+          </button>
         )}
         {projects.length === 0 && (
           <div className="project-empty">
@@ -3916,12 +3948,7 @@ function HomeScreen({
         )}
       </section>
       {openWorkspace && (
-        <div
-          className="project-dialog-backdrop workspace-popup-backdrop"
-          onMouseDown={(event) => event.target === event.currentTarget && setOpenWorkspaceId("")}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => dropProjects(event, null)}
-        >
+        <div className="project-dialog-backdrop workspace-popup-backdrop">
           <div className="workspace-popup" role="dialog" aria-modal="true" aria-label={openWorkspace.name}>
             <header className="workspace-popup-header">
               <span className="folder-glyph folder-glyph-small" aria-hidden="true" />
@@ -3985,7 +4012,8 @@ function HomeScreen({
             )}
             <div className="workspace-popup-body">
               {draggingIds.length > 0 && (
-                <div
+                <button
+                  type="button"
                   className={`workspace-drop-zone ${dragOverOut ? "over" : ""}`}
                   onDragOver={(event) => {
                     event.preventDefault();
@@ -3994,9 +4022,10 @@ function HomeScreen({
                   }}
                   onDragLeave={() => setDragOverOut(false)}
                   onDrop={(event) => dropProjects(event, null)}
+                  onClick={moveDraggingProjectsToRoot}
                 >
                   Drop here to move out of this workspace
-                </div>
+                </button>
               )}
               {openWorkspaceProjects.length > 0 ? (
                 <div className="project-grid">{openWorkspaceProjects.map(renderProjectCard)}</div>
@@ -4010,11 +4039,7 @@ function HomeScreen({
         </div>
       )}
       {homeMenu && (
-        <div
-          className="shape-context-menu home-context-menu"
-          style={{ left: homeMenu.x, top: homeMenu.y }}
-          onMouseDown={(event) => event.stopPropagation()}
-        >
+        <div className="shape-context-menu home-context-menu" style={{ left: homeMenu.x, top: homeMenu.y }}>
           {homeMenu.projectId ? (
             menuProject &&
             (() => {
@@ -4148,10 +4173,7 @@ function HomeScreen({
         </div>
       )}
       {moveDialog && (
-        <div
-          className="project-dialog-backdrop"
-          onMouseDown={(event) => event.target === event.currentTarget && setMoveDialog(null)}
-        >
+        <div className="project-dialog-backdrop">
           <div className="project-dialog" role="dialog" aria-modal="true">
             <span className="eyebrow">Workspace</span>
             <h2>
@@ -4214,10 +4236,7 @@ function HomeScreen({
         </div>
       )}
       {dialog && (
-        <div
-          className="project-dialog-backdrop"
-          onMouseDown={(event) => event.target === event.currentTarget && closeDialog()}
-        >
+        <div className="project-dialog-backdrop">
           <div className="project-dialog" role="dialog" aria-modal="true">
             <span className="eyebrow">{dialogEyebrow}</span>
             <h2>{dialogHeading}</h2>
@@ -4283,7 +4302,7 @@ function Editor({
   const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
   const chatRequestActive = useRef(false);
   const chatRequestEpoch = useRef(0);
-  const stopAssistantRequest = (reason?: string, updateUi = true) => {
+  const stopAssistantRequest = useCallback((reason?: string, updateUi = true) => {
     chatRequestEpoch.current += 1;
     if (updateUi && chatRequestActive.current) {
       chatRequestActive.current = false;
@@ -4302,13 +4321,13 @@ function Editor({
           setChatError(error instanceof Error ? error.message : "The assistant could not stop cleanly."),
         );
     }
-  };
+  }, []);
   useEffect(
     () => () => {
       stopAssistantRequest(undefined, false);
       void assistantRef.current?.close();
     },
-    [],
+    [stopAssistantRequest],
   );
   const state = useDiagram(),
     { snapshot, undo, redo, setDiagram } = state;
@@ -4318,7 +4337,7 @@ function Editor({
   const setReferenceImage = useDiagram((s) => s.setReferenceImage);
   useEffect(() => {
     setReferenceImage(project.referenceImage ?? null);
-  }, [project.id, project.referenceImage, setReferenceImage]);
+  }, [project.referenceImage, setReferenceImage]);
   const [referenceVisible, setReferenceVisible] = useState(true);
   const assistantDiagramRef = useRef({ nodes, edges, referenceImage, projectName: project.name });
   assistantDiagramRef.current = { nodes, edges, referenceImage, projectName: project.name };
@@ -4724,7 +4743,7 @@ function Editor({
     [codeFullscreen, setCodeFullscreen] = useState(false),
     [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: string; nodeIds: string[] } | null>(null),
     [codeHighlightId, setCodeHighlightId] = useState(""),
-    [codeEditorReady, setCodeEditorReady] = useState(0);
+    [_codeEditorReady, setCodeEditorReady] = useState(0);
   const reactFlow = useReactFlow(),
     canvas = useRef<HTMLDivElement>(null),
     dropRef = useRef(false),
@@ -4839,20 +4858,20 @@ function Editor({
   const liveShareIframe = liveShareUrl
     ? `<iframe src="${liveShareUrl}" title="${escapeHtmlAttribute(`${project.name} — Archboard presentation`)}" width="960" height="600" loading="lazy" allowfullscreen style="border:0;width:100%;height:600px"></iframe>`
     : "";
-  const undoDiagram = () => {
+  const undoDiagram = useCallback(() => {
     const previous = undo();
     if (previous) {
       setNodes(previous.nodes);
       setEdges(previous.edges);
     }
-  };
-  const redoDiagram = () => {
+  }, [undo, setNodes, setEdges]);
+  const redoDiagram = useCallback(() => {
     const next = redo();
     if (next) {
       setNodes(next.nodes);
       setEdges(next.edges);
     }
-  };
+  }, [redo, setNodes, setEdges]);
   const saveProjectName = () => {
     const name = nameDraft.trim();
     if (name) {
@@ -4865,45 +4884,51 @@ function Editor({
     closeActiveProject();
     navigate(profileHash ? `/${profileHash}` : "/");
   };
-  const applyLayerSelection = (ids: string[], primary: string) => {
-    const selected = new Set(ids);
-    setSelectedId(primary);
-    setNodes((items) =>
-      items.map((item) =>
-        item.selected === selected.has(item.id) ? item : { ...item, selected: selected.has(item.id) },
-      ),
-    );
-    setEdges((items) =>
-      items.map((item) =>
-        item.selected === selected.has(item.id) ? item : { ...item, selected: selected.has(item.id) },
-      ),
-    );
-  };
-  const selectLayer = (id: string, options: { toggle: boolean; range: boolean; order: string[] }) => {
-    const selectedNow = new Set([
-      ...nodes.filter((item) => item.selected).map((item) => item.id),
-      ...edges.filter((item) => item.selected).map((item) => item.id),
-    ]);
-    if (options.range && layerAnchor.current) {
-      const from = options.order.indexOf(layerAnchor.current),
-        to = options.order.indexOf(id);
-      if (from >= 0 && to >= 0) {
-        const [start, end] = from <= to ? [from, to] : [to, from];
-        applyLayerSelection(options.order.slice(start, end + 1), id);
+  const applyLayerSelection = useCallback(
+    (ids: string[], primary: string) => {
+      const selected = new Set(ids);
+      setSelectedId(primary);
+      setNodes((items) =>
+        items.map((item) =>
+          item.selected === selected.has(item.id) ? item : { ...item, selected: selected.has(item.id) },
+        ),
+      );
+      setEdges((items) =>
+        items.map((item) =>
+          item.selected === selected.has(item.id) ? item : { ...item, selected: selected.has(item.id) },
+        ),
+      );
+    },
+    [setNodes, setEdges],
+  );
+  const selectLayer = useCallback(
+    (id: string, options: { toggle: boolean; range: boolean; order: string[] }) => {
+      const selectedNow = new Set([
+        ...nodes.filter((item) => item.selected).map((item) => item.id),
+        ...edges.filter((item) => item.selected).map((item) => item.id),
+      ]);
+      if (options.range && layerAnchor.current) {
+        const from = options.order.indexOf(layerAnchor.current),
+          to = options.order.indexOf(id);
+        if (from >= 0 && to >= 0) {
+          const [start, end] = from <= to ? [from, to] : [to, from];
+          applyLayerSelection(options.order.slice(start, end + 1), id);
+          return;
+        }
+      }
+      if (options.toggle) {
+        const next = new Set(selectedNow);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        layerAnchor.current = id;
+        applyLayerSelection([...next], next.has(id) ? id : next.has(selectedId) ? selectedId : ([...next][0] ?? ""));
         return;
       }
-    }
-    if (options.toggle) {
-      const next = new Set(selectedNow);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
       layerAnchor.current = id;
-      applyLayerSelection([...next], next.has(id) ? id : next.has(selectedId) ? selectedId : ([...next][0] ?? ""));
-      return;
-    }
-    layerAnchor.current = id;
-    applyLayerSelection([id], id);
-  };
+      applyLayerSelection([id], id);
+    },
+    [nodes, edges, applyLayerSelection, selectedId],
+  );
   useEffect(() => {
     const host = document.createElement("div");
     host.className = "layers-float-host";
@@ -4922,23 +4947,7 @@ function Editor({
       });
     };
   }, []);
-  useEffect(() => {
-    layerRoot.current?.render(
-      <LayerView
-        nodes={nodes}
-        edges={edges}
-        selectedIds={
-          new Set([
-            ...nodes.filter((item) => item.selected).map((item) => item.id),
-            ...edges.filter((item) => item.selected).map((item) => item.id),
-          ])
-        }
-        select={selectLayer}
-        moveToFrame={moveNodeToFrame}
-      />,
-    );
-  }, [nodes, edges]);
-  const diagramJson = () => JSON.stringify({ nodes, edges }, null, 2);
+  const diagramJson = useCallback(() => JSON.stringify({ nodes, edges }, null, 2), [nodes, edges]);
   const mermaidDiagram = () => {
     const safeMermaidId = (id: string, index: number) => {
       const clean = id.replace(/[^A-Za-z0-9_]/g, "_");
@@ -5070,7 +5079,7 @@ function Editor({
       setCodeDraft(diagramJson());
       setCodeError("");
     }
-  }, [leftTab]);
+  }, [leftTab, diagramJson]);
   useEffect(() => {
     if (leftTab !== "code" || !codeHighlightId || !codeEditorRef.current) return;
     const marker = `"id": "${codeHighlightId}"`;
@@ -5130,7 +5139,7 @@ function Editor({
         },
       ]);
     });
-  }, [leftTab, codeDraft, codeHighlightId, codeEditorReady]);
+  }, [leftTab, codeHighlightId]);
   const startPanelResize = (side: "left" | "right", event: React.PointerEvent) => {
     event.preventDefault();
     const start = event.clientX,
@@ -5199,7 +5208,7 @@ function Editor({
                   : kind === "line"
                     ? 32
                     : 76;
-      const frame = kind === "container" ? undefined : frameAt(position, width, height);
+      const frame = kind === "container" ? undefined : findContainingFrame(nodes, position, width, height);
       snapshot();
       const id = `${kind}-${Date.now()}`;
       setNodes((ns) => [
@@ -5221,7 +5230,7 @@ function Editor({
     surface.addEventListener("dragover", (event) => event.preventDefault());
     surface.addEventListener("drop", onDrop);
     return () => surface.removeEventListener("drop", onDrop);
-  }, [nodes, reactFlow, setNodes, snapshot]);
+  }, [reactFlow, setNodes, snapshot, nodes]);
   useEffect(() => {
     setDiagram(nodes, edges);
     saveActiveDiagram(project.id, nodes, edges);
@@ -5234,53 +5243,56 @@ function Editor({
     }, 600);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
-  const deleteDiagramObjects = (nodeIds: string[], edgeIds: string[]) => {
-    if (!nodeIds.length && !edgeIds.length) return;
-    snapshot();
-    const removed = new Set(nodeIds);
-    setNodes((items) => {
-      const absolute = (node: Node<NodeData>, seen = new Set<string>()): { x: number; y: number } => {
-        const parent = node.parentId ? items.find((item) => item.id === node.parentId) : undefined;
-        if (!parent || seen.has(node.id)) return node.position;
-        seen.add(node.id);
-        const point = absolute(parent, seen);
-        return { x: point.x + node.position.x, y: point.y + node.position.y };
-      };
-      const hasRemovedAncestor = (node: Node<NodeData>) => {
-        const seen = new Set<string>();
-        let parentId = node.parentId;
-        while (parentId && !seen.has(parentId)) {
-          if (removed.has(parentId)) return true;
-          seen.add(parentId);
-          parentId = items.find((item) => item.id === parentId)?.parentId;
-        }
-        return false;
-      };
-      return items
-        .map((item) =>
-          hasRemovedAncestor(item)
-            ? { ...item, parentId: undefined, extent: undefined, position: absolute(item) }
-            : item,
-        )
-        .filter((item) => !removed.has(item.id));
-    });
-    setEdges((items) =>
-      items.filter((edge) => !edgeIds.includes(edge.id) && !removed.has(edge.source) && !removed.has(edge.target)),
-    );
-    setSelectedId("");
-  };
-  const deleteSelected = () => {
+  const deleteDiagramObjects = useCallback(
+    (nodeIds: string[], edgeIds: string[]) => {
+      if (!nodeIds.length && !edgeIds.length) return;
+      snapshot();
+      const removed = new Set(nodeIds);
+      setNodes((items) => {
+        const absolute = (node: Node<NodeData>, seen = new Set<string>()): { x: number; y: number } => {
+          const parent = node.parentId ? items.find((item) => item.id === node.parentId) : undefined;
+          if (!parent || seen.has(node.id)) return node.position;
+          seen.add(node.id);
+          const point = absolute(parent, seen);
+          return { x: point.x + node.position.x, y: point.y + node.position.y };
+        };
+        const hasRemovedAncestor = (node: Node<NodeData>) => {
+          const seen = new Set<string>();
+          let parentId = node.parentId;
+          while (parentId && !seen.has(parentId)) {
+            if (removed.has(parentId)) return true;
+            seen.add(parentId);
+            parentId = items.find((item) => item.id === parentId)?.parentId;
+          }
+          return false;
+        };
+        return items
+          .map((item) =>
+            hasRemovedAncestor(item)
+              ? { ...item, parentId: undefined, extent: undefined, position: absolute(item) }
+              : item,
+          )
+          .filter((item) => !removed.has(item.id));
+      });
+      setEdges((items) =>
+        items.filter((edge) => !edgeIds.includes(edge.id) && !removed.has(edge.source) && !removed.has(edge.target)),
+      );
+      setSelectedId("");
+    },
+    [snapshot, setNodes, setEdges],
+  );
+  const deleteSelected = useCallback(() => {
     const selectedNodes = nodes.filter((n) => n.selected || n.id === selectedId).map((n) => n.id),
       selectedEdges = edges.filter((e) => e.selected || e.id === selectedId).map((e) => e.id);
     deleteDiagramObjects(selectedNodes, selectedEdges);
-  };
-  const deleteShapes = (ids: string[]) => deleteDiagramObjects(ids, []);
+  }, [nodes, edges, selectedId, deleteDiagramObjects]);
+  const deleteShapes = useCallback((ids: string[]) => deleteDiagramObjects(ids, []), [deleteDiagramObjects]);
   const clipboard = useRef<{
     nodes: Node<NodeData>[];
     edges: Edge<EdgeData>[];
   } | null>(null);
   const pasteStep = useRef(0);
-  const copySelectedShapes = (): string[] | null => {
+  const copySelectedShapes = useCallback((): string[] | null => {
     const ids = new Set(nodes.filter((node) => node.selected || node.id === selectedId).map((node) => node.id));
     if (!ids.size) return null;
     let expanded = true;
@@ -5312,8 +5324,8 @@ function Editor({
     };
     pasteStep.current = 0;
     return [...ids];
-  };
-  const pasteShapes = () => {
+  }, [nodes, edges, selectedId]);
+  const pasteShapes = useCallback(() => {
     const payload = clipboard.current;
     if (!payload?.nodes.length) return;
     snapshot();
@@ -5326,7 +5338,7 @@ function Editor({
     });
     const pastedNodes: Node<NodeData>[] = payload.nodes.map((node) => {
       const parentId = node.parentId ? ids.get(node.parentId) : undefined;
-      const position = node.parentId && !parentId ? absolutePosition(node) : node.position;
+      const position = node.parentId && !parentId ? absoluteNodePosition(node, nodes) : node.position;
       return {
         ...node,
         id: required(ids.get(node.id), "Missing node id mapping"),
@@ -5348,7 +5360,7 @@ function Editor({
     setEdges((items) => [...items.map((item) => ({ ...item, selected: false })), ...pastedEdges]);
     setSelectedId(pastedNodes[0].id);
     setContextMenu(null);
-  };
+  }, [snapshot, setNodes, setEdges, nodes]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "z") {
@@ -5387,7 +5399,7 @@ function Editor({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, nodes, edges, redoDiagram, undoDiagram, snapshot]);
+  }, [redoDiagram, undoDiagram, copySelectedShapes, deleteSelected, deleteShapes, pasteShapes]);
   const selected = nodes.find((n) => n.id === selectedId),
     selectedEdge = edges.find((e) => e.id === selectedId);
   const availableTabs: InspectorTab[] = selectedEdge
@@ -5399,19 +5411,22 @@ function Editor({
   useEffect(() => {
     const node = inspectorScrollRef.current;
     if (node) node.scrollTop = inspectorScrollPositions.current[activeTab] ?? 0;
-  }, [activeTab, selectedId]);
-  const absolutePosition = (node: Node<NodeData>, allNodes = nodes): { x: number; y: number } => {
-    const parent = node.parentId ? allNodes.find((item) => item.id === node.parentId) : undefined;
-    if (!parent) return node.position;
-    const parentPosition = absolutePosition(parent, allNodes),
-      parentWidth = Number(parent.style?.width ?? parent.data.width ?? 330),
-      parentHeight = Number(parent.style?.height ?? parent.data.height ?? 220),
-      savedAsAbsolute = node.position.x > parentWidth || node.position.y > parentHeight;
-    return savedAsAbsolute
-      ? node.position
-      : { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
-  };
-  const getExportBounds = () => {
+  }, [activeTab]);
+  const absolutePosition = useCallback(
+    (node: Node<NodeData>, allNodes = nodes): { x: number; y: number } => {
+      const parent = node.parentId ? allNodes.find((item) => item.id === node.parentId) : undefined;
+      if (!parent) return node.position;
+      const parentPosition = absolutePosition(parent, allNodes),
+        parentWidth = Number(parent.style?.width ?? parent.data.width ?? 330),
+        parentHeight = Number(parent.style?.height ?? parent.data.height ?? 220),
+        savedAsAbsolute = node.position.x > parentWidth || node.position.y > parentHeight;
+      return savedAsAbsolute
+        ? node.position
+        : { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
+    },
+    [nodes],
+  );
+  const getExportBounds = useCallback(() => {
     const items = nodes.map((node) => ({
       position: absolutePosition(node),
       width: Number(node.style?.width ?? node.data.width ?? 170),
@@ -5442,21 +5457,24 @@ function Editor({
     }
 
     return { minX, minY, maxX, maxY };
-  };
-  const frameAt = (position: { x: number; y: number }, width: number, height: number, ignoredId?: string) =>
-    nodes.find((frame) => {
-      if (frame.data.kind !== "container" || frame.id === ignoredId) return false;
-      const framePosition = absolutePosition(frame);
-      const frameWidth = Number(frame.style?.width ?? frame.data.width ?? 330),
-        frameHeight = Number(frame.style?.height ?? frame.data.height ?? 220);
-      const overlaps =
-        position.x < framePosition.x + frameWidth &&
-        position.x + width > framePosition.x &&
-        position.y < framePosition.y + frameHeight &&
-        position.y + height > framePosition.y;
-      return overlaps;
-    });
-  const arrangeFrame = (frameId: string, items: Node<NodeData>[]) => {
+  }, [nodes, absolutePosition, reactFlow]);
+  const frameAt = useCallback(
+    (position: { x: number; y: number }, width: number, height: number, ignoredId?: string) =>
+      nodes.find((frame) => {
+        if (frame.data.kind !== "container" || frame.id === ignoredId) return false;
+        const framePosition = absolutePosition(frame);
+        const frameWidth = Number(frame.style?.width ?? frame.data.width ?? 330),
+          frameHeight = Number(frame.style?.height ?? frame.data.height ?? 220);
+        const overlaps =
+          position.x < framePosition.x + frameWidth &&
+          position.x + width > framePosition.x &&
+          position.y < framePosition.y + frameHeight &&
+          position.y + height > framePosition.y;
+        return overlaps;
+      }),
+    [nodes, absolutePosition],
+  );
+  const arrangeFrame = useCallback((frameId: string, items: Node<NodeData>[]) => {
     const frame = items.find((item) => item.id === frameId),
       children = items.filter((item) => item.parentId === frameId && item.data.kind !== "container");
     if (!frame || !children.length) return items;
@@ -5489,7 +5507,7 @@ function Editor({
             },
           };
     });
-  };
+  }, []);
   useEffect(() => {
     let next = nodes,
       changed = false,
@@ -5532,30 +5550,51 @@ function Editor({
       next = arrangeFrame(frameId, next);
     });
     if (changed) setNodes(next);
-  }, [nodes]);
-  const moveNodeToFrame = (nodeId: string, frameId?: string) => {
-    const node = nodes.find((item) => item.id === nodeId),
-      frame = frameId ? nodes.find((item) => item.id === frameId && item.data.kind === "container") : undefined;
-    if (!node || node.data.kind === "container" || node.parentId === frameId) return;
-    const absolute = absolutePosition(node),
-      framePosition = frame ? absolutePosition(frame) : undefined;
-    snapshot();
-    setNodes((items) => {
-      let next = items.map((item) =>
-        item.id === nodeId
-          ? {
-              ...item,
-              parentId: frame?.id,
-              extent: frame ? ("parent" as const) : undefined,
-              position: framePosition ? { x: absolute.x - framePosition.x, y: absolute.y - framePosition.y } : absolute,
-            }
-          : item,
-      );
-      if (frame) next = arrangeFrame(frame.id, next);
-      if (node.parentId) next = arrangeFrame(node.parentId, next);
-      return next;
-    });
-  };
+  }, [nodes, setNodes, arrangeFrame, absolutePosition]);
+  const moveNodeToFrame = useCallback(
+    (nodeId: string, frameId?: string) => {
+      const node = nodes.find((item) => item.id === nodeId),
+        frame = frameId ? nodes.find((item) => item.id === frameId && item.data.kind === "container") : undefined;
+      if (!node || node.data.kind === "container" || node.parentId === frameId) return;
+      const absolute = absolutePosition(node),
+        framePosition = frame ? absolutePosition(frame) : undefined;
+      snapshot();
+      setNodes((items) => {
+        let next = items.map((item) =>
+          item.id === nodeId
+            ? {
+                ...item,
+                parentId: frame?.id,
+                extent: frame ? ("parent" as const) : undefined,
+                position: framePosition
+                  ? { x: absolute.x - framePosition.x, y: absolute.y - framePosition.y }
+                  : absolute,
+              }
+            : item,
+        );
+        if (frame) next = arrangeFrame(frame.id, next);
+        if (node.parentId) next = arrangeFrame(node.parentId, next);
+        return next;
+      });
+    },
+    [nodes, absolutePosition, snapshot, setNodes, arrangeFrame],
+  );
+  useEffect(() => {
+    layerRoot.current?.render(
+      <LayerView
+        nodes={nodes}
+        edges={edges}
+        selectedIds={
+          new Set([
+            ...nodes.filter((item) => item.selected).map((item) => item.id),
+            ...edges.filter((item) => item.selected).map((item) => item.id),
+          ])
+        }
+        select={selectLayer}
+        moveToFrame={moveNodeToFrame}
+      />,
+    );
+  }, [nodes, edges, moveNodeToFrame, selectLayer]);
   const arrangeSelectedFrame = () => {
     if (selected?.data.kind !== "container") return;
     snapshot();
@@ -5614,7 +5653,7 @@ function Editor({
       });
       setSelectedId(id);
     },
-    [selected, setNodes, snapshot],
+    [selected, setNodes, snapshot, arrangeFrame, absolutePosition],
   );
   const onConnect = useCallback(
     (connection: Connection) => {
@@ -5940,7 +5979,15 @@ function Editor({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [exportOpen, exportTransparent, exportMargin, exportFormat, nodes, edges]);
+  }, [
+    exportOpen,
+    exportTransparent,
+    exportMargin,
+    exportFormat,
+    reactFlow.setViewport,
+    reactFlow.getViewport,
+    getExportBounds,
+  ]);
   useEffect(() => {
     if (exportOpen) return;
     const original = previewOriginalRef.current;
@@ -6717,11 +6764,7 @@ function Editor({
               </button>
             )}
             {contextMenu && (
-              <div
-                className="shape-context-menu"
-                style={{ left: contextMenu.x, top: contextMenu.y }}
-                onMouseDown={(event) => event.stopPropagation()}
-              >
+              <div className="shape-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
                 <button type="button" onClick={() => showNodeInCode(contextMenu.nodeId)}>
                   <FileJson size={14} /> Show in Code Pane
                 </button>
@@ -6966,10 +7009,7 @@ function Editor({
       </div>
       {exportOpen && (
         <>
-          <div
-            className="export-backdrop"
-            onMouseDown={(event) => event.target === event.currentTarget && setExportOpen(false)}
-          >
+          <div className="export-backdrop">
             <section className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
               <div className="export-dialog-head">
                 <div>
@@ -7288,10 +7328,7 @@ function Editor({
             </section>
           </div>
           {exportPreviewOpen && exportPreview && (
-            <div
-              className="export-preview-backdrop"
-              onMouseDown={(event) => event.target === event.currentTarget && setExportPreviewOpen(false)}
-            >
+            <div className="export-preview-backdrop">
               <section
                 className="export-preview-dialog"
                 role="dialog"
@@ -7348,10 +7385,7 @@ function Editor({
         </>
       )}
       {importOpen && (
-        <div
-          className="import-backdrop"
-          onMouseDown={(event) => event.target === event.currentTarget && setImportOpen(false)}
-        >
+        <div className="import-backdrop">
           <section className="import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title">
             <div className="import-dialog-head">
               <div>
@@ -7409,10 +7443,7 @@ function Editor({
         </div>
       )}
       {codeFullscreen && (
-        <div
-          className="code-fullscreen-backdrop"
-          onMouseDown={(event) => event.target === event.currentTarget && setCodeFullscreen(false)}
-        >
+        <div className="code-fullscreen-backdrop">
           <section className="code-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fullscreen-code-title">
             <header className="code-fullscreen-head">
               <div>
@@ -8204,7 +8235,7 @@ function IconStoreModal({
     };
   }, [visible, assetSvgs]);
   return (
-    <div className="icon-store-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="icon-store-backdrop">
       <section className="icon-store" role="dialog" aria-modal="true" aria-labelledby="icon-store-title">
         <header className="icon-store-head">
           <div>
@@ -8896,7 +8927,7 @@ function LayerView({
         .forEach(walk);
     return order;
   };
-  const selectRow = (event: React.MouseEvent, id: string) => {
+  const selectRow = (event: Pick<React.MouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
     select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey, order: visibleOrder() });
   };
   const renderLayer = (node: Node<NodeData>): React.ReactNode => {
@@ -8909,11 +8940,14 @@ function LayerView({
     const label = cleanLabel(node.data.label) || (node.data.kind === "line" ? "Line" : "Untitled");
     return (
       <div className="layer-node" key={node.id}>
-        <button
+        <div
+          role="treeitem"
+          tabIndex={0}
           className={`layer-row${selectedIds.has(node.id) ? " active" : ""}`}
-          type="button"
           title={label}
           draggable
+          aria-level={1}
+          aria-selected={selectedIds.has(node.id)}
           aria-expanded={children.length ? isExpanded : undefined}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = "move";
@@ -8934,29 +8968,46 @@ function LayerView({
             if (nodeId && nodeId !== node.id && node.data.kind === "container") moveToFrame(nodeId, node.id);
           }}
           onClick={(event) => selectRow(event, node.id)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              selectRow(event, node.id);
+            }
+            if (event.key === "ArrowRight" && children.length && !isExpanded) {
+              setExpanded((current) => ({ ...current, [node.id]: true }));
+            }
+            if (event.key === "ArrowLeft" && children.length && isExpanded) {
+              setExpanded((current) => ({ ...current, [node.id]: false }));
+            }
+          }}
         >
-          <span
-            className={`layer-caret${children.length ? "" : " empty"}`}
-            onClick={(event) => {
-              if (!children.length) return;
-              event.stopPropagation();
-              setExpanded((current) => ({ ...current, [node.id]: current[node.id] === false }));
-            }}
-          >
-            {children.length ? isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} /> : null}
-          </span>
+          {children.length > 0 ? (
+            <button
+              type="button"
+              className={`layer-caret${isExpanded ? "" : " collapsed"}`}
+              aria-label={`${isExpanded ? "Collapse" : "Expand"} ${label}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded((current) => ({ ...current, [node.id]: current[node.id] === false }));
+              }}
+            >
+              {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </button>
+          ) : (
+            <span className="layer-caret empty" aria-hidden="true" />
+          )}
           <span className={`layer-kind-icon ${node.data.kind}`}>
             <Icon size={13} strokeWidth={2.1} />
           </span>
           <span className="layer-name">{label}</span>
           <small>{node.data.kind === "container" ? "FRAME" : node.data.kind.toUpperCase()}</small>
-        </button>
+        </div>
         {children.length > 0 && isExpanded && <div className="layer-children">{children.map(renderLayer)}</div>}
       </div>
     );
   };
   return (
-    <div className="layers-float">
+    <div className="layers-float" role="tree" aria-label="Layers">
       <button
         className="layer-row layers-canvas-drop"
         type="button"

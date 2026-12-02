@@ -1,4 +1,3 @@
-import DOMPurify from "dompurify";
 import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 import { marked } from "marked";
 import {
@@ -12,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { RichMarkdown } from "./richText";
 
 export type ChatAttachment = {
   id: string;
@@ -87,9 +87,11 @@ function TooltipIconButton({
 }
 
 function AssistantMarkdown({ text }: { text: string }) {
-  const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false }) as string), [text]);
+  const html = useMemo(() => marked.parse(text, { async: false }) as string, [text]);
   return (
-    <div className="assistant-markdown" dangerouslySetInnerHTML={{ __html: html }} />
+    <div className="assistant-markdown">
+      <RichMarkdown html={html} />
+    </div>
   );
 }
 
@@ -294,7 +296,7 @@ export function AssistantChat({
     const viewport = viewportRef.current;
     if (!viewport) return;
     if (wasAtBottom.current) viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
-  }, [messages, busy]);
+  }, []);
 
   const handleFiles = async (files: FileList | File[]) => {
     const next: ChatAttachment[] = [];
@@ -343,6 +345,30 @@ export function AssistantChat({
     setDragActive(false);
     void handleFiles(event.dataTransfer.files);
   };
+  const onDropRef = useRef(onDrop);
+  onDropRef.current = onDrop;
+  useEffect(() => {
+    const onDragEnter = (event: globalThis.DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      setDragActive(true);
+    };
+    const onDragOver = (event: globalThis.DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const onDropDocument = (event: globalThis.DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      onDropRef.current(event as unknown as DragEvent);
+    };
+    document.addEventListener("dragenter", onDragEnter);
+    document.addEventListener("dragover", onDragOver);
+    document.addEventListener("drop", onDropDocument);
+    return () => {
+      document.removeEventListener("dragenter", onDragEnter);
+      document.removeEventListener("dragover", onDragOver);
+      document.removeEventListener("drop", onDropDocument);
+    };
+  }, []);
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || (!input.trim() && attachments.length === 0)) return;
@@ -357,18 +383,7 @@ export function AssistantChat({
 
   const suggestions = messages.length === 0 ? starterPrompts : followUpPrompts;
   return (
-    <div
-      className={`assistant-thread ${dragActive ? "drag-active" : ""}`}
-      onDragEnter={(event) => {
-        event.preventDefault();
-        setDragActive(true);
-      }}
-      onDragOver={(event) => event.preventDefault()}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragActive(false);
-      }}
-      onDrop={onDrop}
-    >
+    <div className={`assistant-thread ${dragActive ? "drag-active" : ""}`}>
       <div
         className="assistant-thread-viewport"
         ref={viewportRef}
