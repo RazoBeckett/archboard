@@ -11,14 +11,13 @@ const clientId = isDevelopment
 const redirectUri = isDevelopment
   ? ((import.meta.env.VITE_WORKOS_DEV_REDIRECT_URI as string | undefined) || `${window.location.origin}/callback`)
   : (import.meta.env.VITE_WORKOS_PROD_REDIRECT_URI as string | undefined) ||
-    "https://archboard-iota.vercel.app/callback";
+    `${window.location.origin}/callback`;
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found.");
 
 const isDev =
-  (import.meta.env.VITE_ARCHBOARD_ENVIRONMENT as string | undefined)?.toLowerCase() === "dev" ||
-  import.meta.env.DEV;
+  (import.meta.env.VITE_ARCHBOARD_ENVIRONMENT as string | undefined)?.trim().toLowerCase() === "dev";
 
 if (isDev) {
   createRoot(rootElement).render(
