@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { createEmulator, type Emulator } from "@workos/emulate";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
 import projectShareApi from "./api/project-share";
@@ -178,7 +178,13 @@ function chatgptCallbackDevServer(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const workosClientId = env.WORKOS_CLIENT_ID || env.VITE_WORKOS_CLIENT_ID;
+  return {
+  define: workosClientId
+    ? { "import.meta.env.VITE_WORKOS_CLIENT_ID": JSON.stringify(workosClientId) }
+    : {},
   plugins: [
     react(),
     workosEmulatorDevApi(),
@@ -190,4 +196,5 @@ export default defineConfig({
     chatgptCallbackDevServer(),
   ],
   build: { sourcemap: true },
+  };
 });

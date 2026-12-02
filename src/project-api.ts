@@ -22,8 +22,16 @@ export async function authenticatedProjectRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const token = await getAccessToken();
-  if (!token) throw Object.assign(new Error("Authentication is required."), { status: 401 });
+  let token: string | null = null;
+  try {
+    token = await getAccessToken();
+  } catch (error) {
+    throw Object.assign(
+      new Error(`Authentication failed before project request: ${error instanceof Error ? error.message : "could not obtain access token"}`),
+      { status: 401 },
+    );
+  }
+  if (!token) throw Object.assign(new Error("Authentication required: WorkOS returned no access token."), { status: 401 });
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
   if (init.body) headers.set("Content-Type", "application/json");
