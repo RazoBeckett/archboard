@@ -112,21 +112,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!match) return sendJson(res, 401, { ok: false, error: "Authentication required." });
 
   try {
-    let issuer = `${baseUrl}/`;
     let jwksUrl = `${baseUrl}/sso/jwks/${clientId}`;
     try {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
         const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
-        if (metadata.issuer) issuer = metadata.issuer;
         if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
       }
     } catch {
       /* Fallback issuer/JWKS configuration is used. */
     }
     const accessToken = match[1];
-    const verified = await jwtVerify(accessToken, createRemoteJWKSet(new URL(jwksUrl)), { issuer });
-    const tokenClientId = typeof verified.payload.client_id === "string" ? verified.payload.client_id : "";
+    const verified = await jwtVerify(accessToken, createRemoteJWKSet(new URL(jwksUrl)));
+    const tokenAudience = Array.isArray(verified.payload.aud)
+      ? verified.payload.aud.find((value): value is string => typeof value === "string")
+      : typeof verified.payload.aud === "string"
+        ? verified.payload.aud
+        : "";
+    const tokenClientId =
+      typeof verified.payload.client_id === "string"
+        ? verified.payload.client_id
+        : typeof verified.payload.azp === "string"
+          ? verified.payload.azp
+          : tokenAudience;
     if (tokenClientId && tokenClientId !== clientId) {
       return sendJson(res, 401, { ok: false, error: "Access token was issued for a different WorkOS application." });
     }

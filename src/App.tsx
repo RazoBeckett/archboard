@@ -2219,6 +2219,8 @@ function App() {
       ]);
     void (async () => {
       try {
+        const token = await getAccessToken();
+        if (!token) throw new Error("Authentication required: no WorkOS access token.");
         const remote = await deadline(listRemoteProjects(getAccessToken));
         if (cancelled) return;
         const summaries = remote.projects.map(remoteProjectSummary);
@@ -2433,7 +2435,10 @@ function App() {
     );
   }
   if (isProfilePage) {
-    const displayName = isDev ? "Local workspace" : "Archboard user";
+    const displayName = isDev
+      ? "Local workspace"
+      : [user?.firstName, user?.lastName].filter((value): value is string => Boolean(value)).join(" ").trim() ||
+        (typeof user?.email === "string" ? user.email.split("@")[0] : "Archboard user");
     return (
       <ProfileScreen
         userName={displayName}
@@ -2446,7 +2451,10 @@ function App() {
     );
   }
   if (isHome) {
-    const displayName = isDev ? "Local workspace" : "Archboard user";
+    const displayName = isDev
+      ? "Local workspace"
+      : [user?.firstName, user?.lastName].filter((value): value is string => Boolean(value)).join(" ").trim() ||
+        (typeof user?.email === "string" ? user.email.split("@")[0] : "Archboard user");
     return (
       <HomeScreen
         projects={projects}

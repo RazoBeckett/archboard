@@ -8,8 +8,9 @@ const isDevelopment = import.meta.env.DEV;
 const clientId = isDevelopment
   ? "client_01H000000000000000000000000"
   : (import.meta.env.VITE_WORKOS_CLIENT_ID as string);
-const redirectUri = isDevelopment
-  ? ((import.meta.env.VITE_WORKOS_DEV_REDIRECT_URI as string | undefined) || `${window.location.origin}/callback`)
+const isLocalPreview = !isDevelopment && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const redirectUri = isDevelopment || isLocalPreview
+  ? `${window.location.origin}/callback`
   : (import.meta.env.VITE_WORKOS_PROD_REDIRECT_URI as string | undefined) ||
     `${window.location.origin}/callback`;
 
