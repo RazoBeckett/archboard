@@ -267,7 +267,7 @@ function useCanvasWheelNavigation(
         event.deltaMode === 1 ? event.deltaY * 0.05 : event.deltaMode === 2 ? event.deltaY : event.deltaY * 0.002;
       const pinchLike = event.ctrlKey && Math.abs(event.deltaY) < 50;
       const zoomDelta = Math.max(-0.5, Math.min(0.5, baseDelta * (pinchLike ? 5 : 1)));
-      const nextZoom = clampZoom(current.zoom * Math.pow(2, -zoomDelta), minZoom, maxZoom);
+      const nextZoom = clampZoom(current.zoom * 2 ** -zoomDelta, minZoom, maxZoom);
       if (nextZoom === current.zoom) return;
       const worldX = (pointerX - current.x) / current.zoom;
       const worldY = (pointerY - current.y) / current.zoom;

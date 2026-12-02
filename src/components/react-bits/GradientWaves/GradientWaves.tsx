@@ -221,7 +221,7 @@ void main() {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 let probe: CanvasRenderingContext2D | null = null;
 
@@ -535,7 +535,7 @@ export default function GradientWaves({
           ((s.waveScale * s.waveRatio) / 3) * (1 + Math.abs(s.turbulence) / 23));
       const progress = introProgress(s, reduced);
       const shown = Math.min(1, progress / 0.22);
-      const crest = 160 * Math.pow(3 / 160, easeInOut(Math.max(0, (progress - 0.1) / 0.9)));
+      const crest = 160 * (3 / 160) ** easeInOut(Math.max(0, (progress - 0.1) / 0.9));
       const settle = clamp((progress - 0.75) / 0.25, 0, 1);
       gl.uniform3f(u.uIntro, shown * shown * (3 - 2 * shown), crest, 1 - settle * settle * (3 - 2 * settle));
       swellData.fill(0);
@@ -543,7 +543,7 @@ export default function GradientWaves({
       state.swells.forEach((swell, index) => {
         const age = state.clock - swell.at;
         const life = age / SWELL_SECONDS;
-        const envelope = (1 - Math.exp(-age / 0.25)) * Math.pow(1 - life, 1.6);
+        const envelope = (1 - Math.exp(-age / 0.25)) * (1 - life) ** 1.6;
         const lift = s.amplitude * SWELL_GAIN * envelope;
         swellData.set([swell.x - age * 12, swell.y, lift], index * 3);
         swellPeak = Math.max(swellPeak, lift);
