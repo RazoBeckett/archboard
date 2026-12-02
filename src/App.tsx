@@ -2110,6 +2110,12 @@ function App() {
   const { isLoading, isDev, user, signIn, signUp, signOut, getAccessToken } = useAppAuth();
   if (isDev) setProjectStorageScope("dev-user");
   const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
+    // Start with a clean PKCE callback state. Keep only Archboard's own return-state keys.
+    sessionStorage.removeItem("workos:code-verifier");
+    sessionStorage.removeItem("workos_organization_id");
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("workos-org-id:")) sessionStorage.removeItem(key);
+    }
     const currentPath = window.location.pathname;
     const returnTo =
       currentPath === "/callback" || currentPath === "/login"

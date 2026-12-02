@@ -38,6 +38,7 @@ if (isDev) {
       redirectUri={redirectUri}
       devMode={isDevelopment || undefined}
       onRedirectCallback={({ state }) => {
+        console.info("[Archboard auth] callback completed");
         const callbackState = state as { returnTo?: string } | undefined;
         const returnTo = callbackState?.returnTo || sessionStorage.getItem("archboard-post-auth-return") || "/";
         sessionStorage.removeItem("archboard-post-auth-return");
