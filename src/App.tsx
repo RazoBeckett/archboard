@@ -759,6 +759,17 @@ function compressProject(project: Project): ProjectSummary {
     compression: deflateCompress(JSON.stringify({ nodes: project.nodes, edges: project.edges })),
   };
 }
+function remoteProjectSummary(project: RemoteProject): ProjectSummary {
+  return {
+    id: project.id,
+    name: project.name,
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+    presentation: project.presentation,
+    nodeCount: project.nodeCount,
+    compression: project.compression,
+  };
+}
 function migrateLegacySummary(summary: LegacyProjectSummary): ProjectSummary | null {
   try {
     return {
@@ -1504,6 +1515,7 @@ function App() {
   const [remoteReady, setRemoteReady] = useState(false);
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [remotePresentation, setRemotePresentation] = useState<{ id: string; project: Project | null; loading: boolean }>({ id: "", project: null, loading: false });
   const handleSignOut = useCallback(async () => {
     clearProjectStorage(user?.id ?? null);
     setProjectStorageScope(null);
@@ -1570,15 +1582,7 @@ function App() {
       try {
         const remote = await deadline(listRemoteProjects(getAccessToken));
         if (cancelled) return;
-        const summaries = remote.projects.map((project): ProjectSummary => ({
-          id: project.id,
-          name: project.name,
-          createdAt: project.createdAt,
-          updatedAt: project.updatedAt,
-          presentation: project.presentation,
-          nodeCount: project.nodeCount,
-          compression: project.compression,
-        }));
+        const summaries = remote.projects.map(remoteProjectSummary);
         writeProjectSummaries(summaries);
         setProjects(summaries);
         setRemoteError("");
@@ -1592,6 +1596,32 @@ function App() {
     })();
     return () => { cancelled = true; };
   }, [isLoading, user?.id, getAccessToken, signIn]);
+  useEffect(() => {
+    const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
+    if (!routePresentationId || isLoading || !user) {
+      setRemotePresentation({ id: "", project: null, loading: false });
+      return;
+    }
+    if (readProject(routePresentationId)) {
+      setRemotePresentation({ id: routePresentationId, project: null, loading: false });
+      return;
+    }
+
+    let cancelled = false;
+    setRemotePresentation({ id: routePresentationId, project: null, loading: true });
+    void listRemoteProjects(getAccessToken).then((remote) => {
+      if (cancelled) return;
+      const summary = remote.projects.find((project) => project.id === routePresentationId);
+      setRemotePresentation({
+        id: routePresentationId,
+        project: summary ? decompressProject(remoteProjectSummary(summary)) : null,
+        loading: false,
+      });
+    }).catch(() => {
+      if (!cancelled) setRemotePresentation({ id: routePresentationId, project: null, loading: false });
+    });
+    return () => { cancelled = true; };
+  }, [path, isLoading, user?.id, getAccessToken]);
   useEffect(() => {
     const onPopState = () => { setPath(window.location.pathname); setHash(window.location.hash); setProjects(readProjectSummaries(false)); };
     const onHashChange = () => setHash(window.location.hash);
@@ -1637,7 +1667,14 @@ function App() {
     return project ? <ReactFlowProvider><PresentationView project={project} showExit={false} showToolbar={project.presentation === true} /></ReactFlowProvider> : <div className="presentation-missing">No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and auth_token.</div>;
   }
   if (presentationId) {
-    const project = readProject(presentationId);
+    const localProject = readProject(presentationId);
+    const project = localProject ?? (remotePresentation.id === presentationId ? remotePresentation.project : null);
+    if (isLoading || (user && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))) {
+      return <div className="auth-loading"><span>Loading presentation…</span></div>;
+    }
+    if (!user) {
+      return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" onClick={() => startAuth("sign-in")}>Sign in</button></div></section></main>;
+    }
     return project ? <ReactFlowProvider><PresentationView project={project} /></ReactFlowProvider> : <div className="presentation-missing">Project not found.</div>;
   }
   if (isLoading) {
