@@ -2112,7 +2112,9 @@ function App() {
   const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
     const currentPath = window.location.pathname;
     const returnTo =
-      currentPath === "/callback" ? "/auth" : `${currentPath}${window.location.search}${window.location.hash}`;
+      currentPath === "/callback" || currentPath === "/login"
+        ? "/"
+        : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
     if (profileHash) sessionStorage.setItem("archboard-profile-hash", profileHash);
     const authOptions = { state: { returnTo }, ...options };
@@ -2129,7 +2131,7 @@ function App() {
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = isDev ? md5("dev@localhost") : (normalizedEmail ? md5(normalizedEmail) : "");
   const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
-  const isAuthRoute = path === "/auth" || path === "/login";
+  const isAuthRoute = path === "/auth";
   const isRootRoute = path === "/";
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
@@ -2160,14 +2162,10 @@ function App() {
 
   useEffect(() => {
     if (isDev) return;
+    if (window.location.pathname === "/callback") return;
     if (!isLoading && user && isAuthRoute) {
       window.history.replaceState({}, "", "/");
       setPath("/");
-      return;
-    }
-    if (!isLoading && path === "/login") {
-      sessionStorage.setItem("archboard-post-auth-return", "/");
-      void signIn({ state: { returnTo: "/" } });
       return;
     }
     if (
@@ -2184,7 +2182,7 @@ function App() {
       window.history.replaceState({}, "", `/${profileHash}`);
       setPath(`/${profileHash}`);
     }
-  }, [isLoading, isDev, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId, path, signIn]);
+  }, [isLoading, isDev, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId]);
   useEffect(() => {
     if (!isLoading) {
       setAuthTimedOut(false);
@@ -2287,7 +2285,7 @@ function App() {
   const presentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1];
   const livePresentationId = path.match(/^\/live\/presentation\/([^/]+)\/?$/)?.[1] ?? null;
   const profileId = !hashedProjectRoute ? path.match(/^\/([a-f0-9]{32})\/?$/)?.[1] : undefined;
-  const isAuth = path === "/auth";
+  const isAuth = path === "/auth" || path === "/login";
   const isRoot = path === "/";
   const isProfilePage = path === "/profile";
   const isHome =

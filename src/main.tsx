@@ -41,7 +41,12 @@ if (isDev) {
         const returnTo = callbackState?.returnTo || sessionStorage.getItem("archboard-post-auth-return") || "/";
         sessionStorage.removeItem("archboard-post-auth-return");
         const safeReturn =
-          returnTo.startsWith("/") && !returnTo.startsWith("//") && returnTo !== "/callback" ? returnTo : "/auth";
+          returnTo.startsWith("/") &&
+          !returnTo.startsWith("//") &&
+          returnTo !== "/callback" &&
+          returnTo !== "/login"
+            ? returnTo
+            : "/";
         const callbackHash = sessionStorage.getItem("archboard-profile-hash");
         const postAuthPath = callbackHash ? `/${callbackHash}` : safeReturn;
         sessionStorage.removeItem("archboard-profile-hash");
