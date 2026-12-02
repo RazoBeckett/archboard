@@ -54,6 +54,7 @@ if (isDev) {
         window.history.replaceState({}, "", postAuthPath);
         window.dispatchEvent(new PopStateEvent("popstate"));
       }}
+      refreshBufferInterval={0}
       onRefreshFailure={() => {
         // Do not trigger a redirect loop. The unauthenticated UI will offer sign-in.
       }}
