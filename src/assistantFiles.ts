@@ -339,7 +339,11 @@ class VolumeFs implements FileSystem {
     if (!f.ok) return f;
     const data = concat(f.value.chunks);
     // read at start: a file that grew from many appends is stored again as one piece
-    if (f.value.chunks.length > 1) await this.#change((change, apply) => this.#put(change, apply, norm(path), data));
+    if (f.value.chunks.length > 1)
+      await this.#change((change, apply) => {
+        this.#put(change, apply, norm(path), data);
+        return undefined;
+      });
     return fileOk(data);
   }
   async readTextFile(path: string, context: Context) {
@@ -359,7 +363,10 @@ class VolumeFs implements FileSystem {
     return this.#change((change, apply) => {
       if (this.#files.get(p)?.kind === "directory")
         return new FileError("is_directory", `Is a directory: ${path}`, path);
-      return this.#parentMissing(p) ?? this.#put(change, apply, p, data);
+      const missing = this.#parentMissing(p);
+      if (missing) return missing;
+      this.#put(change, apply, p, data);
+      return undefined;
     });
   }
   appendFile(path: string, content: string | Uint8Array, _context: Context) {
@@ -367,10 +374,18 @@ class VolumeFs implements FileSystem {
       data = bytes(content);
     return this.#change((change, apply) => {
       const f = this.#files.get(p);
-      if (!f) return this.#parentMissing(p) ?? this.#put(change, apply, p, data);
+      if (!f) {
+        const missing = this.#parentMissing(p);
+        if (missing) return missing;
+        this.#put(change, apply, p, data);
+        return undefined;
+      }
       if (f.kind !== "file") return new FileError("is_directory", `Is a directory: ${path}`, path);
       if (!data.length) return undefined;
-      if (f.chunks.length + 1 >= MAX_CHUNKS) return this.#put(change, apply, p, concat([...f.chunks, data]));
+      if (f.chunks.length + 1 >= MAX_CHUNKS) {
+        this.#put(change, apply, p, concat([...f.chunks, data]));
+        return undefined;
+      }
       const next: LoadedFile = { kind: "file", mtimeMs: now(), chunks: [...f.chunks, data] };
       change.chunks.push({ path: p, n: f.chunks.length, data });
       change.files.set(p, this.#meta(next));
