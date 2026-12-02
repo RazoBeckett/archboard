@@ -34,6 +34,11 @@ export async function authenticatedProjectRequest<T>(
   if (!token) throw Object.assign(new Error("Authentication required: WorkOS returned no access token."), { status: 401 });
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
+  console.debug("[Archboard auth] project request", {
+    path,
+    tokenPresent: token.length > 0,
+    tokenPrefix: token.slice(0, 12),
+  });
   if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(path, { ...init, headers });
   const payload = (await response
