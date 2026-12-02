@@ -6,7 +6,8 @@ type AssistantModule = typeof import("./assistantAgent");
 type Selection = { provider: AssistantProvider; model: string };
 
 const providers: AssistantProvider[] = ["openai", "anthropic", "groq"];
-const providerName = (provider: AssistantProvider) => provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
+const providerName = (provider: AssistantProvider) =>
+  provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
 const emptyModels = (): Record<AssistantProvider, string[]> => ({ openai: [], anthropic: [], groq: [] });
 const emptyKeys = (): Record<AssistantProvider, boolean> => ({ openai: false, anthropic: false, groq: false });
 const emptyDrafts = (): Record<AssistantProvider, string> => ({ openai: "", anthropic: "", groq: "" });
@@ -27,7 +28,7 @@ async function callbackHelperAt(url: string) {
       signal: controller.signal,
     });
     if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return "";
-    const data = await response.json() as { available?: unknown; redirectUri?: unknown };
+    const data = (await response.json()) as { available?: unknown; redirectUri?: unknown };
     if (data.available !== true || typeof data.redirectUri !== "string") return "";
     const redirect = new URL(data.redirectUri);
     if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") return "";
@@ -43,9 +44,9 @@ async function discoverChatGPTCallbackHelper() {
   const sameOrigin = await callbackHelperAt(chatGPTCallbackStatusPath);
   if (sameOrigin) return sameOrigin;
   if (!isLocalHost(window.location.hostname)) return "";
-  const candidates = await Promise.all(chatGPTCallbackPorts.map((port) => (
-    callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)
-  )));
+  const candidates = await Promise.all(
+    chatGPTCallbackPorts.map((port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)),
+  );
   return candidates.find(Boolean) ?? "";
 }
 
@@ -72,7 +73,11 @@ export function AssistantSettings({
 }) {
   const moduleRef = useRef<AssistantModule | null>(null);
   const [models, setModels] = useState<Record<AssistantProvider, string[]>>(emptyModels);
-  const [modelByProvider, setModelByProvider] = useState<Record<AssistantProvider, string>>({ openai: "", anthropic: "", groq: "" });
+  const [modelByProvider, setModelByProvider] = useState<Record<AssistantProvider, string>>({
+    openai: "",
+    anthropic: "",
+    groq: "",
+  });
   const [savedKeys, setSavedKeys] = useState<Record<AssistantProvider, boolean>>(emptyKeys);
   const [keyDrafts, setKeyDrafts] = useState<Record<AssistantProvider, string>>(emptyDrafts);
   const [selectedProvider, setSelectedProvider] = useState<AssistantProvider>(activeProvider ?? "openai");
@@ -119,10 +124,12 @@ export function AssistantSettings({
         moduleRef.current = module;
         const lists = emptyModels();
         for (const provider of providers) lists[provider] = module.availableAssistantModels(provider);
-        const defaults = Object.fromEntries(providers.map((provider) => {
-          const stored = module.savedAssistantModel(provider);
-          return [provider, lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider)];
-        })) as Record<AssistantProvider, string>;
+        const defaults = Object.fromEntries(
+          providers.map((provider) => {
+            const stored = module.savedAssistantModel(provider);
+            return [provider, lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider)];
+          }),
+        ) as Record<AssistantProvider, string>;
         const connection = module.chatGPTConnection();
         const method = module.openAIAuthMethod();
         let openAIModels = lists.openai;
@@ -134,17 +141,23 @@ export function AssistantSettings({
               openAIModels = accountModels;
               if (!accountModels.includes(defaults.openai)) defaults.openai = accountModels[0];
             } else {
-              accountError = "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
+              accountError =
+                "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
             }
           } catch (reason) {
-            accountError = reason instanceof Error ? reason.message : "Couldn't load the models for this ChatGPT account.";
+            accountError =
+              reason instanceof Error ? reason.message : "Couldn't load the models for this ChatGPT account.";
           }
         }
         if (cancelled) return;
         const nextModels = { ...lists, openai: openAIModels };
         setModels(nextModels);
         setModelByProvider(defaults);
-        setSavedKeys(Object.fromEntries(providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))])) as Record<AssistantProvider, boolean>);
+        setSavedKeys(
+          Object.fromEntries(
+            providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))]),
+          ) as Record<AssistantProvider, boolean>,
+        );
         setChatGPTConnected(connection.connected);
         setChatGPTEmail(connection.email);
         setAuthMethod(method);
@@ -165,11 +178,17 @@ export function AssistantSettings({
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  useEffect(() => { if (activeProvider) setSelectedProvider(activeProvider); }, [activeProvider]);
-  useEffect(() => { if (activeModel) setSelectedModel(activeModel); }, [activeModel]);
+  useEffect(() => {
+    if (activeProvider) setSelectedProvider(activeProvider);
+  }, [activeProvider]);
+  useEffect(() => {
+    if (activeModel) setSelectedModel(activeModel);
+  }, [activeModel]);
 
   const notify = (selection: Selection) => {
     moduleRef.current?.saveAssistantProvider(selection.provider);
@@ -235,7 +254,10 @@ export function AssistantSettings({
     const timer = window.setInterval(() => {
       if (!helperRedirectRef.current) void discover();
     }, 1_200);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   // The identity provider may sever window.opener, so the same tab that the
@@ -245,17 +267,27 @@ export function AssistantSettings({
     let cancelled = false;
     const tick = async () => {
       try {
-        const response = await fetch("/__archboard/chatgpt-callback", { headers: { accept: "application/json" }, cache: "no-store" });
+        const response = await fetch("/__archboard/chatgpt-callback", {
+          headers: { accept: "application/json" },
+          cache: "no-store",
+        });
         if (!response.ok) return;
-        const data = await response.json() as { callback?: unknown };
+        const data = (await response.json()) as { callback?: unknown };
         const callback = data.callback as { url?: unknown } | null;
         if (cancelled || !callback || typeof callback.url !== "string") return;
         applyCallbackRef.current(callback.url);
-      } catch { /* transient polling failures are retried on the next tick */ }
+      } catch {
+        /* transient polling failures are retried on the next tick */
+      }
     };
-    const timer = window.setInterval(() => { void tick(); }, 900);
+    const timer = window.setInterval(() => {
+      void tick();
+    }, 900);
     void tick();
-    return () => { cancelled = true; window.clearInterval(timer); };
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [helperRedirect]);
 
   useEffect(() => {
@@ -263,7 +295,11 @@ export function AssistantSettings({
       const target = helperRedirectRef.current;
       if (!target) return;
       let origin = "";
-      try { origin = new URL(target).origin; } catch { return; }
+      try {
+        origin = new URL(target).origin;
+      } catch {
+        return;
+      }
       if (event.origin !== origin) return;
       const data = event.data as { type?: unknown; url?: unknown } | null;
       if (!data || data.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") return;
@@ -285,7 +321,11 @@ export function AssistantSettings({
   const applySignIn = async (redirectUrl: string) => {
     if (!pendingStateRef.current) return;
     let state = "";
-    try { state = new URL(redirectUrl).searchParams.get("state") ?? ""; } catch { return; }
+    try {
+      state = new URL(redirectUrl).searchParams.get("state") ?? "";
+    } catch {
+      return;
+    }
     if (state !== pendingStateRef.current || redirectUrl === handledCallbackRef.current) return;
     handledCallbackRef.current = redirectUrl;
     setFlowBusy(true);
@@ -293,7 +333,7 @@ export function AssistantSettings({
     setFlowNotice("Finishing sign-in…");
     setWaitingForBrowser(false);
     try {
-      const module = moduleRef.current ?? await import("./assistantAgent");
+      const module = moduleRef.current ?? (await import("./assistantAgent"));
       moduleRef.current = module;
       const result = await module.completeChatGPTSignIn(redirectUrl);
       popupRef.current?.close();
@@ -309,7 +349,9 @@ export function AssistantSettings({
       const accountModels = await module.availableChatGPTAssistantModels();
       if (!accountModels.length) {
         setModels((current) => ({ ...current, openai: [] }));
-        setError("You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.");
+        setError(
+          "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.",
+        );
         return;
       }
       const currentModel = modelByProviderRef.current.openai;
@@ -324,17 +366,21 @@ export function AssistantSettings({
       setFlowBusy(false);
     }
   };
-  applySignInRef.current = (url) => { void applySignIn(url); };
-  applyCallbackRef.current = (url) => { void applySignIn(url); };
+  applySignInRef.current = (url) => {
+    void applySignIn(url);
+  };
+  applyCallbackRef.current = (url) => {
+    void applySignIn(url);
+  };
 
   const prepareChatGPTSignIn = async () => {
     setFlowBusy(true);
     setError("");
     setFlowNotice("");
     try {
-      const module = moduleRef.current ?? await import("./assistantAgent");
+      const module = moduleRef.current ?? (await import("./assistantAgent"));
       moduleRef.current = module;
-      const discoveredRedirect = helperRedirectRef.current || await discoverChatGPTCallbackHelper();
+      const discoveredRedirect = helperRedirectRef.current || (await discoverChatGPTCallbackHelper());
       if (discoveredRedirect && !helperRedirectRef.current) setHelperRedirect(discoveredRedirect);
       const redirect = discoveredRedirect || module.defaultChatGPTSignInRedirect;
       const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
@@ -374,7 +420,9 @@ export function AssistantSettings({
     }
   };
 
-  const finishChatGPTSignIn = () => { void applySignIn(callbackUrl); };
+  const finishChatGPTSignIn = () => {
+    void applySignIn(callbackUrl);
+  };
 
   const disconnectChatGPT = () => {
     if (!moduleRef.current?.disconnectChatGPT()) {
@@ -386,7 +434,10 @@ export function AssistantSettings({
     setChatGPTEmail("");
     setAuthMethod("api_key");
     setFlowNotice("");
-    setModels((current) => ({ ...current, openai: moduleRef.current?.availableAssistantModels("openai") ?? current.openai }));
+    setModels((current) => ({
+      ...current,
+      openai: moduleRef.current?.availableAssistantModels("openai") ?? current.openai,
+    }));
     setModelByProvider((current) => ({ ...current, openai: fallback }));
     setAuthUrl("");
     setRedirectUri("");
@@ -410,61 +461,276 @@ export function AssistantSettings({
 
   const message = error || externalError || "";
   const usingChatGPT = selectedProvider === "openai" && authMethod === "chatgpt";
-  return <section className={`assistant-settings${className ? ` ${className}` : ""}`} aria-label="Assistant settings">
-    {onDone && <div className="assistant-settings-heading"><div><span className="eyebrow">Preferences</span><strong>Assistant settings</strong></div><button className="assistant-settings-done" onClick={onDone}>Done</button></div>}
-    <div className="assistant-settings-scroll">
+  return (
+    <section className={`assistant-settings${className ? ` ${className}` : ""}`} aria-label="Assistant settings">
+      {onDone && (
+        <div className="assistant-settings-heading">
+          <div>
+            <span className="eyebrow">Preferences</span>
+            <strong>Assistant settings</strong>
+          </div>
+          <button className="assistant-settings-done" onClick={onDone}>
+            Done
+          </button>
+        </div>
+      )}
+      <div className="assistant-settings-scroll">
         <section className="assistant-settings-section assistant-provider-section">
-          <div className="assistant-settings-title"><div><strong>Provider and model</strong><span>{loading ? "Loading…" : "Choose which model to use"}</span></div><span className="assistant-settings-count">{providers.length} providers</span></div>
+          <div className="assistant-settings-title">
+            <div>
+              <strong>Provider and model</strong>
+              <span>{loading ? "Loading…" : "Choose which model to use"}</span>
+            </div>
+            <span className="assistant-settings-count">{providers.length} providers</span>
+          </div>
           {providers.map((provider) => {
             const name = providerName(provider);
             const active = selectedProvider === provider;
-            return <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
-              <div className="assistant-provider-heading"><div><strong>{name}</strong><span className="assistant-provider-role">{active ? "Active provider" : "Available provider"}</span></div><span className={`assistant-key-status ${savedKeys[provider] ? "saved" : ""}`}><i />{savedKeys[provider] ? "Key saved" : "No key"}</span></div>
-              <div className="assistant-model-row"><label className="assistant-field-label">Model<select aria-label={`${name} model`} value={modelByProvider[provider]} disabled={loading || !models[provider].length} onChange={(event) => chooseModel(provider, event.target.value)}>{models[provider].map((model) => <option key={model} value={model}>{model}</option>)}</select></label>{!active && <button className="assistant-provider-use" onClick={() => chooseModel(provider, modelByProvider[provider])}>Use {name}</button>}</div>
-              {provider === "openai" && <div className="assistant-chatgpt-card">
-                <div className="assistant-chatgpt-heading"><div><strong>ChatGPT account</strong><span>{chatGPTConnected ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}` : "Use your ChatGPT plan without an API key"}</span></div><span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}><i />{chatGPTConnected ? "Connected" : "Not connected"}</span></div>
-                {chatGPTConnected ? <div className="assistant-chatgpt-actions">
-                  <button className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"} onClick={() => useOpenAIAuthMethod("chatgpt")}>{authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}</button>
-                  {authMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
-                  <button className="assistant-key-remove" onClick={disconnectChatGPT}>Disconnect</button>
-                </div> : <button className="assistant-chatgpt-connect" disabled={flowBusy} onClick={() => void prepareChatGPTSignIn()}>{flowBusy ? "Opening ChatGPT…" : "Sign in with ChatGPT"}</button>}
-                {flowNotice && <p className="assistant-chatgpt-success" role="status">{flowNotice}</p>}
-                {waitingForBrowser && <div className="assistant-chatgpt-waiting" role="status">
-                  <span className="assistant-chatgpt-spinner" aria-hidden="true" />
-                  <span>Approve access in the ChatGPT window.</span>
-                  <button type="button" onClick={() => { popupRef.current?.close(); popupRef.current = null; setWaitingForBrowser(false); setFlowNotice(""); }}>Use the redirect URL instead</button>
-                </div>}
-                {!chatGPTConnected && !authUrl && callbackServerChecked && (helperRedirect
-                  ? <p className="assistant-chatgpt-plan-note">ChatGPT opens in a small window and connects automatically. No copy and paste.</p>
-                  : <p className="assistant-chatgpt-plan-note">OpenAI only returns the sign-in to <code>127.0.0.1</code>. Start Archboard with <code>npm run dev</code> for automatic sign-in, or open the link below and paste the redirect URL.</p>)}
-                {authUrl && !waitingForBrowser && <div className="assistant-chatgpt-flow">
-                  <a className="assistant-chatgpt-link" href={authUrl} target="_blank" rel="noopener noreferrer">Continue with ChatGPT ↗</a>
-                  <p>{helperRedirect ? "If the sign-in window was blocked, approve access and use the redirect URL below as a fallback." : <>After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't load. That's expected — copy the full URL from its address bar, then paste it below.</>}</p>
-                  <label className="assistant-field-label">Redirect URL<input type="url" autoComplete="off" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} placeholder={`${redirectUri}?code=…&state=…`} /></label>
-                  <div className="assistant-chatgpt-paste">
-                    <button type="button" className="assistant-key-save" onClick={() => void pasteCallbackUrl()}>Paste from clipboard</button>
-                    <button type="button" className="assistant-key-save" disabled={flowBusy || !callbackUrl.trim()} onClick={() => void finishChatGPTSignIn()}>{flowBusy ? "Checking sign-in…" : "Finish sign-in"}</button>
+            return (
+              <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>
+                <div className="assistant-provider-heading">
+                  <div>
+                    <strong>{name}</strong>
+                    <span className="assistant-provider-role">{active ? "Active provider" : "Available provider"}</span>
                   </div>
-                </div>}
-                {chatGPTConnected && authMethod !== "api_key" && <p className="assistant-chatgpt-plan-note">OpenAI plan usage is included with your ChatGPT account. <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View usage</a></p>}
-              </div>}
-              <div className="assistant-api-key"><label className="assistant-field-label">API key<input aria-label={`${name} API key`} type="password" autoComplete="new-password" value={keyDrafts[provider]} onChange={(event) => setKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))} placeholder={savedKeys[provider] ? "Enter a new key to replace" : "Paste API key"} /></label>
-              <div className="assistant-provider-actions"><button className="assistant-key-save" disabled={!keyDrafts[provider].trim()} onClick={() => saveProviderKey(provider)}>{savedKeys[provider] ? "Replace key" : "Save key"}</button>{savedKeys[provider] && <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>Remove key</button>}{provider === "openai" && authMethod === "chatgpt" && savedKeys.openai && <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>Use API key</button>}{active && <span className="assistant-active-model">In use</span>}</div></div>
-            </div>;
+                  <span className={`assistant-key-status ${savedKeys[provider] ? "saved" : ""}`}>
+                    <i />
+                    {savedKeys[provider] ? "Key saved" : "No key"}
+                  </span>
+                </div>
+                <div className="assistant-model-row">
+                  <label className="assistant-field-label">
+                    Model
+                    <select
+                      aria-label={`${name} model`}
+                      value={modelByProvider[provider]}
+                      disabled={loading || !models[provider].length}
+                      onChange={(event) => chooseModel(provider, event.target.value)}
+                    >
+                      {models[provider].map((model) => (
+                        <option key={model} value={model}>
+                          {model}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {!active && (
+                    <button
+                      className="assistant-provider-use"
+                      onClick={() => chooseModel(provider, modelByProvider[provider])}
+                    >
+                      Use {name}
+                    </button>
+                  )}
+                </div>
+                {provider === "openai" && (
+                  <div className="assistant-chatgpt-card">
+                    <div className="assistant-chatgpt-heading">
+                      <div>
+                        <strong>ChatGPT account</strong>
+                        <span>
+                          {chatGPTConnected
+                            ? `Connected${chatGPTEmail ? ` as ${chatGPTEmail}` : ""}`
+                            : "Use your ChatGPT plan without an API key"}
+                        </span>
+                      </div>
+                      <span className={`assistant-key-status ${chatGPTConnected ? "saved" : ""}`}>
+                        <i />
+                        {chatGPTConnected ? "Connected" : "Not connected"}
+                      </span>
+                    </div>
+                    {chatGPTConnected ? (
+                      <div className="assistant-chatgpt-actions">
+                        <button
+                          className={authMethod === "chatgpt" ? "assistant-chatgpt-selected" : "assistant-provider-use"}
+                          onClick={() => useOpenAIAuthMethod("chatgpt")}
+                        >
+                          {authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}
+                        </button>
+                        {authMethod === "chatgpt" && <span className="assistant-active-model">In use</span>}
+                        <button className="assistant-key-remove" onClick={disconnectChatGPT}>
+                          Disconnect
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="assistant-chatgpt-connect"
+                        disabled={flowBusy}
+                        onClick={() => void prepareChatGPTSignIn()}
+                      >
+                        {flowBusy ? "Opening ChatGPT…" : "Sign in with ChatGPT"}
+                      </button>
+                    )}
+                    {flowNotice && (
+                      <p className="assistant-chatgpt-success" role="status">
+                        {flowNotice}
+                      </p>
+                    )}
+                    {waitingForBrowser && (
+                      <div className="assistant-chatgpt-waiting" role="status">
+                        <span className="assistant-chatgpt-spinner" aria-hidden="true" />
+                        <span>Approve access in the ChatGPT window.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            popupRef.current?.close();
+                            popupRef.current = null;
+                            setWaitingForBrowser(false);
+                            setFlowNotice("");
+                          }}
+                        >
+                          Use the redirect URL instead
+                        </button>
+                      </div>
+                    )}
+                    {!chatGPTConnected &&
+                      !authUrl &&
+                      callbackServerChecked &&
+                      (helperRedirect ? (
+                        <p className="assistant-chatgpt-plan-note">
+                          ChatGPT opens in a small window and connects automatically. No copy and paste.
+                        </p>
+                      ) : (
+                        <p className="assistant-chatgpt-plan-note">
+                          OpenAI only returns the sign-in to <code>127.0.0.1</code>. Start Archboard with{" "}
+                          <code>npm run dev</code> for automatic sign-in, or open the link below and paste the redirect
+                          URL.
+                        </p>
+                      ))}
+                    {authUrl && !waitingForBrowser && (
+                      <div className="assistant-chatgpt-flow">
+                        <a className="assistant-chatgpt-link" href={authUrl} target="_blank" rel="noopener noreferrer">
+                          Continue with ChatGPT ↗
+                        </a>
+                        <p>
+                          {helperRedirect ? (
+                            "If the sign-in window was blocked, approve access and use the redirect URL below as a fallback."
+                          ) : (
+                            <>
+                              After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't
+                              load. That's expected — copy the full URL from its address bar, then paste it below.
+                            </>
+                          )}
+                        </p>
+                        <label className="assistant-field-label">
+                          Redirect URL
+                          <input
+                            type="url"
+                            autoComplete="off"
+                            value={callbackUrl}
+                            onChange={(event) => setCallbackUrl(event.target.value)}
+                            placeholder={`${redirectUri}?code=…&state=…`}
+                          />
+                        </label>
+                        <div className="assistant-chatgpt-paste">
+                          <button type="button" className="assistant-key-save" onClick={() => void pasteCallbackUrl()}>
+                            Paste from clipboard
+                          </button>
+                          <button
+                            type="button"
+                            className="assistant-key-save"
+                            disabled={flowBusy || !callbackUrl.trim()}
+                            onClick={() => void finishChatGPTSignIn()}
+                          >
+                            {flowBusy ? "Checking sign-in…" : "Finish sign-in"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {chatGPTConnected && authMethod !== "api_key" && (
+                      <p className="assistant-chatgpt-plan-note">
+                        OpenAI plan usage is included with your ChatGPT account.{" "}
+                        <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">
+                          View usage
+                        </a>
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div className="assistant-api-key">
+                  <label className="assistant-field-label">
+                    API key
+                    <input
+                      aria-label={`${name} API key`}
+                      type="password"
+                      autoComplete="new-password"
+                      value={keyDrafts[provider]}
+                      onChange={(event) => setKeyDrafts((drafts) => ({ ...drafts, [provider]: event.target.value }))}
+                      placeholder={savedKeys[provider] ? "Enter a new key to replace" : "Paste API key"}
+                    />
+                  </label>
+                  <div className="assistant-provider-actions">
+                    <button
+                      className="assistant-key-save"
+                      disabled={!keyDrafts[provider].trim()}
+                      onClick={() => saveProviderKey(provider)}
+                    >
+                      {savedKeys[provider] ? "Replace key" : "Save key"}
+                    </button>
+                    {savedKeys[provider] && (
+                      <button className="assistant-key-remove" onClick={() => removeProviderKey(provider)}>
+                        Remove key
+                      </button>
+                    )}
+                    {provider === "openai" && authMethod === "chatgpt" && savedKeys.openai && (
+                      <button className="assistant-provider-use" onClick={() => useOpenAIAuthMethod("api_key")}>
+                        Use API key
+                      </button>
+                    )}
+                    {active && <span className="assistant-active-model">In use</span>}
+                  </div>
+                </div>
+              </div>
+            );
           })}
-          <p className="assistant-settings-note">API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard does not receive them.</p>
+          <p className="assistant-settings-note">
+            API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard
+            does not receive them.
+          </p>
         </section>
-        {spend && <section className="assistant-settings-section assistant-spend">
-          <div><strong>{usingChatGPT ? "ChatGPT plan" : "Spend to date"}</strong><span>{usingChatGPT ? "Usage is covered by your plan" : "Tracked assistant usage"}</span></div>
-          <strong className="assistant-spend-value">{usingChatGPT ? "Included" : loading || spendValue === null ? "—" : `$${spendValue.toFixed(2)}`}</strong>
-          <small>{usingChatGPT ? <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">View plan usage in ChatGPT ↗</a> : "Estimated from model pricing data. Actual provider charges may differ."}</small>
-        </section>}
-        {onForget ? <section className="assistant-settings-section assistant-conversation-settings">
-          <div className="assistant-settings-title"><strong>Conversation</strong><span>Manage saved assistant data</span></div>
-          <button className="danger" disabled={forgetBusy} onClick={() => void forgetHistory()}><Trash2 size={14} /> {forgetBusy ? "Deleting conversations…" : "Forget assistant history"}<span>Delete saved conversations for every project, but keep API keys and provider settings</span></button>
-          {notice && <p className="assistant-settings-notice" role="status">{notice}</p>}
-        </section> : null}
+        {spend && (
+          <section className="assistant-settings-section assistant-spend">
+            <div>
+              <strong>{usingChatGPT ? "ChatGPT plan" : "Spend to date"}</strong>
+              <span>{usingChatGPT ? "Usage is covered by your plan" : "Tracked assistant usage"}</span>
+            </div>
+            <strong className="assistant-spend-value">
+              {usingChatGPT ? "Included" : loading || spendValue === null ? "—" : `$${spendValue.toFixed(2)}`}
+            </strong>
+            <small>
+              {usingChatGPT ? (
+                <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">
+                  View plan usage in ChatGPT ↗
+                </a>
+              ) : (
+                "Estimated from model pricing data. Actual provider charges may differ."
+              )}
+            </small>
+          </section>
+        )}
+        {onForget ? (
+          <section className="assistant-settings-section assistant-conversation-settings">
+            <div className="assistant-settings-title">
+              <strong>Conversation</strong>
+              <span>Manage saved assistant data</span>
+            </div>
+            <button className="danger" disabled={forgetBusy} onClick={() => void forgetHistory()}>
+              <Trash2 size={14} /> {forgetBusy ? "Deleting conversations…" : "Forget assistant history"}
+              <span>Delete saved conversations for every project, but keep API keys and provider settings</span>
+            </button>
+            {notice && (
+              <p className="assistant-settings-notice" role="status">
+                {notice}
+              </p>
+            )}
+          </section>
+        ) : null}
       </div>
-      {message && <p className="assistant-error assistant-settings-error" role="alert">{message}</p>}
-  </section>;
+      {message && (
+        <p className="assistant-error assistant-settings-error" role="alert">
+          {message}
+        </p>
+      )}
+    </section>
+  );
 }

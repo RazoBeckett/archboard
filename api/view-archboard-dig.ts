@@ -44,7 +44,10 @@ function queryValue(req: ApiRequest, name: string) {
 function setCors(res: ApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, PUT, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Auth-Token, Accept, Origin, X-Requested-With");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, X-Auth-Token, Accept, Origin, X-Requested-With",
+  );
   res.setHeader("Access-Control-Max-Age", "86400");
 }
 
@@ -69,7 +72,8 @@ async function readBody(req: ApiRequest): Promise<Buffer> {
   if (typeof req.body === "string") return Buffer.from(req.body);
   if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body));
   const chunks: Buffer[] = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>)
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   return Buffer.concat(chunks);
 }
 
@@ -108,7 +112,7 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
     const hasPresentation = form.has("presentation");
     return {
       token: String(form.get("auth_token") ?? ""),
-      diagram: diagramText ? JSON.parse(diagramText) as unknown : undefined,
+      diagram: diagramText ? (JSON.parse(diagramText) as unknown) : undefined,
       fileName,
       name: String(form.get("name") ?? ""),
       presentation: parsePresentation(hasPresentation ? form.get("presentation") : undefined, hasPresentation),
@@ -131,19 +135,27 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
 function validateDiagram(value: unknown) {
   if (!value || typeof value !== "object") throw new Error("The uploaded file must contain a JSON diagram object.");
   const record = value as Record<string, unknown>;
-  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) throw new Error("The diagram must contain nodes and edges arrays.");
+  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges))
+    throw new Error("The diagram must contain nodes and edges arrays.");
   if (record.nodes.length > 10_000 || record.edges.length > 20_000) throw new Error("The diagram is too large.");
   record.nodes.forEach((node, index) => {
     if (!node || typeof node !== "object") throw new Error(`Node ${index + 1} must be an object.`);
     const item = node as Record<string, unknown>;
     if (typeof item.id !== "string" || !item.id) throw new Error(`Node ${index + 1} is missing an id.`);
     const position = item.position;
-    if (!position || typeof position !== "object" || typeof (position as Record<string, unknown>).x !== "number" || typeof (position as Record<string, unknown>).y !== "number") throw new Error(`Node ${index + 1} has an invalid position.`);
+    if (
+      !position ||
+      typeof position !== "object" ||
+      typeof (position as Record<string, unknown>).x !== "number" ||
+      typeof (position as Record<string, unknown>).y !== "number"
+    )
+      throw new Error(`Node ${index + 1} has an invalid position.`);
   });
   record.edges.forEach((edge, index) => {
     if (!edge || typeof edge !== "object") throw new Error(`Edge ${index + 1} must be an object.`);
     const item = edge as Record<string, unknown>;
-    if (typeof item.source !== "string" || typeof item.target !== "string") throw new Error(`Edge ${index + 1} is missing source or target.`);
+    if (typeof item.source !== "string" || typeof item.target !== "string")
+      throw new Error(`Edge ${index + 1} is missing source or target.`);
   });
   return { nodes: record.nodes, edges: record.edges };
 }
@@ -163,7 +175,8 @@ function wantsJson(req: ApiRequest) {
 
 async function handlePut(req: ApiRequest, res: ApiResponse) {
   const raw = await readBody(req);
-  if (raw.length > maxUploadBytes) return sendJson(res, 413, { ok: false, error: "The uploaded file must be 5 MB or smaller." });
+  if (raw.length > maxUploadBytes)
+    return sendJson(res, 413, { ok: false, error: "The uploaded file must be 5 MB or smaller." });
 
   let upload: UploadPayload;
   try {
@@ -176,9 +189,12 @@ async function handlePut(req: ApiRequest, res: ApiResponse) {
   if (!token) return sendJson(res, 401, { ok: false, error: "Missing auth_token." });
 
   try {
-    if (!await isValidAuthToken(token)) return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
+    if (!(await isValidAuthToken(token))) return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
   } catch (error) {
-    return sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : "Could not validate auth_token." });
+    return sendJson(res, 500, {
+      ok: false,
+      error: error instanceof Error ? error.message : "Could not validate auth_token.",
+    });
   }
 
   let diagram: { nodes: unknown[]; edges: unknown[] };
@@ -190,7 +206,15 @@ async function handlePut(req: ApiRequest, res: ApiResponse) {
 
   const name = displayName(upload.fileName, upload.name);
   const viewUrl = `/view-archboard-dig#data=${encodeViewPayload({ name, presentation: upload.presentation, ...diagram })}`;
-  if (wantsJson(req)) return sendJson(res, 200, { ok: true, name, presentation: upload.presentation, nodes: diagram.nodes.length, edges: diagram.edges.length, viewUrl });
+  if (wantsJson(req))
+    return sendJson(res, 200, {
+      ok: true,
+      name,
+      presentation: upload.presentation,
+      nodes: diagram.nodes.length,
+      edges: diagram.edges.length,
+      viewUrl,
+    });
   setCors(res);
   res.statusCode = 303;
   res.setHeader("Location", viewUrl);
@@ -203,7 +227,11 @@ async function handleGet(res: ApiResponse) {
     const html = await readFile(indexFile, "utf8");
     sendHtml(res, 200, html);
   } catch {
-    sendHtml(res, 500, "<!doctype html><html><body><h1>Archboard view is unavailable</h1><p>The presentation bundle could not be loaded.</p></body></html>");
+    sendHtml(
+      res,
+      500,
+      "<!doctype html><html><body><h1>Archboard view is unavailable</h1><p>The presentation bundle could not be loaded.</p></body></html>",
+    );
   }
 }
 
