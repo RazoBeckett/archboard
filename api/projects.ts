@@ -113,11 +113,20 @@ async function authenticate(req: ApiRequest) {
   const config = await workosJwks();
   if (!config) throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
   const match = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i);
-  if (!match) throw Object.assign(new Error("Authentication required."), { status: 401 });
-  const verified = await jwtVerify(match[1], config.jwks, { issuer: config.issuer });
+  if (!match) throw Object.assign(new Error("Authentication required: missing Bearer access token."), { status: 401 });
+  let verified: Awaited<ReturnType<typeof jwtVerify>>;
+  try {
+    verified = await jwtVerify(match[1], config.jwks, { issuer: config.issuer });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "invalid token";
+    throw Object.assign(new Error(`Authentication failed: ${detail}`), { status: 401 });
+  }
   const tokenClientId = typeof verified.payload.client_id === "string" ? verified.payload.client_id : "";
   if (tokenClientId && tokenClientId !== config.clientId) {
-    throw Object.assign(new Error("Access token was issued for a different WorkOS application."), { status: 401 });
+    throw Object.assign(
+      new Error(`Access token was issued for WorkOS client ${tokenClientId}, not configured client ${config.clientId}.`),
+      { status: 401 },
+    );
   }
   const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
   if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
