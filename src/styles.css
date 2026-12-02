@@ -1237,7 +1237,9 @@ button {
 }
 .presentation-brand span {
   color: #8fb4bc;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -1367,13 +1369,17 @@ button {
 .presentation-thickness b {
   min-width: 30px;
   color: #eaf5f6;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-transform: none;
   letter-spacing: 0;
 }
 .presentation-thickness small {
   color: #7fa4ad;
-  font: 9px "DM Mono";
+  font:
+    9px "DM Mono",
+    monospace;
 }
 .presentation-color:has(input:focus-visible),
 .presentation-thickness:has(input:focus-visible) {
@@ -1799,7 +1805,9 @@ button {
   align-self: center;
   margin-left: auto;
   color: #28705f;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .root-entry {
   position: relative;
@@ -2394,7 +2402,9 @@ button {
   background: #edf7f8;
   border: 1px solid #b9dce1;
   border-radius: 999px;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -2409,7 +2419,9 @@ button {
   color: #176b7d;
   background: #edf7f8;
   border-radius: 3px;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
 }
 .profile-token-value {
   display: flex;
@@ -2501,7 +2513,9 @@ button {
   display: block;
   margin-top: 8px;
   color: #287a65;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .profile-token-error {
   margin-top: 10px !important;
@@ -2736,11 +2750,15 @@ button {
   max-width: 720px;
   margin-top: 10px;
   color: #176b7d;
-  font: 10px / 1.5 "DM Mono";
+  font:
+    10px / 1.5 "DM Mono",
+    monospace;
 }
 .project-count {
   color: #5f737a;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   white-space: nowrap;
@@ -2841,7 +2859,9 @@ button {
 .project-selection-bar strong {
   margin-right: 4px;
   color: #176b7d;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 0.4px;
 }
@@ -2935,7 +2955,9 @@ button {
 .project-card p {
   margin: 0;
   color: #5f737a;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .project-actions {
   display: flex;
@@ -2969,7 +2991,9 @@ button {
 .home-section-label {
   margin: 0 0 10px;
   color: #5f737a;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 0.6px;
 }
@@ -3091,7 +3115,9 @@ button {
 }
 .workspace-tile-text small {
   color: #5f737a;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .workspace-empty {
   display: grid;
@@ -3108,7 +3134,9 @@ button {
 .workspace-note {
   margin: 0 0 4px;
   color: #5f737a;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
 }
 .workspace-popup-backdrop {
   align-items: start;
@@ -3147,7 +3175,9 @@ button {
 }
 .workspace-popup-title small {
   color: #5f737a;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .workspace-popup-actions {
   display: flex;
@@ -3501,7 +3531,9 @@ button {
   background: #fff0f1;
   border: 1px solid #f0c4c8;
   border-radius: 3px;
-  font: 10px / 1.4 "DM Mono";
+  font:
+    10px / 1.4 "DM Mono",
+    monospace;
 }
 .code-apply {
   display: inline-flex;
@@ -3787,7 +3819,9 @@ button {
 .eyebrow {
   display: block;
   color: #5f737a;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   letter-spacing: 1.4px;
   text-transform: uppercase;
   margin-bottom: 4px;
@@ -3929,7 +3963,9 @@ h2 {
   flex: 0 0 auto;
   margin-left: auto;
   color: #a2afb2;
-  font: 8px "DM Mono";
+  font:
+    8px "DM Mono",
+    monospace;
   letter-spacing: 0.2px;
 }
 .layer-name {
@@ -4083,7 +4119,9 @@ h2 {
   min-width: 38px;
   text-align: center;
   color: #71858a;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
 }
 .snap-icon {
   font-size: 20px;
@@ -4474,7 +4512,9 @@ h2 {
   justify-content: space-between;
   padding: 0 24px 10px;
   color: #91a0a4;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .icon-store-status {
   margin: 0 24px 10px;
@@ -4543,7 +4583,9 @@ h2 {
 }
 .icon-store-preview b {
   color: #17677a;
-  font: 700 14px "DM Mono";
+  font:
+    700 14px "DM Mono",
+    monospace;
 }
 .icon-store-card strong {
   overflow: hidden;
@@ -4644,7 +4686,9 @@ h2 {
   border: 1px solid #c9d9dd;
   color: #42606b;
   padding: 3px 6px;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-align: center;
   white-space: pre-wrap;
   overflow-wrap: normal;
@@ -4877,7 +4921,9 @@ h2 {
   border: 1px solid #4a4a4a;
   border-radius: 4px;
   outline: none;
-  font: 11px "DM Mono";
+  font:
+    11px "DM Mono",
+    monospace;
 }
 .color-value-row span {
   color: #a7a7a7;
@@ -4888,7 +4934,9 @@ h2 {
   padding: 0;
 }
 .field b {
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   color: #71888f;
   font-weight: 400;
 }
@@ -4990,7 +5038,9 @@ h2 {
   gap: 9px;
   margin-top: 5px;
   color: #58747d;
-  font: 600 11px "DM Mono";
+  font:
+    600 11px "DM Mono",
+    monospace;
   letter-spacing: 0.9px;
   text-transform: uppercase;
   padding-top: 11px;
@@ -5362,7 +5412,9 @@ h2 {
 }
 .layers-count {
   color: #98a7aa;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
 }
 .layers-float-list {
   position: relative;
@@ -5377,7 +5429,9 @@ h2 {
   padding: 7px 8px;
   color: #7c9298;
   border: 1px dashed #c7d8db;
-  font: 10px "DM Mono";
+  font:
+    10px "DM Mono",
+    monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
