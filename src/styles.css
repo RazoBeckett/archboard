@@ -4726,6 +4726,30 @@ h2 {
   outline: none;
   overflow-wrap: anywhere;
 }
+.label-editor-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.4em;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+  cursor: text;
+}
+.label-editor-input:focus {
+  outline: 2px solid rgb(28 141 165 / 70%);
+  outline-offset: 2px;
+}
+.label-editor-display {
+  min-width: 0;
+}
 .image-node .node-copy {
   overflow: auto;
 }

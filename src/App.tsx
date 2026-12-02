@@ -403,10 +403,12 @@ type DiagramState = {
   nodes: Node<NodeData>[];
   edges: Edge<EdgeData>[];
   referenceImage: DiagramReference | null;
+  editingNodeId: string | null;
   past: DiagramSnapshot[];
   future: DiagramSnapshot[];
   setDiagram: (nodes: Node<NodeData>[], edges: Edge<EdgeData>[]) => void;
   setReferenceImage: (referenceImage: DiagramReference | null) => void;
+  setEditingNodeId: (id: string | null) => void;
   snapshot: () => void;
   undo: () => DiagramSnapshot | null;
   redo: () => DiagramSnapshot | null;
@@ -1320,6 +1322,7 @@ const useDiagram = create<DiagramState>((set, get) => ({
   nodes: loadSavedDiagram().nodes,
   edges: loadSavedDiagram().edges,
   referenceImage: null,
+  editingNodeId: null,
   past: [],
   future: [],
   snapshot: () => {
@@ -1331,6 +1334,7 @@ const useDiagram = create<DiagramState>((set, get) => ({
   },
   setDiagram: (nodes, edges) => set({ nodes, edges }),
   setReferenceImage: (referenceImage) => set({ referenceImage }),
+  setEditingNodeId: (editingNodeId) => set({ editingNodeId }),
   undo: () => {
     const s = get();
     const previous = s.past.at(-1);
@@ -1417,9 +1421,77 @@ function getTextOverflowNodeIds(root: HTMLElement | null) {
   });
 }
 
+function NodeLabelEditor({
+  value,
+  html,
+  editing,
+  label,
+  className,
+  style,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  html: boolean;
+  editing: boolean;
+  label: string;
+  className: string;
+  style?: React.CSSProperties;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    cancelled.current = false;
+    setDraft(value);
+    input.current?.focus();
+    input.current?.select();
+  }, [editing, value]);
+
+  if (!editing) {
+    return (
+      <div className={`${className} label-editor-display`} style={style}>
+        {html ? <RichLabel html={value} /> : value}
+      </div>
+    );
+  }
+
+  return (
+    <textarea
+      ref={input}
+      className={`${className} label-editor-input nodrag nopan nowheel`}
+      style={style}
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onBlur={() => {
+        if (!cancelled.current) onCommit(draft);
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          onCancel();
+        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          onCommit(draft);
+        }
+      }}
+    />
+  );
+}
+
 function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const update = useDiagram((s) => s.setDiagram);
   const snapshot = useDiagram((s) => s.snapshot);
+  const editing = useDiagram((s) => s.editingNodeId === id);
+  const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
   const nodes = useDiagram((s) => s.nodes),
     edges = useDiagram((s) => s.edges);
   const updateNodeInternals = useUpdateNodeInternals();
@@ -1430,7 +1502,6 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     previousConnectionLayout.current = connectionLayout;
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
-  const input = useRef<HTMLTextAreaElement>(null);
   const updateLabel = (value: string) =>
     update(
       nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: value } } : n)),
@@ -1518,10 +1589,11 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         </div>
       )}
       {data.kind === "line" && data.label && (
-        <textarea
+        <NodeLabelEditor
           value={data.label}
-          onChange={(event) => updateLabel(event.target.value)}
-          aria-label="Line label"
+          html={data.lineLabelHtml ?? false}
+          editing={editing}
+          label={`Label for ${data.kind}`}
           className="line-label-box node-copy"
           style={{
             background: rgba(data.fill, data.fillOpacity),
@@ -1539,6 +1611,12 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
             whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
             overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
           }}
+          onCommit={(value) => {
+            snapshot();
+            updateLabel(value);
+            setEditingNodeId(null);
+          }}
+          onCancel={() => setEditingNodeId(null)}
         />
       )}
       {data.kind === "diamond" && (
@@ -1649,11 +1727,11 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         ))
       )}
       {data.kind !== "line" && !(data.kind === "image" && !data.label.trim()) && (
-        <textarea
-          value={data.html ? data.label : data.label}
-          onChange={(event) => updateLabel(event.target.value)}
-          aria-label="Shape label"
-          ref={input}
+        <NodeLabelEditor
+          value={data.label}
+          html={data.html}
+          editing={editing}
+          label={`Label for ${data.kind}`}
           className="node-copy"
           style={{
             whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
@@ -1671,9 +1749,12 @@ function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
                 }
               : {}),
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !data.html) e.preventDefault();
+          onCommit={(value) => {
+            snapshot();
+            updateLabel(value);
+            setEditingNodeId(null);
           }}
+          onCancel={() => setEditingNodeId(null)}
         />
       )}
     </div>
@@ -4276,6 +4357,7 @@ function Editor({
   syncProjectToRemote: (project: Project) => Promise<void>;
 }) {
   const documentTitleInputRef = useInitialFocus<HTMLInputElement>();
+  const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
   const [rightTab, setRightTab] = useState<"inspector" | "assistant">("inspector");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -6647,6 +6729,7 @@ function Editor({
               edgesReconnectable
               reconnectRadius={24}
               onNodeDragStop={handleNodeDragStop}
+              onNodeDoubleClick={(_, node) => setEditingNodeId(node.id)}
               onNodeContextMenu={(event, node) => {
                 event.preventDefault();
                 const selectedIds = nodes.filter((item) => item.selected).map((item) => item.id);
@@ -6656,6 +6739,7 @@ function Editor({
                 setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id, nodeIds });
               }}
               onNodeClick={(event, n) => {
+                setEditingNodeId(null);
                 setContextMenu(null);
                 if (event.ctrlKey || event.metaKey) {
                   setEdges((items) => items.map((item) => ({ ...item, selected: false })));
@@ -6672,6 +6756,7 @@ function Editor({
                 setEdges((items) => items.map((item) => ({ ...item, selected: false })));
               }}
               onEdgeClick={(_, e) => {
+                setEditingNodeId(null);
                 setSelectedId(e.id);
                 setEdges((items) => items.map((item) => ({ ...item, selected: item.id === e.id })));
                 setNodes((items) => items.map((item) => ({ ...item, selected: false })));
