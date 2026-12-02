@@ -1479,7 +1479,8 @@ function NodeLabelEditor({
         if (event.key === "Escape") {
           cancelled.current = true;
           onCancel();
-        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        } else if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
           onCommit(draft);
         }
       }}
