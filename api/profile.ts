@@ -153,7 +153,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     const countRow = row<{ count: number }>(
       (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0],
-    )!;
+    ) ?? { count: 0 };
     let workosEmail = "";
     if (!storedEmail) {
       workosEmail = await resolveEmail(userId, baseUrl);

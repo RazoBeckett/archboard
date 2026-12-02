@@ -202,7 +202,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
       const countRow = row<{ count: number }>(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-      )!;
+      ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
         profile: {
@@ -219,7 +219,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (req.method === "GET") {
       const countRow = row<{ count: number }>(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-      )!;
+      ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
         limit: FREE_PROJECT_LIMIT,
@@ -235,7 +235,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const project = validateProject(JSON.parse(raw.toString("utf8")));
       const countRow = row<{ count: number }>(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-      )!;
+      ) ?? { count: 0 };
       const count = countRow.count;
       const existing = (
         await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [project.id, auth.userId])

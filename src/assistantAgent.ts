@@ -337,7 +337,8 @@ export async function openArchboardAssistant(options: {
         await conversation.reset(undefined, BACKGROUND_CONTEXT);
       },
       async spendToDate() {
-        const usage = await harness!.usage(BACKGROUND_CONTEXT);
+        if (!harness) throw new Error("Assistant harness is not available.");
+        const usage = await harness.usage(BACKGROUND_CONTEXT);
         return Object.values(usage.models).reduce((total, item) => {
           const cost = (item as { cost?: { total?: number } }).cost?.total;
           return total + (typeof cost === "number" ? cost : 0);

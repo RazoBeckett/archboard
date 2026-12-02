@@ -203,6 +203,11 @@ type Project = DiagramSnapshot & {
   presentation?: boolean;
 };
 type CanvasFlow = Pick<ReactFlowInstance, "getViewport" | "setViewport">;
+
+function required<T>(value: T | undefined, message: string): T {
+  if (value === undefined) throw new Error(message);
+  return value;
+}
 type AssistantRenderOptions = { width?: number; height?: number; scale?: number; originX?: number; originY?: number };
 type WheelEventWithLegacyDeltas = WheelEvent & { wheelDeltaY?: number };
 const clampZoom = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -1862,7 +1867,9 @@ function SmartEdge({
               if (label !== null)
                 update(
                   nodes,
-                  edges.map((e) => (e.id === id ? { ...e, data: { ...e.data!, label } } : e)),
+                  edges.map((e) =>
+                    e.id === id ? { ...e, data: { ...required(e.data, "Missing edge data"), label } } : e,
+                  ),
                 );
             }}
           >
@@ -5001,7 +5008,7 @@ function Editor({
     const ids = new Map(nodes.map((node, index) => [node.id, safeMermaidId(node.id, index)]));
     const lines = ["flowchart TB"];
     nodes.forEach((node) => {
-      const id = ids.get(node.id)!;
+      const id = required(ids.get(node.id), "Missing node id mapping");
       const label = cleanMermaidText(node.data.label || node.id);
       const kind = node.data.kind;
       if (kind === "container") {
@@ -5009,7 +5016,7 @@ function Editor({
         nodes
           .filter((child) => child.parentId === node.id)
           .forEach((child) => {
-            const childId = ids.get(child.id)!;
+            const childId = required(ids.get(child.id), "Missing node id mapping");
             const childLabel = cleanMermaidText(child.data.label || child.id);
             if (child.data.kind === "ellipse") lines.push(`    ${childId}(["${childLabel}"])`);
             else if (child.data.kind === "diamond") lines.push(`    ${childId}{"${childLabel}"}`);
@@ -5370,7 +5377,7 @@ function Editor({
       const position = node.parentId && !parentId ? absolutePosition(node) : node.position;
       return {
         ...node,
-        id: ids.get(node.id)!,
+        id: required(ids.get(node.id), "Missing node id mapping"),
         parentId,
         extent: parentId ? node.extent : undefined,
         position: { x: position.x + offset, y: position.y + offset },
@@ -5381,8 +5388,8 @@ function Editor({
     const pastedEdges: Edge<EdgeData>[] = payload.edges.map((edge, index) => ({
       ...edge,
       id: `edge-${stamp}-${index}`,
-      source: ids.get(edge.source)!,
-      target: ids.get(edge.target)!,
+      source: required(ids.get(edge.source), "Missing node id mapping"),
+      target: required(ids.get(edge.target), "Missing node id mapping"),
       selected: false,
     }));
     setNodes((items) => [...items.map((item) => ({ ...item, selected: false })), ...pastedNodes]);
@@ -5779,7 +5786,7 @@ function Editor({
         e.id === selectedEdge.id
           ? {
               ...e,
-              data: { ...e.data!, ...patch },
+              data: { ...required(e.data, "Missing edge data"), ...patch },
               markerStart: undefined,
               markerEnd: undefined,
             }
@@ -6812,9 +6819,11 @@ function Editor({
                 const selectedEdgeIds = new Set(
                   edges
                     .filter((edge) => {
-                      const element = [...canvas.current!.querySelectorAll<SVGGElement>(".react-flow__edge")].find(
-                        (candidate) => candidate.getAttribute("data-id") === edge.id,
-                      );
+                      const element = [
+                        ...required(canvas.current, "Canvas is not mounted").querySelectorAll<SVGGElement>(
+                          ".react-flow__edge",
+                        ),
+                      ].find((candidate) => candidate.getAttribute("data-id") === edge.id);
                       return element ? intersects(element.getBoundingClientRect()) : false;
                     })
                     .map((edge) => edge.id),
@@ -7082,7 +7091,7 @@ function Editor({
                       />
                     )}
                     {selectedEdge && activeTab === "connector" && (
-                      <ConnectorPanel data={selectedEdge.data!} update={updateEdge} />
+                      <ConnectorPanel data={required(selectedEdge.data, "Missing edge data")} update={updateEdge} />
                     )}
                   </div>
                   <button

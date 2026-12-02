@@ -12,7 +12,10 @@ const redirectUri = isDevelopment
   : (import.meta.env.VITE_WORKOS_PROD_REDIRECT_URI as string | undefined) ||
     "https://archboard-iota.vercel.app/callback";
 
-createRoot(document.getElementById("root")!).render(
+const rootElement = document.getElementById("root");
+if (!rootElement) throw new Error("Root element not found.");
+
+createRoot(rootElement).render(
   <AuthKitProvider
     clientId={clientId}
     apiHostname={
