@@ -108,7 +108,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       /* Fallback issuer/JWKS configuration is used. */
     }
     const accessToken = match[1];
-    const verified = await jwtVerify(accessToken, createRemoteJWKSet(new URL(jwksUrl)));
+    let verified: Awaited<ReturnType<typeof jwtVerify>>;
+    try {
+      verified = await jwtVerify(accessToken, createRemoteJWKSet(new URL(jwksUrl)));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "invalid token";
+      throw Object.assign(new Error(`Authentication failed: ${detail}`), { status: 401 });
+    }
     const tokenAudience = Array.isArray(verified.payload.aud)
       ? verified.payload.aud.find((value): value is string => typeof value === "string")
       : typeof verified.payload.aud === "string"
@@ -211,7 +217,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       },
     });
   } catch (error) {
-    const status = (error as { status?: number }).status ?? 401;
+    const status = (error as { status?: number }).status ?? 500;
     return sendJson(res, status, {
       ok: false,
       error: error instanceof Error ? error.message : "Authentication failed.",

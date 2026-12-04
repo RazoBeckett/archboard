@@ -200,7 +200,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      const status = (error as { status?: number }).status ?? 401;
+      const status = (error as { status?: number }).status ?? 500;
       return sendJson(res, status, {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
