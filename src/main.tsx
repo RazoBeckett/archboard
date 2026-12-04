@@ -45,10 +45,8 @@ if (isDev) {
       }}
       refreshBufferInterval={0}
       onRefreshFailure={() => {
-        // AuthKit removes the invalid refresh session before this callback. Reloading
-        // lets the provider settle into its signed-out state instead of leaving stale
-        // user data visible while API calls fail with "No access token available".
-        if (window.location.pathname !== "/auth") window.location.replace("/auth");
+        // Keep the current route stable. The app's auth screen can offer sign-in
+        // without creating a redirect loop when a refresh session is invalid.
       }}
     >
       <ProdAuthBridge>
