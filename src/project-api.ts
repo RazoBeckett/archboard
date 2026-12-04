@@ -16,9 +16,11 @@ export type RemoteProject = {
 };
 
 export type ProjectLimitError = Error & { status: number; limit?: number; count?: number };
+type AccessTokenOptions = { forceRefresh?: boolean };
+type GetAccessToken = (options?: AccessTokenOptions) => Promise<string | null>;
 
 export async function authenticatedProjectRequest<T>(
-  getAccessToken: () => Promise<string | null>,
+  getAccessToken: GetAccessToken,
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
@@ -26,29 +28,47 @@ export async function authenticatedProjectRequest<T>(
   try {
     token = await getAccessToken();
   } catch (error) {
-    throw Object.assign(
-      new Error(`Authentication failed before project request: ${error instanceof Error ? error.message : "could not obtain access token"}`),
-      { status: 401 },
-    );
+    try {
+      token = await getAccessToken({ forceRefresh: true });
+    } catch {
+      throw Object.assign(
+        new Error(`Authentication failed before project request: ${error instanceof Error ? error.message : "could not obtain access token"}`),
+        { status: 401 },
+      );
+    }
+  }
+  if (!token) {
+    token = await getAccessToken({ forceRefresh: true }).catch(() => null);
   }
   if (!token) throw Object.assign(new Error("Authentication required: WorkOS returned no access token."), { status: 401 });
-  const headers = new Headers(init.headers);
-  headers.set("Authorization", `Bearer ${token}`);
-  console.debug("[Archboard auth] project request", {
-    path,
-    tokenPresent: token.length > 0,
-    tokenPrefix: token.slice(0, 12),
-  });
-  if (init.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(path, { ...init, headers });
-  const payload = (await response
-    .json()
-    .catch(() => ({ ok: false, error: "Project server returned invalid data." }))) as {
+
+  const request = async (accessToken: string) => {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    console.debug("[Archboard auth] project request", {
+      path,
+      tokenPresent: accessToken.length > 0,
+      tokenPrefix: accessToken.slice(0, 12),
+    });
+    if (init.body) headers.set("Content-Type", "application/json");
+    const response = await fetch(path, { ...init, headers });
+    const payload = (await response
+      .json()
+      .catch(() => ({ ok: false, error: "Project server returned invalid data." }))) as {
     ok?: boolean;
     error?: string;
     limit?: number;
     count?: number;
-  } & T;
+    } & T;
+    return { response, payload };
+  };
+
+  let result = await request(token);
+  if (result.response.status === 401) {
+    const refreshedToken = await getAccessToken({ forceRefresh: true }).catch(() => null);
+    if (refreshedToken) result = await request(refreshedToken);
+  }
+  const { response, payload } = result;
   if (!response.ok) {
     console.error("[Archboard auth] project server response", { path, status: response.status, payload });
     const serverError = typeof payload.error === "string" ? payload.error.trim() : "";
