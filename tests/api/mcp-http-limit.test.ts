@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createArchboardMcpHandler } from "../mcp.js";
+import { createArchboardMcpHandler } from "../../api/mcp.js";
 
 const BODY_LIMIT = 1024 * 1024;
 

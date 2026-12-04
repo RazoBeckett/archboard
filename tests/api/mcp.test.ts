@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import handler, { renderArchitectureDiagram } from "../mcp.js";
+import handler, { renderArchitectureDiagram } from "../../api/mcp.js";
 
 const input = {
   diagram: { nodes: [], edges: [] },

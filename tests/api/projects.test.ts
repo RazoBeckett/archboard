@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import * as db from "../db.js";
-import handler from "../projects.js";
+import * as db from "../../api/db.js";
+import handler from "../../api/projects.js";
 
-vi.mock("../env.js", () => ({
+vi.mock("../../api/env.js", () => ({
   isDev: true,
   devUserId: "current-account",
   devUserEmail: "current@example.test",
