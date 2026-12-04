@@ -122,6 +122,7 @@ import {
   saveRemoteProject,
   setLiveShareSettings,
 } from "./project-api";
+import { ARCHBOARD_VERSION } from "./version";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
@@ -862,11 +863,9 @@ async function downloadSkillFile() {
   URL.revokeObjectURL(href);
 }
 const inspectorTabKey = "archboard-inspector-tab";
-type AssistantProvider = "openai" | "anthropic" | "groq";
+type AssistantProvider = "openai";
 const assistantModels: Record<AssistantProvider, string[]> = {
   openai: ["gpt-4o-mini"],
-  anthropic: ["claude-3-5-haiku-latest"],
-  groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"],
 };
 function assistantTextParts(text: string): ChatPart[] {
   const blocks = text.split(/\n\[Attached file: ([^\]]+)\]\n/);
@@ -3159,6 +3158,7 @@ function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
               </svg>
             </button>
           </div>
+          <span className="auth-version">Version {ARCHBOARD_VERSION}</span>
         </div>
       </section>
     </main>
@@ -4428,14 +4428,7 @@ function Editor({
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
-  const [chatProvider] = useState<AssistantProvider>(() => {
-    try {
-      const saved = localStorage.getItem("archboard-assistant-provider");
-      return saved === "anthropic" || saved === "groq" ? saved : "openai";
-    } catch {
-      return "openai";
-    }
-  });
+  const [chatProvider] = useState<AssistantProvider>("openai");
   const [chatModel, setChatModel] = useState(assistantModels.openai[0]);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");

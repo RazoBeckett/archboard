@@ -1,8 +1,6 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Type } from "@earendil-works/pi-ai";
-import { streamSimple as openAISimple, stream as openAIStream } from "@earendil-works/pi-ai/api/openai-completions";
-import { createModels, createProvider } from "@earendil-works/pi-ai/models";
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import { createModels } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
@@ -20,7 +18,7 @@ import {
   openAIAuthMethod,
 } from "./chatgptAuth";
 
-export type AssistantProvider = "openai" | "anthropic" | "groq";
+export type AssistantProvider = "openai";
 export type AssistantToolName = "read_diagram" | "edit_diagram" | "look_diagram";
 export type AssistantToolAction = (
   name: AssistantToolName,
@@ -37,8 +35,6 @@ export type AssistantView = {
 
 const keys: Record<AssistantProvider, string> = {
   openai: "archboard-assistant-key-openai",
-  anthropic: "archboard-assistant-key-anthropic",
-  groq: "archboard-assistant-key-groq",
 };
 const getKey = (provider: AssistantProvider) => {
   try {
@@ -63,33 +59,7 @@ function buildModels() {
     authContext: { env: async () => undefined, fileExists: async () => false },
   });
   const openai = openaiProvider();
-  const anthropic = anthropicProvider();
   models.setProvider({ ...openai, auth: auth("openai") });
-  models.setProvider({ ...anthropic, auth: auth("anthropic") });
-
-  const groqModelIds = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"];
-  const groqModels = groqModelIds.map((id) => ({
-    id,
-    name: id,
-    api: "openai-completions",
-    provider: "groq",
-    baseUrl: "https://api.groq.com/openai/v1",
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 131072,
-    maxTokens: 8192,
-    reasoning: false,
-  }));
-  models.setProvider(
-    createProvider({
-      id: "groq",
-      name: "Groq",
-      baseUrl: "https://api.groq.com/openai/v1",
-      auth: auth("groq"),
-      models: groqModels as never,
-      api: { stream: openAIStream, streamSimple: openAISimple },
-    }),
-  );
   return models;
 }
 
@@ -391,8 +361,8 @@ export function saveAssistantKey(provider: AssistantProvider, key: string) {
 const providerKey = "archboard-assistant-provider";
 export function savedAssistantProvider(): AssistantProvider {
   try {
-    const saved = localStorage.getItem(providerKey);
-    return saved === "anthropic" || saved === "groq" ? saved : "openai";
+    localStorage.setItem(providerKey, "openai");
+    return "openai";
   } catch {
     return "openai";
   }
@@ -428,12 +398,7 @@ export function assistantModelSupportsImages(provider: AssistantProvider, modelI
   return buildModels().getModel(provider, modelId)?.input.includes("image") ?? false;
 }
 export function assistantDefaultModel(provider: AssistantProvider) {
-  const preferred =
-    provider === "openai"
-      ? ["gpt-4o-mini", "gpt-4o"]
-      : provider === "anthropic"
-        ? ["claude-3-5-haiku-latest", "claude-3-7-sonnet-latest"]
-        : ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"];
+  const preferred = ["gpt-4o-mini", "gpt-4o"];
   const available = availableAssistantModels(provider);
   return preferred.find((id) => available.includes(id)) ?? available[0] ?? preferred[0];
 }

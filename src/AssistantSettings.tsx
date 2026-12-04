@@ -5,12 +5,10 @@ import type { AssistantProvider } from "./assistantAgent";
 type AssistantModule = typeof import("./assistantAgent");
 type Selection = { provider: AssistantProvider; model: string };
 
-const providers: AssistantProvider[] = ["openai", "anthropic", "groq"];
-const providerName = (provider: AssistantProvider) =>
-  provider === "openai" ? "OpenAI" : provider === "anthropic" ? "Anthropic" : "Groq";
-const emptyModels = (): Record<AssistantProvider, string[]> => ({ openai: [], anthropic: [], groq: [] });
-const emptyKeys = (): Record<AssistantProvider, boolean> => ({ openai: false, anthropic: false, groq: false });
-const emptyDrafts = (): Record<AssistantProvider, string> => ({ openai: "", anthropic: "", groq: "" });
+const providers: AssistantProvider[] = ["openai"];
+const emptyModels = (): Record<AssistantProvider, string[]> => ({ openai: [] });
+const emptyKeys = (): Record<AssistantProvider, boolean> => ({ openai: false });
+const emptyDrafts = (): Record<AssistantProvider, string> => ({ openai: "" });
 const chatGPTCallbackPorts = [1456, 1457, 1458, 1459, 1460];
 const chatGPTCallbackStatusPath = "/__archboard/chatgpt-callback";
 
@@ -73,11 +71,7 @@ export function AssistantSettings({
 }) {
   const moduleRef = useRef<AssistantModule | null>(null);
   const [models, setModels] = useState<Record<AssistantProvider, string[]>>(emptyModels);
-  const [modelByProvider, setModelByProvider] = useState<Record<AssistantProvider, string>>({
-    openai: "",
-    anthropic: "",
-    groq: "",
-  });
+  const [modelByProvider, setModelByProvider] = useState<Record<AssistantProvider, string>>({ openai: "" });
   const [savedKeys, setSavedKeys] = useState<Record<AssistantProvider, boolean>>(emptyKeys);
   const [keyDrafts, setKeyDrafts] = useState<Record<AssistantProvider, string>>(emptyDrafts);
   const [selectedProvider, setSelectedProvider] = useState<AssistantProvider>(activeProvider ?? "openai");
@@ -165,7 +159,7 @@ export function AssistantSettings({
         const current = selectionRef.current;
         const preferredProvider = activeProviderRef.current ?? module.savedAssistantProvider();
         const preferredModel = current.provider === preferredProvider ? current.model : "";
-        const valid = preferredProvider === "openai" ? openAIModels : nextModels[preferredProvider];
+        const valid = nextModels[preferredProvider];
         setSelectedProvider(preferredProvider);
         setSelectedModel(valid.includes(preferredModel) ? preferredModel : defaults[preferredProvider]);
         if (spendRef.current) {
@@ -484,7 +478,7 @@ export function AssistantSettings({
             <span className="assistant-settings-count">{providers.length} providers</span>
           </div>
           {providers.map((provider) => {
-            const name = providerName(provider);
+            const name = "OpenAI";
             const active = selectedProvider === provider;
             return (
               <div className={`assistant-provider-card ${active ? "active" : ""}`} key={provider}>

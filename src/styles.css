@@ -2897,6 +2897,15 @@ h2 {
   max-width: 520px;
   margin-top: 36px;
 }
+.auth-version {
+  position: fixed;
+  right: clamp(1rem, 3vw, 2rem);
+  bottom: clamp(1rem, 3vw, 2rem);
+  z-index: 4;
+  color: rgb(244 255 255 / 62%);
+  font: 0.7rem "DM Mono", monospace;
+  letter-spacing: 0.04em;
+}
 .auth-actions .primary.auth-cta {
   width: auto;
   justify-content: center;
