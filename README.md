@@ -16,26 +16,28 @@ Open the local URL printed by Vite. Production checks are available with `npm ru
 Configure these values in `.env`:
 
 ```text
+ENVIRONMENT=dev
 WORKOS_API_KEY=sk_test_...
 WORKOS_CLIENT_ID=client_...
-VITE_WORKOS_CLIENT_ID=client_...
 WORKOS_API_HOSTNAME=api.workos.com
-VITE_WORKOS_API_HOSTNAME=
-VITE_ARCHBOARD_DEV=true
-VITE_WORKOS_DEV_REDIRECT_URI=http://localhost:5173/callback
-VITE_WORKOS_PROD_REDIRECT_URI=https://archboard-iota.vercel.app/callback
 TURSO_DATABASE_URL=libsql://your-database.turso.io
 TURSO_AUTH_TOKEN=your-turso-auth-token
 ```
 
-In the WorkOS dashboard configure:
+`ENVIRONMENT` is the only application-mode switch:
 
-Staging environment:
+- `dev`: `npm run dev` uses the local SQLite database and anonymous local auth. WorkOS and Turso are not used.
+- `prod`: `npm run dev` uses the production WorkOS AuthKit client and Turso database. This is also the mode used on Vercel.
+
+For local production-mode testing, set `ENVIRONMENT=prod` and run `npm run dev`. Configure the production WorkOS application to allow `http://localhost:5173/callback` as a redirect URI for this test.
+
+In the WorkOS dashboard configure the relevant callback and origin:
+
+Local development:
 - Configure CORS / Allowed web origin: `http://localhost:5173`
 - Redirect URI: `http://localhost:5173/callback`
 - Initiate login URI: `http://localhost:5173/login`
 - Sign-out redirect: `http://localhost:5173`
-- Allowed web origin: `http://localhost:5173`
 
 Production environment:
 - Redirect URI: `https://archboard-iota.vercel.app/callback`
@@ -43,7 +45,7 @@ Production environment:
 - Sign-out redirect: `https://archboard-iota.vercel.app/`
 - Allowed web origin: `https://archboard-iota.vercel.app`
 
-Set `VITE_ARCHBOARD_DEV=true` for local/development and `VITE_ARCHBOARD_DEV=false` for production. Production uses `https://archboard-iota.vercel.app/` as the redirect URI and disables AuthKit `devMode`. Configure the corresponding callback, login, sign-out, and allowed-origin values in both WorkOS environments.
+On Vercel, set `ENVIRONMENT=prod`, `WORKOS_CLIENT_ID`, `WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
 
 Authenticated projects are stored in Turso and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
 
