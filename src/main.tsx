@@ -7,7 +7,7 @@ import { DevAuthProvider, ProdAuthBridge } from "./useAppAuth";
 const environment = (import.meta.env.ENVIRONMENT as string | undefined)?.trim().toLowerCase() === "dev" ? "dev" : "prod";
 const clientId = (import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID as string | undefined) || "";
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-const redirectUri = isLocal ? `${window.location.origin}/callback` : "https://archboard-iota.vercel.app/callback";
+const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archboard-iota.vercel.app/callback";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found.");
