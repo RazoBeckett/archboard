@@ -608,7 +608,7 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
             : rawAt === "target"
               ? 0.8
               : 0.5;
-    const anchor = pointOnRoute(segments, at, points.at(-1) ?? end),
+    const anchor = pointOnRoute(segments, at, points[points.length - 1] ?? end),
       label = displayLabel(data.label),
       lines = labelLines(label),
       labelWidth = Math.min(220, Math.max(0, longestLine(lines) * 6.2 + 14)),
