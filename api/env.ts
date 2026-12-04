@@ -28,18 +28,20 @@ if (configuredEnvironment !== "dev" && configuredEnvironment !== "prod" && confi
 export const environment = configuredEnvironment === "dev" ? "dev" : "prod";
 export const isDev = environment === "dev";
 export const isProduction = !isDev;
-export const workosClientId =
-  (isDev ? process.env.STAGE_WORKOS_CLIENT_ID : process.env.PROD_WORKOS_CLIENT_ID)?.trim() ?? "";
-export const workosApiKey =
-  (isDev ? process.env.STAGE_WORKOS_API_KEY : process.env.PROD_WORKOS_API_KEY)?.trim() ?? "";
+const stageWorkosClientId = process.env.STAGE_WORKOS_CLIENT_ID?.trim() ?? "";
+const stageWorkosApiKey = process.env.STAGE_WORKOS_API_KEY?.trim() ?? "";
+const productionWorkosClientId = process.env.PROD_WORKOS_CLIENT_ID?.trim() ?? "";
+const productionWorkosApiKey = process.env.PROD_WORKOS_API_KEY?.trim() ?? "";
+export const workosClientId = isDev ? stageWorkosClientId : productionWorkosClientId || stageWorkosClientId;
+export const workosApiKey = isDev ? stageWorkosApiKey : productionWorkosApiKey || stageWorkosApiKey;
 export const workosApiBaseUrl = "https://api.workos.com";
 
 if (isProduction) {
   if (!workosClientId) {
-    throw new Error("Production mode: PROD_WORKOS_CLIENT_ID is required.");
+    throw new Error("Production mode: PROD_WORKOS_CLIENT_ID or STAGE_WORKOS_CLIENT_ID is required.");
   }
   if (!workosApiKey) {
-    throw new Error("Production mode: PROD_WORKOS_API_KEY is required.");
+    throw new Error("Production mode: PROD_WORKOS_API_KEY or STAGE_WORKOS_API_KEY is required.");
   }
   if (!process.env.TURSO_DATABASE_URL) {
     throw new Error("Production mode: TURSO_DATABASE_URL is required.");
