@@ -46,7 +46,7 @@ let jwksCache: {
 } | null = null;
 
 function loadLocalEnvFallback() {
-  if (process.env.WORKOS_CLIENT_ID || process.env.VITE_WORKOS_CLIENT_ID) return;
+  if (process.env.WORKOS_CLIENT_ID) return;
   try {
     const envPath = resolve(process.cwd(), ".env");
     for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
@@ -60,7 +60,7 @@ function loadLocalEnvFallback() {
 
 function workosConfig() {
   loadLocalEnvFallback();
-  const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
+  const clientId = process.env.WORKOS_CLIENT_ID ?? "";
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
   const baseUrl = process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`;
   return { clientId, baseUrl };

@@ -1,5 +1,4 @@
 import react from "@vitejs/plugin-react";
-import { createEmulator, type Emulator } from "@workos/emulate";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
@@ -7,44 +6,6 @@ import projectShareApi from "./api/project-share";
 import projectsApi from "./api/projects";
 import viewArchboardDig from "./api/view-archboard-dig";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
-
-function workosEmulatorDevApi(): Plugin {
-  let emulator: Emulator | undefined;
-
-  return {
-    name: "workos-emulator-dev-api",
-    apply: "serve",
-    async configureServer(server) {
-      const clientId = "client_01H000000000000000000000000";
-      emulator = await createEmulator({
-        port: 4100,
-        hostname: "localhost",
-        seed: {
-          users: [
-            {
-              email: "dummy@archboard.test",
-              first_name: "dummy",
-              email_verified: true,
-            },
-          ],
-          jwtTemplate: {
-            content: '{"email":"{{ user.email }}"}',
-          },
-        },
-      });
-
-      process.env.WORKOS_CLIENT_ID = clientId;
-      process.env.WORKOS_API_BASE_URL = emulator.url;
-      process.env.WORKOS_API_KEY = emulator.apiKey;
-
-      server.httpServer?.once("close", () => {
-        void emulator?.close();
-      });
-
-      console.info(`[WorkOS Emulate] listening at ${emulator.url}`);
-    },
-  };
-}
 
 function viewArchboardDigDevApi(): Plugin {
   return {
@@ -180,14 +141,18 @@ function chatgptCallbackDevServer(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const workosClientId = env.WORKOS_CLIENT_ID || env.VITE_WORKOS_CLIENT_ID;
+  const environment = env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+  if (environment !== "dev" && environment !== "prod" && environment !== "production") {
+    throw new Error(`ENVIRONMENT must be either "dev" or "prod"; received "${environment}".`);
+  }
+  const workosClientId = env.WORKOS_CLIENT_ID;
   return {
-  define: workosClientId
-    ? { "import.meta.env.VITE_WORKOS_CLIENT_ID": JSON.stringify(workosClientId) }
-    : {},
+  define: {
+    "import.meta.env.ENVIRONMENT": JSON.stringify(environment),
+    ...(workosClientId ? { "import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID": JSON.stringify(workosClientId) } : {}),
+  },
   plugins: [
     react(),
-    workosEmulatorDevApi(),
     viewArchboardDigDevApi(),
     projectsDevApi(),
     profileDevApi(),

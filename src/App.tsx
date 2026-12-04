@@ -2107,9 +2107,9 @@ function inferIconCategory(identifier: string): IconCategory {
 }
 
 function App() {
-  const { isLoading, isDev, user, signIn, signUp, signOut, getAccessToken } = useAppAuth();
+  const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
   if (isDev) setProjectStorageScope("dev-user");
-  const startAuth = (mode: "sign-in" | "sign-up" = "sign-in", options: { loginHint?: string } = {}) => {
+  const startAuth = () => {
     // Start with a clean PKCE callback state. Keep only Archboard's own return-state keys.
     sessionStorage.removeItem("workos:code-verifier");
     sessionStorage.removeItem("workos_organization_id");
@@ -2123,8 +2123,7 @@ function App() {
         : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
     if (profileHash) sessionStorage.setItem("archboard-profile-hash", profileHash);
-    const authOptions = { state: { returnTo }, ...options };
-    void (mode === "sign-up" ? signUp(authOptions) : signIn(authOptions));
+    void signIn({ state: { returnTo } });
   };
   const [path, setPath] = useState(window.location.pathname);
   const [hash, setHash] = useState(window.location.hash);
@@ -2356,7 +2355,7 @@ function App() {
       return <div className="auth-loading"><span>Loading presentation…</span></div>;
     }
     if (!user && !isDev) {
-      return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" type="button" onClick={() => startAuth("sign-in")}>Sign in</button></div></section></main>;
+      return <main className="auth-shell"><section className="auth-card"><BrandMark /><h1>Authentication required</h1><p>Sign in to open this project.</p><div className="auth-actions"><button className="primary" type="button" onClick={() => startAuth()}>Sign in</button></div></section></main>;
     }
     return project ? <ReactFlowProvider><PresentationView project={project} /></ReactFlowProvider> : <div className="presentation-missing">Project not found.</div>;
   }
@@ -2369,7 +2368,7 @@ function App() {
             <h1>Login is taking too long</h1>
             <p>The callback may not have completed. Retry sign-in or clear this browser session and try again.</p>
             <div className="auth-actions">
-              <button type="button" className="primary" onClick={() => startAuth("sign-in")}>
+              <button type="button" className="primary" onClick={() => startAuth()}>
                 Retry sign-in
               </button>
               <button
@@ -2399,16 +2398,14 @@ function App() {
     if (isRoot) {
       return (
         <PremiumAuthScreen
-          onStart={() => startAuth("sign-in")}
-          onDemo={import.meta.env.DEV ? () => startAuth("sign-in", { loginHint: "dummy@archboard.test" }) : undefined}
+          onStart={() => startAuth()}
         />
       );
     }
     if (isAuth || isHome || isProfilePage) {
       return (
         <PremiumAuthScreen
-          onStart={() => startAuth("sign-in")}
-          onDemo={import.meta.env.DEV ? () => startAuth("sign-in", { loginHint: "dummy@archboard.test" }) : undefined}
+          onStart={() => startAuth()}
         />
       );
     }
@@ -2419,7 +2416,7 @@ function App() {
           <h1>Authentication required</h1>
           <p>Sign in to open this project.</p>
           <div className="auth-actions">
-            <button type="button" className="primary" onClick={() => startAuth("sign-in")}>
+            <button type="button" className="primary" onClick={() => startAuth()}>
               Sign in
             </button>
           </div>
@@ -3059,7 +3056,7 @@ type ProjectDialog =
   | { type: "workspace-create" }
   | { type: "workspace-rename"; folder: WorkspaceFolder }
   | { type: "workspace-delete"; folder: WorkspaceFolder };
-function PremiumAuthScreen({ onStart, onDemo }: { onStart: () => void; onDemo?: () => void }) {
+function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
   return (
     <main className="auth-shell">
       <section className="auth-showcase" aria-labelledby="auth-showcase-title">
@@ -3161,11 +3158,6 @@ function PremiumAuthScreen({ onStart, onDemo }: { onStart: () => void; onDemo?: 
                 />
               </svg>
             </button>
-            {onDemo && (
-              <button className="auth-demo-cta" type="button" onClick={onDemo}>
-                Continue as demo user
-              </button>
-            )}
           </div>
         </div>
       </section>

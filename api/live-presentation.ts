@@ -31,7 +31,7 @@ let jwksCache: {
 } | null = null;
 
 function loadLocalEnvFallback() {
-  if (process.env.WORKOS_CLIENT_ID || process.env.VITE_WORKOS_CLIENT_ID) return;
+  if (process.env.WORKOS_CLIENT_ID) return;
   try {
     for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
       const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
@@ -44,7 +44,7 @@ function loadLocalEnvFallback() {
 
 async function workosJwks() {
   loadLocalEnvFallback();
-  const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
+  const clientId = process.env.WORKOS_CLIENT_ID ?? "";
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
   if (!clientId) return null;
   if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.hostname !== hostname) {

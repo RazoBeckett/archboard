@@ -5,8 +5,7 @@ type AppAuth = {
   isLoading: boolean;
   isDev: boolean;
   user: null | { id: string; email: string; firstName?: string | null; lastName?: string | null };
-  signIn: (options?: { state?: unknown; loginHint?: string }) => void;
-  signUp: (options?: { state?: unknown; loginHint?: string }) => void;
+  signIn: (options?: { state?: unknown }) => void;
   signOut: () => void;
   getAccessToken: () => Promise<string | null>;
 };
@@ -16,7 +15,6 @@ const anonymousAuth: AppAuth = {
   isDev: true,
   user: null,
   signIn: () => {},
-  signUp: () => {},
   signOut: () => {},
   getAccessToken: async () => "dev-token",
 };

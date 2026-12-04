@@ -20,17 +20,21 @@ function loadEnv() {
 
 loadEnv();
 
-const explicitEnvironment = process.env.ENVIRONMENT?.trim().toLowerCase();
-const viteEnvironment = process.env.VITE_ARCHBOARD_ENVIRONMENT?.trim().toLowerCase();
+const configuredEnvironment = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+if (configuredEnvironment !== "dev" && configuredEnvironment !== "prod" && configuredEnvironment !== "production") {
+  throw new Error(`ENVIRONMENT must be either "dev" or "prod"; received "${configuredEnvironment}".`);
+}
 
-export const isDev = explicitEnvironment
-  ? explicitEnvironment === "dev"
-  : viteEnvironment === "dev";
+export const environment = configuredEnvironment === "dev" ? "dev" : "prod";
+export const isDev = environment === "dev";
 export const isProduction = !isDev;
 
 if (isProduction) {
-  if (!process.env.WORKOS_CLIENT_ID && !process.env.VITE_WORKOS_CLIENT_ID) {
-    throw new Error("Production mode: WORKOS_CLIENT_ID or VITE_WORKOS_CLIENT_ID is required.");
+  if (!process.env.WORKOS_CLIENT_ID) {
+    throw new Error("Production mode: WORKOS_CLIENT_ID is required.");
+  }
+  if (!process.env.WORKOS_API_KEY) {
+    throw new Error("Production mode: WORKOS_API_KEY is required.");
   }
   if (!process.env.TURSO_DATABASE_URL) {
     throw new Error("Production mode: TURSO_DATABASE_URL is required.");

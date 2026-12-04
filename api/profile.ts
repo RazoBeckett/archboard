@@ -104,7 +104,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   loadEnv();
-  const clientId = process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "";
+  const clientId = process.env.WORKOS_CLIENT_ID ?? "";
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
   const baseUrl = process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`;
   if (!clientId) return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });

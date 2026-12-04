@@ -33,7 +33,7 @@ async function body(req: ApiRequest) {
   return Buffer.concat(chunks).toString("utf8");
 }
 function env() {
-  if (!process.env.WORKOS_CLIENT_ID && !process.env.VITE_WORKOS_CLIENT_ID) {
+  if (!process.env.WORKOS_CLIENT_ID) {
     try {
       for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
         const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
@@ -45,7 +45,7 @@ function env() {
   }
   const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
   return {
-    clientId: process.env.WORKOS_CLIENT_ID ?? process.env.VITE_WORKOS_CLIENT_ID ?? "",
+    clientId: process.env.WORKOS_CLIENT_ID ?? "",
     baseUrl: process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`,
   };
 }
