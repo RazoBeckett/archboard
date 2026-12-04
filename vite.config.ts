@@ -1,10 +1,11 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
 import projectShareApi from "./api/project-share";
 import projectsApi from "./api/projects";
 import viewArchboardDig from "./api/view-archboard-dig";
+import { environment, workosClientId } from "./api/env.js";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
 
 function viewArchboardDigDevApi(): Plugin {
@@ -139,13 +140,7 @@ function chatgptCallbackDevServer(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-  const environment = env.ENVIRONMENT?.trim().toLowerCase() || "prod";
-  if (environment !== "dev" && environment !== "prod" && environment !== "production") {
-    throw new Error(`ENVIRONMENT must be either "dev" or "prod"; received "${environment}".`);
-  }
-  const workosClientId = env.WORKOS_CLIENT_ID;
+export default defineConfig(() => {
   return {
   define: {
     "import.meta.env.ENVIRONMENT": JSON.stringify(environment),

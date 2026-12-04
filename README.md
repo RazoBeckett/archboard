@@ -17,9 +17,10 @@ Configure these values in `.env`:
 
 ```text
 ENVIRONMENT=dev
-WORKOS_API_KEY=sk_test_...
-WORKOS_CLIENT_ID=client_...
-WORKOS_API_HOSTNAME=api.workos.com
+STAGE_WORKOS_CLIENT_ID=client_...
+STAGE_WORKOS_API_KEY=sk_test_...
+PROD_WORKOS_CLIENT_ID=client_...
+PROD_WORKOS_API_KEY=sk_live_...
 TURSO_DATABASE_URL=libsql://your-database.turso.io
 TURSO_AUTH_TOKEN=your-turso-auth-token
 ```
@@ -27,7 +28,9 @@ TURSO_AUTH_TOKEN=your-turso-auth-token
 `ENVIRONMENT` is the only application-mode switch:
 
 - `dev`: `npm run dev` uses the local SQLite database and anonymous local auth. WorkOS and Turso are not used.
-- `prod`: `npm run dev` uses the production WorkOS AuthKit client and Turso database. This is also the mode used on Vercel.
+- `prod`: `npm run dev` uses `PROD_WORKOS_CLIENT_ID`, `PROD_WORKOS_API_KEY`, and the Turso database. This is also the mode used on Vercel.
+
+The selected WorkOS credentials are environment-specific: `dev` selects the `STAGE_*` values and `prod` selects the `PROD_*` values. Development does not call WorkOS even though the staging credentials may be present for configuration completeness.
 
 For local production-mode testing, set `ENVIRONMENT=prod` and run `npm run dev`. Configure the production WorkOS application to allow `http://localhost:5173/callback` as a redirect URI for this test.
 
@@ -45,7 +48,7 @@ Production environment:
 - Sign-out redirect: `https://archboard-iota.vercel.app/`
 - Allowed web origin: `https://archboard-iota.vercel.app`
 
-On Vercel, set `ENVIRONMENT=prod`, `WORKOS_CLIENT_ID`, `WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
+On Vercel, set `ENVIRONMENT=prod`, `PROD_WORKOS_CLIENT_ID`, `PROD_WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
 
 Authenticated projects are stored in Turso and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
 

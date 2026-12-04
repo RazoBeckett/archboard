@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
 import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
-import { isDev, devUserId, devUserEmail, devProfileHash } from "./env.js";
+import { isDev, devUserId, devUserEmail, devProfileHash, workosClientId, workosApiBaseUrl } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue> };
@@ -17,17 +15,6 @@ type ApiResponse = {
 
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
-function loadEnv() {
-  try {
-    for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
-      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
-    }
-  } catch {
-    /* Hosting platforms provide environment variables directly. */
-  }
-}
-
 function header(req: ApiRequest, name: string) {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -103,10 +90,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  loadEnv();
-  const clientId = process.env.WORKOS_CLIENT_ID ?? "";
-  const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
-  const baseUrl = process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`;
+  const clientId = workosClientId;
+  const baseUrl = workosApiBaseUrl;
   if (!clientId) return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });
   const match = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i);
   if (!match) return sendJson(res, 401, { ok: false, error: "Authentication required." });

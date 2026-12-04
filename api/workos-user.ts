@@ -1,5 +1,7 @@
+import { workosApiKey } from "./env.js";
+
 export async function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
-  const apiKey = process.env.WORKOS_API_KEY ?? "";
+  const apiKey = workosApiKey;
   if (!apiKey) return null;
   try {
     const response = await fetch(`${baseUrl}/user_management/users/${encodeURIComponent(userId)}`, {

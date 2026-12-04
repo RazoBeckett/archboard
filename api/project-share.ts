@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row, rows } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
-import { isDev, devUserId, devUserEmail, devProfileHash } from "./env.js";
+import { isDev, devUserId, devUserEmail, devProfileHash, workosClientId, workosApiBaseUrl } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue>; body?: unknown };
@@ -33,20 +31,9 @@ async function body(req: ApiRequest) {
   return Buffer.concat(chunks).toString("utf8");
 }
 function env() {
-  if (!process.env.WORKOS_CLIENT_ID) {
-    try {
-      for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
-        const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
-        if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
-      }
-    } catch {
-      /* hosting env */
-    }
-  }
-  const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
   return {
-    clientId: process.env.WORKOS_CLIENT_ID ?? "",
-    baseUrl: process.env.WORKOS_API_BASE_URL ?? `https://${hostname}`,
+    clientId: workosClientId,
+    baseUrl: workosApiBaseUrl,
   };
 }
 let jwks: { id: string; baseUrl: string; issuer: string; keys: ReturnType<typeof createRemoteJWKSet> } | null = null;

@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { inflateSync, strFromU8 } from "fflate";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { execute, row } from "./db.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
-import { isDev, devUserId } from "./env.js";
+import { isDev, devUserId, workosClientId, workosApiBaseUrl } from "./env.js";
 
 type HeaderValue = string | string[] | undefined;
 type ApiRequest = {
@@ -30,22 +29,9 @@ let jwksCache: {
   jwks: ReturnType<typeof createRemoteJWKSet>;
 } | null = null;
 
-function loadLocalEnvFallback() {
-  if (process.env.WORKOS_CLIENT_ID) return;
-  try {
-    for (const line of readFileSync(resolve(process.cwd(), ".env"), "utf8").split(/\r?\n/)) {
-      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
-    }
-  } catch {
-    /* Environment variables may be supplied by the hosting platform. */
-  }
-}
-
 async function workosJwks() {
-  loadLocalEnvFallback();
-  const clientId = process.env.WORKOS_CLIENT_ID ?? "";
-  const hostname = process.env.WORKOS_API_HOSTNAME ?? "api.workos.com";
+  const clientId = workosClientId;
+  const hostname = new URL(workosApiBaseUrl).hostname;
   if (!clientId) return null;
   if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.hostname !== hostname) {
     let issuer = `https://${hostname}/`;
@@ -62,7 +48,7 @@ async function workosJwks() {
     }
     jwksCache = { clientId, hostname, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
-  return { clientId, baseUrl: `https://${hostname}`, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
+  return { clientId, baseUrl: workosApiBaseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
 }
 
 function header(req: ApiRequest, name: string) {
