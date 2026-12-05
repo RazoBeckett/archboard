@@ -2,6 +2,7 @@ import { resolve as resolvePath } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { environment, workosClientId } from "./api/env.js";
+import fontsApi from "./api/fonts";
 import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
 import projectShareApi from "./api/project-share";
@@ -60,6 +61,26 @@ function projectsDevApi(): Plugin {
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
         await projectsApi(req as never, res as never);
+      });
+    },
+  };
+}
+function fontsDevApi(): Plugin {
+  return {
+    name: "fonts-dev-api",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const [pathname = ""] = (req.url ?? "").split("?");
+        if (pathname !== "/api/fonts") return next();
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+        if (req.method === "OPTIONS") {
+          res.statusCode = 204;
+          res.end();
+          return;
+        }
+        await fontsApi(req as never, res as never);
       });
     },
   };
@@ -156,6 +177,7 @@ export default defineConfig(() => {
       react(),
       viewArchboardDigDevApi(),
       projectsDevApi(),
+      fontsDevApi(),
       profileDevApi(),
       projectShareDevApi(),
       livePresentationDevApi(),

@@ -27,6 +27,7 @@ import {
   useInitialFocus,
 } from "../diagram/editorModel";
 import type { EdgeData, NodeData, Theme } from "../diagram/types";
+import { FontPicker } from "./FontPicker";
 import { iconCategories, iconManifest, inferIconCategory, type StoreIcon } from "./iconStore";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -458,11 +459,7 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
       </p>
       <div className="section-label">Typography</div>
       <Field label="Font family">
-        <select value={data.fontFamily} onChange={(e) => update({ fontFamily: e.target.value })}>
-          {["Arial", "Inter", "Roboto", "Georgia", "Times New Roman", "Verdana", "Courier New"].map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
+        <FontPicker value={data.fontFamily} onChange={(fontFamily) => update({ fontFamily })} />
       </Field>
       <div className="two-col">
         <Field label="Size">
@@ -1228,17 +1225,10 @@ export function ConnectorPanel({
           </Field>
         )}
         <Field label="Font family">
-          <select
+          <FontPicker
             value={data.labelFontFamily ?? "Google Sans"}
-            onChange={(event) => update({ labelFontFamily: event.target.value })}
-          >
-            <option>Google Sans</option>
-            <option>DM Mono</option>
-            <option>Arial</option>
-            <option>Inter</option>
-            <option>Roboto</option>
-            <option>Georgia</option>
-          </select>
+            onChange={(labelFontFamily) => update({ labelFontFamily })}
+          />
         </Field>
       </div>
       <Field label="Text alignment">

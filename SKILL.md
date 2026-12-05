@@ -313,6 +313,38 @@ Every connector should use this structure:
 - `data.labelDirection`: `horizontal`, `along`, or `vertical`.
 - `data.labelHtml`: `false` unless safe formatting is intentionally required.
 
+## Typography and Google Fonts
+
+Archboard's typography picker includes the complete Google Fonts catalog plus built-in fonts. Agents may choose any Google Fonts family by its exact family name; do not restrict diagrams to the legacy built-in list.
+
+- Use `data.fontFamily` for node, Frame, image, text, and line-node typography.
+- Use `data.labelFontFamily` for connector-label typography.
+- Use numeric `fontWeight` and `labelFontWeight` values that the chosen family supports, normally `400`, `500`, `600`, `700`, or `800`.
+- Preserve the family name exactly as Google Fonts publishes it, including spaces and capitalization, for example `"Instrument Serif"`, `"Space Grotesk"`, `"IBM Plex Mono"`, or `"Noto Sans Display"`.
+- Keep the serialized value as the family name only. Do not add a CSS fallback stack such as `", sans-serif"` to diagram JSON.
+- The editor searches all Google Fonts locally after loading its catalog, previews families in the picker, and loads selected Google Fonts on demand. A diagram remains valid offline because the family name is preserved and the browser can use a fallback font until the web font is available.
+
+Example typography:
+
+```json
+{
+  "fontFamily": "Space Grotesk",
+  "fontSize": 16,
+  "fontWeight": 600
+}
+```
+
+For connector labels, add the optional fields inside `data`:
+
+```json
+{
+  "label": "HTTPS",
+  "labelFontFamily": "IBM Plex Mono",
+  "labelFontSize": 11,
+  "labelFontWeight": 500
+}
+```
+
 ### React Flow marker properties
 
 `markerEnd` and `markerStart` are optional serialized React Flow marker objects. Include them when you want the imported edge to carry explicit marker metadata in addition to `data.arrow`:
