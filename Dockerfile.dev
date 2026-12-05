@@ -6,18 +6,25 @@ FROM node:${NODE_VERSION}
 
 WORKDIR /app
 
+# Let the non-root runtime user own the working directory before installing.
+RUN chown node:node /app
+USER node
+
 # Keep dependency installation in its own layer for faster rebuilds.
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund \
+  && mkdir -p /tmp/docker-tools \
+  && printf '%s\n' '{"private":true,"dependencies":{"vite":"6.4.4","@vitejs/plugin-react":"4.7.0"}}' > /tmp/docker-tools/package.json \
+  && npm install --prefix /tmp/docker-tools --no-audit --no-fund \
+  && cp -a /tmp/docker-tools/node_modules/. /app/node_modules/ \
+  && rm -rf /tmp/docker-tools \
+  && npm cache clean --force
 
 # .dockerignore excludes local credentials, databases, dependencies, and build output.
 COPY --chown=node:node . .
-RUN chown -R node:node /app
 
 ENV NODE_ENV=development
 ENV ENVIRONMENT=dev
-
-USER node
 
 EXPOSE 5173
 
