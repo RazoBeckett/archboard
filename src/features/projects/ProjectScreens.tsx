@@ -107,7 +107,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
               </h1>
               <TechText
                 text={"Shape\nSystems Clearly"}
-                fontFamily="Manrope, sans-serif"
+                fontFamily="Google Sans, sans-serif"
                 fontWeight={800}
                 fontSize={142}
                 letterSpacing={-0.065}

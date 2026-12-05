@@ -538,7 +538,7 @@ export function SmartEdge({
               borderWidth: data?.labelBorderWidth ?? 1,
               borderRadius: data?.labelRadius ?? 0,
               padding: `${data?.labelPadding ?? 3}px ${Math.max(4, (data?.labelPadding ?? 3) + 3)}px`,
-              fontFamily: data?.labelFontFamily ?? "DM Mono",
+              fontFamily: data?.labelFontFamily ?? "Google Sans",
               fontSize: data?.labelFontSize ?? 10,
               lineHeight: data?.labelLineHeight ?? 1.25,
               height: "auto",

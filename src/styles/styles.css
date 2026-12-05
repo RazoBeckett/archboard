@@ -2,7 +2,7 @@
 @import "@xyflow/react/dist/style.css";
 
 :root {
-  font-family: Manrope, sans-serif;
+  font-family: "Google Sans", sans-serif;
   color: #17313d;
   background: #f6f8f8;
   font-synthesis: none;
@@ -12,7 +12,7 @@
   --control-focus-ring: 0 0 0 2px rgb(74 157 179 / 22%);
   --control-transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
   --button-radius: 6px;
-  --button-font-family: Manrope, sans-serif;
+  --button-font-family: "Google Sans", sans-serif;
   --button-font-size: 12px;
   --button-font-style: normal;
   --button-font-weight: 600;
@@ -154,7 +154,7 @@ button {
   display: block;
   color: #5f737a;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   letter-spacing: 1.4px;
   text-transform: uppercase;
@@ -229,7 +229,7 @@ button {
   border: 1px solid #d5e1e3;
   border-radius: 4px;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   text-align: right;
 }
@@ -303,7 +303,7 @@ button {
   border-radius: 4px;
   outline: none;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
 }
 .field textarea {
@@ -418,13 +418,13 @@ button {
   min-width: 48px;
   color: #64777f;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   text-align: center;
 }
 .import-drop-zone span {
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .empty-inspector span {
@@ -487,7 +487,7 @@ button {
 .presentation-brand span {
   color: #8fb4bc;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -894,22 +894,22 @@ button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 12px;
+  min-height: 32px;
+  padding: 0 2px 7px;
   color: #5c7c85;
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 0.15s ease,
     color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color 0.15s ease;
 }
 .code-fullscreen-actions button {
   display: inline-flex;
@@ -966,7 +966,7 @@ button {
   border: 1px solid transparent;
   border-radius: 4px;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   cursor: pointer;
 }
@@ -981,7 +981,7 @@ button {
   border: 0;
   border-radius: 4px;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   text-align: left;
   cursor: pointer;
@@ -1187,19 +1187,19 @@ button:focus-visible {
   margin: 0;
   color: #5f737a;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .workspace-tile-text small {
   color: #5f737a;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .workspace-popup-title small {
   color: #5f737a;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .project-dialog p {
@@ -1213,7 +1213,7 @@ button:focus-visible {
   margin-left: auto;
   color: #a2afb2;
   font:
-    8px "DM Mono",
+    8px "Google Sans",
     monospace;
   letter-spacing: 0.2px;
 }
@@ -1305,7 +1305,7 @@ button:focus-visible {
 .presentation-thickness small {
   color: #7fa4ad;
   font:
-    9px "DM Mono",
+    9px "Google Sans",
     monospace;
 }
 .assistant-attachment-name small {
@@ -1495,7 +1495,7 @@ h2 {
   display: block;
   color: #285765;
   font:
-    10px / 1.55 "DM Mono",
+    10px / 1.55 "Google Sans",
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1507,14 +1507,14 @@ h2 {
   overflow-wrap: anywhere;
   color: #285765;
   font:
-    10px / 1.5 "DM Mono",
+    10px / 1.5 "Google Sans",
     monospace;
 }
 .share-url code {
   overflow-wrap: anywhere;
   color: #285765;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   line-height: 1.5;
 }
@@ -1523,7 +1523,7 @@ h2 {
   overflow: auto;
   color: #244552;
   font:
-    13px "DM Mono",
+    13px "Google Sans",
     monospace;
   white-space: nowrap;
 }
@@ -1534,7 +1534,7 @@ h2 {
   border: 1px solid #f0e4e7;
   border-radius: 4px;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
 }
 .assistant-markdown blockquote {
@@ -1569,7 +1569,7 @@ h2 {
   background: #18323d;
   border-radius: 7px;
   font:
-    11px / 1.6 "DM Mono",
+    11px / 1.6 "Google Sans",
     monospace;
   tab-size: 2;
 }
@@ -1752,7 +1752,7 @@ h2 {
   background: #f6f9fa;
   border-radius: 4px;
   font:
-    10px / 1.5 "DM Mono",
+    10px / 1.5 "Google Sans",
     monospace;
   white-space: pre-wrap;
 }
@@ -2184,9 +2184,11 @@ h2 {
   font-weight: 700;
 }
 .code-format-tabs button.active {
-  color: #fff;
-  background: #00546d;
-  box-shadow: 0 2px 6px rgb(0 84 109 / 22%);
+  color: #176b7d;
+  background: transparent;
+  border-bottom-color: #1d869b;
+  box-shadow: none;
+  font-weight: 700;
 }
 .toolbar-group button:hover,
 .toolbar-group button.active {
@@ -2259,7 +2261,7 @@ h2 {
   min-width: 30px;
   color: #eaf5f6;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: none;
   letter-spacing: 0;
@@ -2427,7 +2429,7 @@ h2 {
   height: 100vh;
   color: #60777e;
   font:
-    14px Manrope,
+    14px "Google Sans",
     sans-serif;
 }
 .topbar {
@@ -2767,7 +2769,7 @@ h2 {
   margin-left: auto;
   color: #28705f;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .root-entry {
@@ -2810,7 +2812,7 @@ h2 {
   margin: 0;
   color: #17313d;
   font:
-    700 clamp(26px, 3.3vw, 48px) / 1.05 Manrope,
+    700 clamp(26px, 3.3vw, 48px) / 1.05 "Google Sans",
     sans-serif;
   letter-spacing: -2.4px;
   text-align: center;
@@ -2875,7 +2877,7 @@ h2 {
 }
 .auth-card-eyebrow {
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -2921,7 +2923,7 @@ h2 {
   margin: 0 0 22px;
   color: #143640;
   font:
-    700 clamp(42px, 4.3vw, 65px) / 0.99 Manrope,
+    700 clamp(42px, 4.3vw, 65px) / 0.99 "Google Sans",
     sans-serif;
   letter-spacing: -3.8px;
 }
@@ -2941,7 +2943,7 @@ h2 {
   z-index: 4;
   color: rgb(244 255 255 / 62%);
   font:
-    0.7rem "DM Mono",
+    0.7rem "Google Sans",
     monospace;
   letter-spacing: 0.04em;
 }
@@ -3285,7 +3287,7 @@ h2 {
   border: 1px solid #b9dce1;
   border-radius: 999px;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -3296,7 +3298,7 @@ h2 {
   background: #edf7f8;
   border-radius: 3px;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
 }
 .profile-token-value {
@@ -3361,7 +3363,7 @@ h2 {
   margin-top: 8px;
   color: #287a65;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .profile-token-error {
@@ -3567,13 +3569,13 @@ h2 {
   margin-top: 10px;
   color: #176b7d;
   font:
-    10px / 1.5 "DM Mono",
+    10px / 1.5 "Google Sans",
     monospace;
 }
 .project-count {
   color: #5f737a;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -3672,7 +3674,7 @@ h2 {
   margin-right: 4px;
   color: #176b7d;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.4px;
@@ -3795,7 +3797,7 @@ h2 {
   margin: 0 0 10px;
   color: #5f737a;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -3932,7 +3934,7 @@ h2 {
   margin: 0 0 4px;
   color: #5f737a;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
 }
 .workspace-popup-backdrop {
@@ -4107,11 +4109,11 @@ h2 {
   display: inline-flex;
   flex: 1 1 100%;
   width: 100%;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid #dde9eb;
-  border-radius: 7px;
-  background: #f4f9fa;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .code-panel-actions {
   display: flex;
@@ -4159,7 +4161,7 @@ h2 {
   border-radius: 4px;
   outline: none;
   font:
-    11px / 1.55 "DM Mono",
+    11px / 1.55 "Google Sans",
     monospace;
   tab-size: 2;
 }
@@ -4185,7 +4187,7 @@ h2 {
   border: 1px solid #f0c4c8;
   border-radius: 3px;
   font:
-    10px / 1.4 "DM Mono",
+    10px / 1.4 "Google Sans",
     monospace;
 }
 .code-apply {
@@ -4337,7 +4339,6 @@ h2 {
   flex: 1;
   min-width: 0;
   gap: 18px;
-  border-bottom: 1px solid #e3eaeb;
 }
 .right-panel-head .assistant-gear {
   width: 30px;
@@ -4483,7 +4484,6 @@ h2 {
   display: flex;
   gap: 14px;
   margin: 16px 0 4px;
-  border-bottom: 1px solid #e4ebed;
 }
 .layer-list {
   display: grid;
@@ -4636,7 +4636,7 @@ h2 {
   text-align: center;
   color: #71858a;
   font:
-    11px "DM Mono",
+    11px "Google Sans",
     monospace;
 }
 .snap-icon {
@@ -4671,7 +4671,7 @@ h2 {
   padding: 0 5px 0 2px;
   color: #698087;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .selection-divider {
@@ -4979,7 +4979,7 @@ h2 {
   padding: 0 24px 10px;
   color: #91a0a4;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .icon-store-status {
@@ -5050,7 +5050,7 @@ h2 {
 .icon-store-preview b {
   color: #17677a;
   font:
-    700 14px "DM Mono",
+    700 14px "Google Sans",
     monospace;
 }
 .icon-store-card strong {
@@ -5116,7 +5116,7 @@ h2 {
   color: #42606b;
   padding: 3px 6px;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-align: center;
   white-space: pre-wrap;
@@ -5137,7 +5137,6 @@ h2 {
   display: flex;
   gap: 15px;
   margin: 23px 0 16px;
-  border-bottom: 1px solid #e3eaeb;
 }
 .inspector-scroll {
   flex: 1;
@@ -5315,7 +5314,7 @@ h2 {
 }
 .field b {
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   color: #71888f;
   font-weight: 400;
@@ -5384,18 +5383,14 @@ h2 {
   margin-top: 5px;
   color: #58747d;
   font:
-    600 11px "DM Mono",
+    600 11px "Google Sans",
     monospace;
   letter-spacing: 0.9px;
   text-transform: uppercase;
   padding-top: 11px;
-  border-top: 1px solid #d9e5e7;
 }
 .section-label::after {
-  content: "";
-  height: 1px;
-  flex: 1;
-  background: #edf2f3;
+  display: none;
 }
 .helper {
   color: #91a0a4;
@@ -5674,7 +5669,7 @@ h2 {
 .layers-count {
   color: #98a7aa;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
 }
 .layers-float-list {
@@ -5691,7 +5686,7 @@ h2 {
   color: #7c9298;
   border: 1px dashed #c7d8db;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -5725,7 +5720,6 @@ h2 {
   gap: 18px;
   margin: 0 -17px 18px;
   padding: 0 17px;
-  border-bottom: 1px solid #e3eaeb;
 }
 .layer-caret:empty {
   visibility: hidden;
@@ -6126,7 +6120,7 @@ button.profile-circle {
 .assistant-settings-count {
   color: #8a9ca1;
   font:
-    10px "DM Mono",
+    10px "Google Sans",
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -6424,4 +6418,122 @@ button:not(.profile-circle):not(.brand-mark-button).quiet:not(:disabled):hover {
 .export-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
 .code-format-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
   border-bottom-color: #1d869b;
+}
+
+/* Code actions are compact controls, not text-only quiet links. Keep them
+   visible in the narrow sidebar and let the full-screen header stay inline. */
+button:not(.profile-circle):not(.brand-mark-button).code-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  color: #426b75;
+  background: #fff;
+  border: 1px solid #cbdfe2;
+  border-radius: var(--button-radius);
+  box-shadow: 0 1px 2px rgb(24 78 88 / 5%);
+  white-space: nowrap;
+}
+.code-panel-actions .code-action-button {
+  flex: 1 1 calc(50% - 3px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button:not(.profile-circle):not(.brand-mark-button).code-action-button:not(:disabled):hover {
+  color: #125f72;
+  background: #f0f9fa;
+  border-color: #83bdc5;
+  box-shadow: 0 2px 5px rgb(24 78 88 / 10%);
+}
+button:not(.profile-circle):not(.brand-mark-button).code-action-button:not(:disabled):active {
+  color: #0f5364;
+  background: #e1f1f3;
+  border-color: #6caeb8;
+  box-shadow: inset 0 1px 2px rgb(24 78 88 / 12%);
+  transform: translateY(1px);
+}
+button:not(.profile-circle):not(.brand-mark-button).code-action-button:focus-visible {
+  outline: 2px solid rgb(74 157 179 / 55%);
+  outline-offset: 1px;
+  border-color: #4a9db3;
+  box-shadow: 0 0 0 3px rgb(74 157 179 / 16%);
+}
+button:not(.profile-circle):not(.brand-mark-button).code-action-button:disabled {
+  color: #92a2a6;
+  background: #f5f8f8;
+  border-color: #e0e9ea;
+  box-shadow: none;
+  opacity: 0.75;
+}
+.code-fullscreen-head .code-panel-actions .code-action-button {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 72px;
+  padding-inline: 12px;
+}
+.code-fullscreen-actions .code-action-button {
+  min-width: 88px;
+  padding-inline: 14px;
+}
+
+@media (max-width: 760px) {
+  .code-fullscreen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+  }
+  .code-fullscreen-head > div:first-child {
+    flex: 1 1 100%;
+  }
+  .code-fullscreen-head .code-format-tabs {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .code-fullscreen-head .code-panel-actions {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 480px) {
+  .code-fullscreen-head .code-format-tabs,
+  .code-fullscreen-head .code-panel-actions {
+    width: 100%;
+  }
+  .code-fullscreen-head .code-panel-actions .code-action-button {
+    flex: 1 1 calc(50% - 3px);
+  }
+}
+
+/* The rename pencil is a compact segment of the document-name control, not
+   a standalone rounded button. Keep the shared button system from applying
+   its generic hover fill here. */
+button:not(.profile-circle):not(.brand-mark-button).document-edit {
+  border-radius: 0;
+  color: #6a9eaa;
+  background: transparent;
+  border-color: transparent;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+button:not(.profile-circle):not(.brand-mark-button).document-edit:not(:disabled):hover {
+  color: #0f687c;
+  background: #e8f6f7;
+  border-color: transparent;
+}
+button:not(.profile-circle):not(.brand-mark-button).document-edit:not(:disabled):active {
+  color: #0a5668;
+  background: #d9eef1;
+  border-color: transparent;
+}
+button:not(.profile-circle):not(.brand-mark-button).document-edit:focus-visible {
+  outline: 2px solid rgb(74 157 179 / 55%);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 1px rgb(74 157 179 / 35%);
 }

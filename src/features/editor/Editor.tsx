@@ -26,6 +26,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Code2,
   Copy,
   Download,
   FileJson,
@@ -41,6 +42,7 @@ import {
   Plus,
   Presentation as PresentationIcon,
   Redo2,
+  RefreshCw,
   Settings2,
   Square,
   Trash2,
@@ -647,9 +649,32 @@ export function Editor({
   };
   const copyCodeSource = async () => {
     const source = codeFormat === "mermaid" ? mermaidDiagram() : codeDraft;
-    await navigator.clipboard.writeText(source);
-    setCodeCopied(true);
-    window.setTimeout(() => setCodeCopied(false), 1400);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(source);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = source;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.append(textarea);
+        textarea.select();
+        let copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } finally {
+          textarea.remove();
+        }
+        if (!copied) throw new Error("Clipboard access is unavailable.");
+      }
+      setCodeError("");
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 1400);
+    } catch {
+      setCodeCopied(false);
+      setCodeError("Could not copy the code. Select it and copy it manually.");
+    }
   };
   const downloadMermaidMarkdown = () => {
     const source = mermaidDiagram();
@@ -1602,6 +1627,17 @@ export function Editor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [exportPreviewOpen]);
+  useEffect(() => {
+    if (!codeFullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setCodeFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [codeFullscreen]);
   const exportImage = async (
     format: "png" | "svg" | "jpg" | "json" = exportFormat,
     overrides: {
@@ -2094,34 +2130,39 @@ export function Editor({
                     role="tab"
                     aria-selected={codeFormat === "mermaid"}
                   >
-                    ⌘ Mermaid
+                    <Code2 size={13} /> Mermaid
                   </button>
                 </div>
                 <div className="code-panel-actions">
                   <button
                     type="button"
-                    className="quiet"
+                    className="quiet code-action-button"
                     onClick={refreshCodeSource}
                     title={`Refresh ${codeFormat === "mermaid" ? "Mermaid" : "JSON"}`}
                   >
-                    Refresh
+                    <RefreshCw size={13} /> Refresh
                   </button>
                   <button
                     type="button"
-                    className="quiet"
+                    className="quiet code-action-button"
                     onClick={() => void copyCodeSource()}
                     title="Copy current code"
                   >
                     <Copy size={13} /> {codeCopied ? "Copied" : "Copy"}
                   </button>
                   {codeFormat === "mermaid" && (
-                    <button type="button" className="quiet" onClick={downloadMermaidMarkdown} title="Download Markdown">
+                    <button
+                      type="button"
+                      className="quiet code-action-button"
+                      onClick={downloadMermaidMarkdown}
+                      title="Download Markdown"
+                    >
                       <Download size={13} /> .md
                     </button>
                   )}
                   <button
                     type="button"
-                    className="quiet"
+                    className="quiet code-action-button"
                     onClick={() => setCodeFullscreen(true)}
                     title="Open code in full screen"
                   >
@@ -3061,6 +3102,8 @@ export function Editor({
                     setCodeDraft(diagramJson());
                     setCodeError("");
                   }}
+                  role="tab"
+                  aria-selected={codeFormat === "json"}
                 >
                   <FileJson size={13} /> JSON
                 </button>
@@ -3072,25 +3115,42 @@ export function Editor({
                     setCodeDraft(mermaidDiagram());
                     setCodeError("");
                   }}
+                  role="tab"
+                  aria-selected={codeFormat === "mermaid"}
                 >
-                  ⌘ Mermaid
+                  <Code2 size={13} /> Mermaid
                 </button>
               </div>
               <div className="code-panel-actions">
-                <button type="button" className="quiet" onClick={refreshCodeSource}>
-                  Refresh
+                <button
+                  type="button"
+                  className="quiet code-action-button"
+                  onClick={refreshCodeSource}
+                  title={`Refresh ${codeFormat === "mermaid" ? "Mermaid" : "JSON"}`}
+                >
+                  <RefreshCw size={13} /> Refresh
                 </button>
-                <button type="button" className="quiet" onClick={() => void copyCodeSource()}>
+                <button
+                  type="button"
+                  className="quiet code-action-button"
+                  onClick={() => void copyCodeSource()}
+                  title="Copy current code"
+                >
                   <Copy size={13} /> {codeCopied ? "Copied" : "Copy"}
                 </button>
                 {codeFormat === "mermaid" && (
-                  <button type="button" className="quiet" onClick={downloadMermaidMarkdown}>
+                  <button
+                    type="button"
+                    className="quiet code-action-button"
+                    onClick={downloadMermaidMarkdown}
+                    title="Download Markdown"
+                  >
                     <Download size={13} /> .md
                   </button>
                 )}
                 <button
                   type="button"
-                  className="quiet"
+                  className="quiet code-action-button"
                   onClick={() => setCodeFullscreen(false)}
                   title="Close full screen"
                 >
@@ -3129,7 +3189,7 @@ export function Editor({
             </div>
             {codeError && <p className="code-error">{codeError}</p>}
             <footer className="code-fullscreen-actions">
-              <button type="button" onClick={() => setCodeFullscreen(false)}>
+              <button type="button" className="code-action-button" onClick={() => setCodeFullscreen(false)}>
                 Close
               </button>
               {codeFormat === "json" ? (

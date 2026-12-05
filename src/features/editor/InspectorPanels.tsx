@@ -1229,9 +1229,10 @@ export function ConnectorPanel({
         )}
         <Field label="Font family">
           <select
-            value={data.labelFontFamily ?? "DM Mono"}
+            value={data.labelFontFamily ?? "Google Sans"}
             onChange={(event) => update({ labelFontFamily: event.target.value })}
           >
+            <option>Google Sans</option>
             <option>DM Mono</option>
             <option>Arial</option>
             <option>Inter</option>
