@@ -83,7 +83,8 @@ async function getTursoDb() {
 async function getSqliteDb() {
   if (!sqliteDb) {
     const sqlite = await import("node:sqlite");
-    const db = new sqlite.DatabaseSync(resolve(process.cwd(), "dev.db"));
+    const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
+    const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
     await ensureSqliteSchema(db as unknown as SqliteLike);
     sqliteDb = db as unknown as SqliteLike;
   }
