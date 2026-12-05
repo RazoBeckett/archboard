@@ -11,6 +11,18 @@
   --control-border-hover: #7db8c2;
   --control-focus-ring: 0 0 0 2px rgb(74 157 179 / 22%);
   --control-transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  --button-radius: 6px;
+  --button-font-family: Manrope, sans-serif;
+  --button-font-size: 12px;
+  --button-font-style: normal;
+  --button-font-weight: 600;
+  --button-hover-background: #edf7f8;
+  --button-hover-border: #b9dce1;
+  --button-hover-color: #176b7d;
+  --button-primary-background: #176b7d;
+  --button-primary-hover-background: #0f596a;
+  --button-danger-background: #b34d4d;
+  --button-danger-hover-background: #933e3e;
 }
 * {
   box-sizing: border-box;
@@ -6314,4 +6326,102 @@ button.profile-circle {
   .assistant-chatgpt-paste .assistant-key-save {
     width: 100%;
   }
+}
+
+/* Keep regular buttons consistent across every page. Avatar and brand-mark
+   buttons are specialized controls and intentionally keep their own shapes. */
+button:not(.profile-circle):not(.brand-mark-button) {
+  border-radius: var(--button-radius);
+  font-family: var(--button-font-family);
+  font-size: var(--button-font-size);
+  font-style: var(--button-font-style);
+  font-weight: var(--button-font-weight);
+  transition: var(--control-transition);
+}
+button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
+  color: var(--button-hover-color);
+  background: var(--button-hover-background);
+  border-color: var(--button-hover-border);
+}
+button:not(.profile-circle):not(.brand-mark-button):is(
+  .primary,
+  .home-create,
+  .auth-cta,
+  .profile-create-token,
+  .assistant-send-button:not(.stop)
+) {
+  color: #fff;
+  background: var(--button-primary-background);
+  border-color: var(--button-primary-background);
+}
+button:not(.profile-circle):not(.brand-mark-button):is(
+  .primary,
+  .home-create,
+  .auth-cta,
+  .profile-create-token,
+  .assistant-send-button:not(.stop)
+):not(:disabled):hover {
+  color: #fff;
+  background: var(--button-primary-hover-background);
+  border-color: var(--button-primary-hover-background);
+}
+button:not(.profile-circle):not(.brand-mark-button):is(
+  .danger,
+  .profile-page-signout,
+  .profile-token-revoke,
+  .share-delete-button,
+  .assistant-send-button.stop
+) {
+  color: #fff;
+  background: var(--button-danger-background);
+  border-color: var(--button-danger-background);
+}
+button:not(.profile-circle):not(.brand-mark-button):is(
+  .danger,
+  .profile-page-signout,
+  .profile-token-revoke,
+  .share-delete-button,
+  .assistant-send-button.stop
+):not(:disabled):hover {
+  color: #fff;
+  background: var(--button-danger-hover-background);
+  border-color: var(--button-danger-hover-background);
+}
+button:not(.profile-circle):not(.brand-mark-button).quiet {
+  color: #526b73;
+  background: transparent;
+  border-color: transparent;
+}
+button:not(.profile-circle):not(.brand-mark-button).quiet:not(:disabled):hover {
+  color: var(--button-hover-color);
+  background: var(--button-hover-background);
+  border-color: var(--button-hover-border);
+}
+
+/* Tabs use a flat underline, never a rounded button treatment. */
+.panel-tabs button:not(.profile-circle):not(.brand-mark-button),
+.panel-mode-tabs button:not(.profile-circle):not(.brand-mark-button),
+.left-tabs button:not(.profile-circle):not(.brand-mark-button),
+.inspector-tabs button:not(.profile-circle):not(.brand-mark-button),
+.export-tabs button:not(.profile-circle):not(.brand-mark-button),
+.code-format-tabs button:not(.profile-circle):not(.brand-mark-button) {
+  border-radius: 0;
+}
+.panel-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.panel-mode-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.left-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.inspector-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.export-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.code-format-tabs button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: #b9dce1;
+}
+.panel-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.panel-mode-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.left-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.inspector-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.export-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover,
+.code-format-tabs button.active:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
+  border-bottom-color: #1d869b;
 }

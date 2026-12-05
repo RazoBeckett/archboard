@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import md5 from "md5";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import logoSrc from "../../../logo.png";
 import GradientWaves from "../../components/react-bits/GradientWaves/GradientWaves";
 import TechText from "../../components/react-bits/TechText/TechText";
 import { ARCHBOARD_VERSION } from "../../version";
@@ -100,7 +99,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
         />
         <div className="auth-showcase-wash" />
         <div className="auth-showcase-inner">
-          <BrandMark />
+          <BrandMark variant="white" />
           <div className="auth-showcase-copy">
             <div className="tech-heading-wrap">
               <h1 id="auth-showcase-title" className="sr-only">
@@ -140,7 +139,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
       </section>
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-mobile-brand">
-          <BrandMark />
+          <BrandMark variant="white" />
         </div>
         <div className="auth-card-content">
           <div className="auth-accent" aria-hidden="true">
@@ -421,8 +420,14 @@ export function ProfileScreen({
     </main>
   );
 }
-export function BrandMark({ onClick }: { onClick?: () => void }) {
-  const content = <img src={logoSrc} alt="Archboard" className="brand-mark-img" />;
+export function BrandMark({ onClick, variant = "black" }: { onClick?: () => void; variant?: "black" | "white" }) {
+  const content = (
+    <img
+      src={variant === "white" ? "/archboard_logo-white-text.svg" : "/archboard_logo-black-text.svg"}
+      alt="Archboard"
+      className="brand-mark-img"
+    />
+  );
   return onClick ? (
     <button
       className="brand-mark brand-mark-button"

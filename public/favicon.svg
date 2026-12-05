@@ -1,5 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Archboard</title>
-  <rect width="64" height="64" rx="6" fill="#176b7d"/>
-  <text x="32" y="41" text-anchor="middle" font-family="monospace" font-size="26" font-weight="700" fill="#ffffff">AB</text>
+<svg width="790" height="832" viewBox="0 0 790 832" fill="none" xmlns="http://www.w3.org/2000/svg"><title>Archboard favicon</title>
+<rect width="790" height="790" rx="180" fill="#17262E"/>
+<mask id="mask0_574_48" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="790" height="790">
+<rect width="790" height="790" rx="180" fill="#17262E"/>
+</mask>
+<g mask="url(#mask0_574_48)">
+<path d="M-114.309 60.1769L104.807 -14.6101C150.922 -28.0739 234.376 -28.6322 228.384 64.5806C227.264 82.0042 220.783 98.6045 212.892 114.179L155.264 227.916C131.736 271.368 92.9647 370.834 126.102 421.077C145.389 447.047 199.73 485.689 274.382 455.172C292.583 447.731 308.48 435.693 322.677 422.089C357.246 388.963 405.646 334.192 424.397 282.531M465.384 587.814C485.673 548.85 545.799 459.262 623.985 412.615C669.518 382.899 770.729 343.13 811.312 421.789L884.688 563.206L912.768 618.436" stroke-width="58" stroke="#13887C"/>
+</g>
+<g filter="url(#filter0_d_574_48)">
+<path d="M554.435 227.664C554.435 285.97 507.168 333.236 448.862 333.236C390.556 333.236 343.289 285.97 343.289 227.664C343.289 169.357 390.556 122.091 448.862 122.091C507.168 122.091 554.435 169.357 554.435 227.664Z" fill="#8FF3E0"/>
+</g>
+<g filter="url(#filter1_d_574_48)">
+<path d="M554.435 611.173C554.435 669.479 507.168 716.746 448.862 716.746C390.556 716.746 343.289 669.479 343.289 611.173C343.289 552.867 390.556 505.6 448.862 505.6C507.168 505.6 554.435 552.867 554.435 611.173Z" fill="#8FF3E0"/>
+</g>
+<defs>
+<filter id="filter0_d_574_48" x="228.389" y="7.19082" width="440.945" height="440.946" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset/>
+<feGaussianBlur stdDeviation="57.45"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.78 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_574_48"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_574_48" result="shape"/>
+</filter>
+<filter id="filter1_d_574_48" x="228.389" y="390.7" width="440.945" height="440.946" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset/>
+<feGaussianBlur stdDeviation="57.45"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.78 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_574_48"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_574_48" result="shape"/>
+</filter>
+</defs>
 </svg>

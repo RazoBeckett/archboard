@@ -238,6 +238,25 @@ function App() {
       !isProfilePage &&
       !/^\/view-archboard-dig\/?$/.test(path));
   useEffect(() => {
+    if (isRoot || isAuth) {
+      document.title = "Archboard";
+      return;
+    }
+    if (path === "/projects" || isHome || profileId) {
+      document.title = "Archboard | Projects";
+      return;
+    }
+    if (isProfilePage) {
+      document.title = "Archboard | Profile";
+      return;
+    }
+    if (projectId) {
+      const projectName =
+        loadedProject?.name.trim() || projects.find((project) => project.id === projectId)?.name.trim() || "Project";
+      document.title = `Archboard | ${projectName}`;
+    }
+  }, [isAuth, isHome, isProfilePage, isRoot, loadedProject?.name, path, profileId, projectId, projects]);
+  useEffect(() => {
     if (isHome) {
       closeActiveProject();
       setLoadedProject(null);
