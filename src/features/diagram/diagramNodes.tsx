@@ -75,7 +75,7 @@ export function NodeLabelEditor({
   if (!editing) {
     return (
       <div className={`${className} label-editor-display`} style={style}>
-        {html ? <RichLabel html={value} allowTables /> : value}
+        {html ? <RichLabel html={value} fullHtml /> : value}
       </div>
     );
   }

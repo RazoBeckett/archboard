@@ -28,6 +28,21 @@ const markdownTags = [
 ] as const;
 
 const allowedAttributes = ["href", "src", "alt", "title"];
+const fullHtmlAttributes = [
+  "allow",
+  "allowfullscreen",
+  "class",
+  "colspan",
+  "frameborder",
+  "height",
+  "id",
+  "loading",
+  "referrerpolicy",
+  "rowspan",
+  "style",
+  "title",
+  "width",
+];
 
 type Tag = (typeof markdownTags)[number];
 
@@ -131,8 +146,39 @@ function renderHtml(html: string, tags: readonly string[]): ReactNode[] {
   return Array.from(parsed.body.childNodes).map((node, index) => renderNode(node, tags, `rich-${index}`));
 }
 
-export function RichLabel({ html, allowTables = false }: { html: string; allowTables?: boolean }) {
-  const nodes = useMemo(() => renderHtml(html, allowTables ? labelTagsWithTables : labelTags), [html, allowTables]);
+function isSafeEmbed(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeFullHtml(html: string) {
+  const sanitized = DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    ADD_TAGS: ["iframe"],
+    ADD_ATTR: fullHtmlAttributes,
+    FORBID_TAGS: ["style"],
+  });
+  if (typeof DOMParser === "undefined") return sanitized;
+
+  const parsed = new DOMParser().parseFromString(sanitized, "text/html");
+  for (const iframe of parsed.querySelectorAll("iframe")) {
+    if (!isSafeEmbed(iframe.getAttribute("src") ?? "")) iframe.remove();
+  }
+  return parsed.body.innerHTML;
+}
+
+function FullHtmlLabel({ html }: { html: string }) {
+  const sanitized = useMemo(() => sanitizeFullHtml(html), [html]);
+  return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
+}
+
+export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
+  if (fullHtml) return <FullHtmlLabel html={html} />;
+  const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
   return <>{nodes}</>;
 }
 
