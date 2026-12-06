@@ -268,8 +268,17 @@ export function migrateLegacySummary(summary: LegacyProjectSummary): ProjectSumm
     return null;
   }
 }
+function setProjectStorageItem(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function writeProjectSummaries(projects: ProjectSummary[]) {
-  localStorage.setItem(scopedStorageKey(projectsKey), JSON.stringify(projects));
+  return setProjectStorageItem(scopedStorageKey(projectsKey), JSON.stringify(projects));
 }
 export function readProjectSummaries(createDefault = false): ProjectSummary[] {
   let saved: unknown = null;
@@ -329,7 +338,7 @@ export function readActiveProject(): ActiveProjectRecord | null {
   return null;
 }
 export function writeActiveProject(project: Project) {
-  localStorage.setItem(
+  return setProjectStorageItem(
     scopedStorageKey(activeProjectKey),
     JSON.stringify({ project, savedAt: Date.now() } satisfies ActiveProjectRecord),
   );
@@ -365,21 +374,28 @@ export function readProject(id: string): Project | null {
 }
 export function openProject(id: string): Project | null {
   const active = readActiveProject();
-  if (active && active.project.id !== id) closeActiveProject();
+  if (active && active.project.id !== id && !closeActiveProject()) return null;
   const project = readProject(id);
-  if (project) writeActiveProject(project);
-  return project;
+  return project && writeActiveProject(project) ? project : null;
 }
 export function closeActiveProject() {
   const active = readActiveProject();
-  if (!active) return;
+  if (!active) return true;
   const summaries = readProjectSummaries(false);
   const summary = compressProject(active.project);
   const index = summaries.findIndex((project) => project.id === active.project.id);
   if (index >= 0) summaries[index] = summary;
   else summaries.unshift(summary);
-  writeProjectSummaries(summaries);
+  if (!writeProjectSummaries(summaries)) {
+    const activeKey = scopedStorageKey(activeProjectKey);
+    const activeValue = localStorage.getItem(activeKey);
+    localStorage.removeItem(activeKey);
+    const saved = writeProjectSummaries(summaries);
+    if (!saved && activeValue !== null) setProjectStorageItem(activeKey, activeValue);
+    if (!saved) return false;
+  }
   clearActiveProject();
+  return true;
 }
 export function saveActiveDiagram(id: string, nodes: Node<NodeData>[], edges: Edge<EdgeData>[]) {
   const active = readActiveProject();
