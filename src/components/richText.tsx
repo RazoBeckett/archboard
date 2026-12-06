@@ -4,10 +4,14 @@ import { Fragment, type ReactNode, useMemo } from "react";
 const SAFE_LINK = /^(?:https?:|mailto:|tel:)/i;
 const SAFE_IMAGE = /^(?:https?:|data:image\/(?:png|jpe?g|gif|webp|svg\+xml)[;,]|blob:)/i;
 
+const tableTags = ["table", "tbody", "td", "th", "thead", "tr"] as const;
+
 const labelTags = ["a", "b", "br", "code", "em", "i", "li", "ol", "p", "span", "strong", "u", "ul"] as const;
 
+const labelTagsWithTables = [...labelTags, ...tableTags] as const;
+
 const markdownTags = [
-  ...labelTags,
+  ...labelTagsWithTables,
   "blockquote",
   "del",
   "div",
@@ -21,12 +25,6 @@ const markdownTags = [
   "img",
   "pre",
   "s",
-  "table",
-  "tbody",
-  "td",
-  "th",
-  "thead",
-  "tr",
 ] as const;
 
 const allowedAttributes = ["href", "src", "alt", "title"];
@@ -133,8 +131,8 @@ function renderHtml(html: string, tags: readonly string[]): ReactNode[] {
   return Array.from(parsed.body.childNodes).map((node, index) => renderNode(node, tags, `rich-${index}`));
 }
 
-export function RichLabel({ html }: { html: string }) {
-  const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
+export function RichLabel({ html, allowTables = false }: { html: string; allowTables?: boolean }) {
+  const nodes = useMemo(() => renderHtml(html, allowTables ? labelTagsWithTables : labelTags), [html, allowTables]);
   return <>{nodes}</>;
 }
 
