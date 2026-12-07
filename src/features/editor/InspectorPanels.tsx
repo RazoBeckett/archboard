@@ -34,8 +34,8 @@ import type { StoreIcon } from "./iconStore";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   const labelId = useId();
-  const control = isValidElement(children)
-    ? cloneElement(children as React.ReactElement<{ "aria-labelledby"?: string }>, { "aria-labelledby": labelId })
+  const control = isValidElement<{ "aria-labelledby"?: string }>(children)
+    ? cloneElement(children, { "aria-labelledby": labelId })
     : children;
   return (
     <div className="field">
@@ -115,7 +115,7 @@ export function ColorPicker({
       return;
     }
     const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as unknown as globalThis.Node)) {
+      if (!root.current || !event.composedPath().includes(root.current)) {
         setOpen(false);
       }
     };
@@ -337,7 +337,11 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           className={!html ? "active" : ""}
           onClick={() => {
             setHtml(false);
-            update({ html: false, ...(data.kind === "line" ? { lineLabelHtml: false } : {}) });
+            const patch: Partial<NodeData> = { html: false };
+            if (data.kind === "line") {
+              patch.lineLabelHtml = false;
+            }
+            update(patch);
           }}
         >
           Text
@@ -347,7 +351,11 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           className={html ? "active" : ""}
           onClick={() => {
             setHtml(true);
-            update({ html: true, ...(data.kind === "line" ? { lineLabelHtml: true } : {}) });
+            const patch: Partial<NodeData> = { html: true };
+            if (data.kind === "line") {
+              patch.lineLabelHtml = true;
+            }
+            update(patch);
           }}
         >
           HTML source
@@ -990,7 +998,11 @@ export function AppearancePanel({
         <Field label="Border style">
           <select
             value={data.borderStyle}
-            onChange={(e) => update({ borderStyle: e.target.value as NodeData["borderStyle"] })}
+            onChange={(e) => {
+              if (e.target.value === "solid" || e.target.value === "dashed") {
+                update({ borderStyle: e.target.value });
+              }
+            }}
           >
             <option>solid</option>
             <option>dashed</option>

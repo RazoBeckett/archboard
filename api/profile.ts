@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { getOrCreateAuthToken } from "./auth-tokens.js";
-import { execute, row } from "./db.js";
+import { execute } from "./db.js";
+import type { Row } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import { errorStatus, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
@@ -30,13 +32,17 @@ function sendJson(res: ApiResponse, status: number, payload: unknown) {
 }
 
 async function resolveEmail(userId: string, baseUrl: string) {
-  const stored = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
+  const stored = (await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0];
   const storedEmail = normalizedEmail(stored?.email);
   if (storedEmail) {
     return storedEmail;
   }
 
   return (await resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
+}
+
+function countOf(value: Row | undefined): number {
+  return typeof value?.count === "number" ? value.count : 0;
 }
 
 function normalizedEmail(value: unknown) {
@@ -71,9 +77,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       [devUserId, devUserEmail, now, now],
     );
     const authToken = await getOrCreateAuthToken(devUserId, devUserEmail);
-    const countRow = row<{ count: number }>(
+    const projectCount = countOf(
       (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [devUserId])).rows[0],
-    ) ?? { count: 0 };
+    );
 
     if (req.method === "POST") {
       return sendJson(res, 200, { ok: true, authToken });
@@ -89,7 +95,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         name: "dev",
         email: devUserEmail,
         authToken,
-        projectCount: countRow.count,
+        projectCount,
         projectLimit,
         profileUrl: `/${devProfileHash}`,
         profileApiUrl: `/${devProfileHash}/profile`,
@@ -112,7 +118,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     try {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
+        const metadata = workosMetadata(await discovery.json());
         if (metadata.jwks_uri) {
           jwksUrl = metadata.jwks_uri;
         }
@@ -154,14 +160,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
     }
 
-    const existingToken = row<{ token?: unknown }>(
-      (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
-    );
+    const existingToken = (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0];
     const authToken = typeof existingToken?.token === "string" && existingToken.token ? existingToken.token : null;
 
-    const storedRow = row<{ email?: unknown }>(
-      (await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0],
-    );
+    const storedRow = (await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0];
     const storedEmail = normalizedEmail(storedRow?.email);
     const sessionEmail = normalizedEmail(header(req, "x-archboard-email"));
     const sessionEmailMatchesRoute = sessionEmail !== "" && profileHashFor(sessionEmail) === routeHash;
@@ -202,9 +204,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
     }
 
-    const countRow = row<{ count: number }>(
+    const countRow = countOf(
       (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0],
-    ) ?? { count: 0 };
+    );
     let workosEmail = "";
     if (!storedEmail) {
       workosEmail = await resolveEmail(userId, baseUrl);
@@ -229,14 +231,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         name: profileEmail ? profileEmail.split("@")[0] : "",
         email: profileEmail,
         authToken,
-        projectCount: countRow.count,
+        projectCount: countRow,
         projectLimit,
         profileUrl: `/${routeHash}`,
         profileApiUrl: `/${routeHash}/profile`,
       },
     });
   } catch (error) {
-    const status = (error as { status?: number }).status ?? 500;
+    const status = errorStatus(error, 500);
     return sendJson(res, status, {
       ok: false,
       error: error instanceof Error ? error.message : "Authentication failed.",

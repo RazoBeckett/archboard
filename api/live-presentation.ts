@@ -6,7 +6,9 @@ import { inflateSync, strFromU8 } from "fflate";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row } from "./db.js";
+import type { Row } from "./db.js";
 import { devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
@@ -22,6 +24,7 @@ type ApiResponse = {
   setHeader: (name: string, value: string) => void;
   end: (body?: string | Buffer) => void;
 };
+type LiveAuth = { userId: string };
 
 const indexFile = resolve(process.cwd(), "dist/index.html");
 let jwksCache: {
@@ -43,7 +46,7 @@ async function workosJwks() {
     try {
       const discovery = await fetch(`https://${hostname}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
+        const metadata = workosMetadata(await discovery.json());
         if (metadata.issuer) {
           issuer = metadata.issuer;
         }
@@ -93,7 +96,10 @@ async function readBody(req: ApiRequest): Promise<Buffer> {
     return Buffer.from(JSON.stringify(req.body));
   }
   const chunks: Array<Buffer> = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) {
+  if (!isAsyncIterable(req)) {
+    throw new Error("Request body is not readable.");
+  }
+  for await (const chunk of req) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
@@ -163,6 +169,25 @@ function publicSharePath(shareId: string) {
   return `/live/presentation/${shareId}`;
 }
 
+function isLiveShareRow(value: Row): value is { share_id: string; enabled: number; tools: number } {
+  return typeof value.share_id === "string" && typeof value.enabled === "number" && typeof value.tools === "number";
+}
+
+function isShareIdRow(value: Row): value is { share_id: string } {
+  return typeof value.share_id === "string";
+}
+
+function isPublicShareRow(
+  value: Row,
+): value is { enabled: number; tools: number; name: string; compression_data: string } {
+  return (
+    typeof value.enabled === "number" &&
+    typeof value.tools === "number" &&
+    typeof value.name === "string" &&
+    typeof value.compression_data === "string"
+  );
+}
+
 function settingsPayload(row: { share_id: string; enabled: number; tools: number } | undefined) {
   const enabled = row?.enabled === 1;
   return {
@@ -174,57 +199,63 @@ function settingsPayload(row: { share_id: string; enabled: number; tools: number
 }
 
 async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: string) {
-  let auth: { userId: string };
+  let auth: LiveAuth;
   if (isDev) {
     auth = { userId: devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
       });
     }
   }
-  const share = row<{ share_id: string; enabled: number; tools: number }>(
+  const share = row(
     (
       await execute("SELECT share_id, enabled, tools FROM project_live_shares WHERE project_id = ? AND user_id = ?", [
         projectId,
         auth.userId,
       ])
     ).rows[0],
+    isLiveShareRow,
   );
   return sendJson(res, 200, settingsPayload(share));
 }
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
-  let auth: { userId: string };
+  let auth: LiveAuth;
   if (isDev) {
     auth = { userId: devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
       });
     }
   }
 
-  let body: { projectId?: unknown; enabled?: unknown; tools?: unknown };
+  let parsed: unknown;
   try {
     const raw = await readBody(req);
     if (raw.length > 64 * 1024) {
       return sendJson(res, 413, { ok: false, error: "Settings payload is too large." });
     }
-    body = JSON.parse(raw.toString("utf8")) as typeof body;
+    parsed = JSON.parse(raw.toString("utf8"));
   } catch {
     return sendJson(res, 400, { ok: false, error: "Invalid settings body." });
   }
-  const projectId = typeof body.projectId === "string" ? body.projectId : "";
-  if (!projectId || typeof body.enabled !== "boolean" || typeof body.tools !== "boolean") {
+  if (!isJsonObject(parsed)) {
+    return sendJson(res, 400, { ok: false, error: "Invalid settings body." });
+  }
+  const projectId = typeof parsed.projectId === "string" ? parsed.projectId : "";
+  const enabled = parsed.enabled;
+  const tools = parsed.tools;
+  if (!projectId || typeof enabled !== "boolean" || typeof tools !== "boolean") {
     return sendJson(res, 400, { ok: false, error: "projectId, enabled, and tools are required." });
   }
   const project = (await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [projectId, auth.userId]))
@@ -233,25 +264,26 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
     return sendJson(res, 404, { ok: false, error: "Project not found." });
   }
 
-  const existing = row<{ share_id: string }>(
+  const existing = row(
     (await execute("SELECT share_id FROM project_live_shares WHERE project_id = ?", [projectId])).rows[0],
+    isShareIdRow,
   );
   const shareId = existing?.share_id ?? randomUUID();
   await execute(
     `INSERT INTO project_live_shares(project_id, user_id, share_id, enabled, tools, updated_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, tools = excluded.tools, updated_at = excluded.updated_at`,
-    [projectId, auth.userId, shareId, body.enabled ? 1 : 0, body.tools ? 1 : 0, Date.now()],
+    [projectId, auth.userId, shareId, enabled ? 1 : 0, tools ? 1 : 0, Date.now()],
   );
   return sendJson(res, 200, {
     ok: true as const,
-    enabled: body.enabled,
-    tools: body.tools,
-    sharePath: body.enabled ? publicSharePath(shareId) : "",
+    enabled,
+    tools,
+    sharePath: enabled ? publicSharePath(shareId) : "",
   });
 }
 
 async function handlePublicPresentation(res: ApiResponse, shareId: string) {
-  const share = row<{ enabled: number; tools: number; name: string; compression_data: string }>(
+  const share = row(
     (
       await execute(
         `SELECT s.enabled, s.tools, p.name, p.compression_data
@@ -259,25 +291,26 @@ async function handlePublicPresentation(res: ApiResponse, shareId: string) {
         [shareId],
       )
     ).rows[0],
+    isPublicShareRow,
   );
   if (share?.enabled !== 1) {
     return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
   }
-  let diagram: { nodes?: unknown; edges?: unknown };
+  let parsed: unknown;
   try {
-    diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))) as typeof diagram;
+    parsed = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64"))));
   } catch {
     return sendJson(res, 500, { ok: false, error: "The shared diagram could not be read." });
   }
-  if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) {
+  if (!isJsonObject(parsed) || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
     return sendJson(res, 500, { ok: false, error: "The shared diagram is invalid." });
   }
   return sendJson(res, 200, {
     ok: true,
     name: share.name,
     presentation: share.tools === 1,
-    nodes: diagram.nodes,
-    edges: diagram.edges,
+    nodes: parsed.nodes,
+    edges: parsed.edges,
   });
 }
 

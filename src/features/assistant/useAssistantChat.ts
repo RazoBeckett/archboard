@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { assistantContentParts, assistantTextParts, defaultAssistantModel } from "../projects/projectStorage";
 import type { AssistantProvider } from "../projects/projectStorage";
+import type { AssistantToolArgs } from "./assistantAgent";
 import type { ChatAttachment, ChatMessage, ChatPart } from "./AssistantChat";
 
-export type AssistantDispatch = (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+const loadAssistantModule = () => import("./assistantAgent");
+type AssistantAgentModule = Awaited<ReturnType<typeof loadAssistantModule>>;
+
+export type AssistantDispatch = (name: string, args: AssistantToolArgs) => Promise<object>;
 
 type AssistantControllerOptions = {
   projectId: string;
@@ -21,14 +25,14 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");
   const assistantRef = useRef<{
-    send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>;
+    send(content: string, provider: AssistantProvider, modelId: string): Promise<void>;
     spendToDate(): Promise<number>;
     reset(): Promise<void>;
     forget(): Promise<void>;
     stop(): Promise<void>;
     close(): Promise<void>;
   } | null>(null);
-  const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
+  const assistantModuleRef = useRef<AssistantAgentModule | null>(null);
   const chatRequestActive = useRef(false);
   const chatRequestEpoch = useRef(0);
   const stopAssistantRequest = useCallback((reason?: string, updateUi = true) => {
@@ -39,7 +43,9 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
       if (reason) {
         setChatMessages((items) => {
           let index = items.length - 1;
-          while (index >= 0 && items[index]?.role !== "user") index -= 1;
+          while (index >= 0 && items[index]?.role !== "user") {
+            index -= 1;
+          }
           return index < 0
             ? items
             : items.map((item, itemIndex) => (itemIndex === index ? { ...item, status: reason } : item));
@@ -64,7 +70,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
       return assistantRef.current;
     }
     try {
-      const module = assistantModuleRef.current ?? (await import("./assistantAgent"));
+      const module = assistantModuleRef.current ?? (await loadAssistantModule());
       assistantModuleRef.current = module;
       const agent = await module.openArchboardAssistant({
         projectId,
@@ -113,12 +119,15 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                       });
                     } else if (part.type === "file") {
                       const size = Number(part.size);
-                      parts.push({
+                      const filePart: Extract<ChatPart, { type: "file" }> = {
                         type: "file",
                         name: String(part.name ?? "Attachment"),
                         mimeType: String(part.mimeType ?? ""),
-                        ...(size ? { size } : {}),
-                      });
+                      };
+                      if (size) {
+                        filePart.size = size;
+                      }
+                      parts.push(filePart);
                     }
                   }
                 }
@@ -241,7 +250,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     if ((!prompt && includedAttachments.length === 0) || chatBusy) {
       return;
     }
-    const settingsModule = assistantModuleRef.current ?? (await import("./assistantAgent"));
+    const settingsModule = assistantModuleRef.current ?? (await loadAssistantModule());
     assistantModuleRef.current = settingsModule;
     const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
     const chatGPT = settingsModule.chatGPTConnection();
@@ -256,7 +265,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
     const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
     if (images.length) {
-      const module = assistantModuleRef.current ?? (await import("./assistantAgent"));
+      const module = assistantModuleRef.current ?? (await loadAssistantModule());
       if (!module.assistantModelSupportsImages(chatProvider, chatModel)) {
         setChatError(
           `${chatModel} does not accept image attachments. Choose a vision-capable model or remove the image.`,

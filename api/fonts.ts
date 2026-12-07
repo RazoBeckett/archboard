@@ -1,3 +1,6 @@
+import { isJsonObject } from "./http.js";
+import type { JsonObject } from "./http.js";
+
 type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = { method?: string; headers: Record<string, HeaderValue> };
 type ApiResponse = {
@@ -21,7 +24,7 @@ export type FontCatalogItem = {
   axes: Array<FontAxis>;
 };
 
-type RecordValue = Record<string, unknown>;
+type RecordValue = JsonObject;
 
 const GOOGLE_FONTS_API = "https://www.googleapis.com/webfonts/v1/webfonts";
 const GOOGLE_FONTS_METADATA = "https://fonts.google.com/metadata/fonts";
@@ -30,7 +33,7 @@ const CACHE_MAX_AGE = 60 * 60;
 let catalogPromise: Promise<Array<FontCatalogItem>> | null = null;
 
 function asRecord(value: unknown): RecordValue | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : null;
+  return isJsonObject(value) ? value : null;
 }
 
 function asString(value: unknown) {
@@ -110,22 +113,24 @@ async function fetchDeveloperCatalog(apiKey: string) {
   url.searchParams.set("capability", "WOFF2");
   url.searchParams.set("sort", "popularity");
   const payload = asRecord(await readJson(await fetch(url)));
-  const items = Array.isArray(payload?.items) ? payload.items.map(normalizeDeveloperFont).filter(Boolean) : [];
+  const items = Array.isArray(payload?.items)
+    ? payload.items.map(normalizeDeveloperFont).filter((item): item is FontCatalogItem => item !== null)
+    : [];
   if (!items.length) {
     throw new Error("Google Fonts returned an empty catalog.");
   }
-  return items as Array<FontCatalogItem>;
+  return items;
 }
 
 async function fetchPublicCatalog() {
   const payload = asRecord(await readJson(await fetch(GOOGLE_FONTS_METADATA)));
   const items = Array.isArray(payload?.familyMetadataList)
-    ? payload.familyMetadataList.map(normalizeMetadataFont).filter(Boolean)
+    ? payload.familyMetadataList.map(normalizeMetadataFont).filter((item): item is FontCatalogItem => item !== null)
     : [];
   if (!items.length) {
     throw new Error("Google Fonts metadata returned an empty catalog.");
   }
-  return items as Array<FontCatalogItem>;
+  return items;
 }
 
 function loadCatalog() {
@@ -133,7 +138,7 @@ function loadCatalog() {
     const apiKey = process.env.GOOGLE_FONTS_API_KEY?.trim();
     catalogPromise = (
       apiKey ? fetchDeveloperCatalog(apiKey).catch(() => fetchPublicCatalog()) : fetchPublicCatalog()
-    ).catch((error) => {
+    ).catch((error: unknown) => {
       catalogPromise = null;
       throw error;
     });

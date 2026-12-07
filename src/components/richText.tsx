@@ -47,6 +47,14 @@ const fullHtmlAttributes = [
 
 type Tag = (typeof markdownTags)[number];
 
+function isElement(node: ChildNode): node is Element {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
+function isTag(value: string): value is Tag {
+  return (markdownTags as ReadonlyArray<string>).includes(value);
+}
+
 function childrenOf(element: Element, tags: ReadonlyArray<string>, key: string): Array<ReactNode> {
   return Array.from(element.childNodes).map((node, index) => renderNode(node, tags, `${key}-${index}`));
 }
@@ -76,16 +84,16 @@ function renderNode(node: ChildNode, tags: ReadonlyArray<string>, key: string): 
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent;
   }
-  if (node.nodeType !== Node.ELEMENT_NODE) {
+  if (!isElement(node)) {
     return null;
   }
-  const element = node as Element;
+  const element = node;
   const tag = element.tagName.toLowerCase();
-  if (!tags.includes(tag)) {
+  if (!tags.includes(tag) || !isTag(tag)) {
     return element.textContent;
   }
   const children = childrenOf(element, tags, key);
-  switch (tag as Tag) {
+  switch (tag) {
     case "a":
       return linkOf(element, tags, key);
     case "img":
@@ -193,12 +201,13 @@ function FullHtmlLabel({ html }: { html: string }) {
   return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
-export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
-  if (fullHtml) {
-    return <FullHtmlLabel html={html} />;
-  }
+function RichNodes({ html }: { html: string }) {
   const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
   return <>{nodes}</>;
+}
+
+export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
+  return fullHtml ? <FullHtmlLabel html={html} /> : <RichNodes html={html} />;
 }
 
 export function RichMarkdown({ html }: { html: string }) {

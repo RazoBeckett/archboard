@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 import { isValidAuthToken } from "./auth-tokens.js";
 import { isDev } from "./env.js";
+import { isAsyncIterable, isJsonObject } from "./http.js";
 
 type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = {
@@ -84,7 +85,10 @@ async function readBody(req: ApiRequest): Promise<Buffer> {
     return Buffer.from(JSON.stringify(req.body));
   }
   const chunks: Array<Buffer> = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) {
+  if (!isAsyncIterable(req)) {
+    throw new Error("Request body is not readable.");
+  }
+  for await (const chunk of req) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
@@ -143,11 +147,11 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
     };
   }
 
-  const parsed = JSON.parse(raw.toString("utf8")) as unknown;
-  if (!parsed || typeof parsed !== "object") {
+  const parsed: unknown = JSON.parse(raw.toString("utf8"));
+  if (!isJsonObject(parsed)) {
     throw new Error("Request body must contain a JSON diagram.");
   }
-  const record = parsed as Record<string, unknown>;
+  const record = parsed;
   const hasPresentation = Object.getOwnPropertyDescriptor(record, "presentation") !== undefined;
   return {
     token: typeof record.auth_token === "string" ? record.auth_token : "",
@@ -159,10 +163,10 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
 }
 
 function validateDiagram(value: unknown) {
-  if (!value || typeof value !== "object") {
+  if (!isJsonObject(value)) {
     throw new Error("The uploaded file must contain a JSON diagram object.");
   }
-  const record = value as Record<string, unknown>;
+  const record = value;
   if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) {
     throw new Error("The diagram must contain nodes and edges arrays.");
   }
@@ -170,29 +174,22 @@ function validateDiagram(value: unknown) {
     throw new Error("The diagram is too large.");
   }
   record.nodes.forEach((node, index) => {
-    if (!node || typeof node !== "object") {
+    if (!isJsonObject(node)) {
       throw new Error(`Node ${index + 1} must be an object.`);
     }
-    const item = node as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id) {
+    if (typeof node.id !== "string" || !node.id) {
       throw new Error(`Node ${index + 1} is missing an id.`);
     }
-    const position = item.position;
-    if (
-      !position ||
-      typeof position !== "object" ||
-      typeof (position as Record<string, unknown>).x !== "number" ||
-      typeof (position as Record<string, unknown>).y !== "number"
-    ) {
+    const position = node.position;
+    if (!isJsonObject(position) || typeof position.x !== "number" || typeof position.y !== "number") {
       throw new Error(`Node ${index + 1} has an invalid position.`);
     }
   });
   record.edges.forEach((edge, index) => {
-    if (!edge || typeof edge !== "object") {
+    if (!isJsonObject(edge)) {
       throw new Error(`Edge ${index + 1} must be an object.`);
     }
-    const item = edge as Record<string, unknown>;
-    if (typeof item.source !== "string" || typeof item.target !== "string") {
+    if (typeof edge.source !== "string" || typeof edge.target !== "string") {
       throw new Error(`Edge ${index + 1} is missing source or target.`);
     }
   });

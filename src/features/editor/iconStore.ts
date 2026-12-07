@@ -18,8 +18,8 @@ export type StoreIcon = {
   source: NonNullable<NodeData["imageAssetSource"]>;
   url: string;
 };
-export const iconCategories: Array<IconCategory> = [
-  "All" as IconCategory,
+export const iconCategories: ReadonlyArray<IconCategory | "All"> = [
+  "All",
   "Programming Languages",
   "Frameworks",
   "Databases",

@@ -1,4 +1,5 @@
 import { workosApiKey } from "./env.js";
+import { optionalStringField } from "./http.js";
 
 export async function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
   const apiKey = workosApiKey;
@@ -12,11 +13,11 @@ export async function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
     if (!response.ok) {
       return null;
     }
-    const info = (await response.json()) as { email?: unknown };
-    if (typeof info.email !== "string") {
+    const info: unknown = await response.json();
+    const email = optionalStringField(info, "email")?.trim().toLowerCase();
+    if (!email) {
       return null;
     }
-    const email = info.email.trim().toLowerCase();
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
   } catch {
     return null;

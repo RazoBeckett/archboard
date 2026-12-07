@@ -1,4 +1,6 @@
-import type { Connection } from "@tursodatabase/serverless";
+type SchemaClient = {
+  batch(statements: Array<string>, options: { mode: "write" }): Promise<Array<{ rowsAffected: number }>>;
+};
 
 const schemaStatements = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -56,6 +58,6 @@ const schemaStatements = [
   "CREATE INDEX IF NOT EXISTS idx_project_live_shares_share ON project_live_shares(share_id, enabled)",
 ];
 
-export async function ensureSchema(client: Connection) {
+export async function ensureSchema(client: SchemaClient) {
   await client.batch(schemaStatements, { mode: "write" });
 }

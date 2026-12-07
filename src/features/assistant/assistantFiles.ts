@@ -60,6 +60,43 @@ type Volume = {
 const fileOk = <T>(value: T): Result<T, FileError> => ok<T, FileError>(value);
 const fileErr = <T = never>(error: FileError): Result<T, FileError> => err<T, FileError>(error);
 
+const done = (tx: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () =>
+      reject(tx.error ?? new FileError("permission_denied", "The assistant was opened in another tab"));
+  });
+const all = <T>(req: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+
+function isFileMeta(value: unknown): value is FileMeta {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "file" || value.kind === "directory") &&
+    "mtimeMs" in value &&
+    typeof value.mtimeMs === "number" &&
+    "chunks" in value &&
+    typeof value.chunks === "number"
+  );
+}
+
+function isChunkKey(value: unknown): value is [string, number] {
+  return Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "number";
+}
+
+function asUnknownArray(value: unknown): Array<unknown> {
+  return Array.isArray(value) ? value : [];
+}
+
+function isUint8Array(value: unknown): value is Uint8Array {
+  return Object.prototype.toString.call(value) === "[object Uint8Array]";
+}
+
 // ---- volumes: where the files are kept --------------------------------------------------------------
 // load() -> Map path -> { kind, mtimeMs, chunks: [Uint8Array] }
 // write({ files: Map path -> meta | null, chunks: [{ path, n, data }], drop: [{ path, from }] })
@@ -107,17 +144,6 @@ export async function idbVolume(
   const token =
     crypto.randomUUID?.() ??
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const done = (tx: IDBTransaction) =>
-    new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () =>
-        reject(tx.error ?? new FileError("permission_denied", "The assistant was opened in another tab"));
-    });
-  const all = <T>(req: IDBRequest<T>) =>
-    new Promise<T>((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
   return {
     async claim() {
       const tx = db.transaction("meta", "readwrite");
@@ -126,26 +152,35 @@ export async function idbVolume(
     },
     async load(): Promise<Map<string, LoadedFile>> {
       const tx = db.transaction(["files", "chunks"], "readonly");
-      const [paths, metas, keys, datas] = await Promise.all([
-        all<Array<string>>(tx.objectStore("files").getAllKeys() as IDBRequest<Array<string>>),
-        all<Array<FileMeta>>(tx.objectStore("files").getAll()),
-        all<Array<[string, number]>>(
-          tx.objectStore("chunks").getAllKeys() as unknown as IDBRequest<Array<[string, number]>>,
-        ),
-        all<Array<Uint8Array>>(tx.objectStore("chunks").getAll()),
+      const [rawPaths, rawMetas, rawKeys, rawDatas]: [unknown, unknown, unknown, unknown] = await Promise.all([
+        all(tx.objectStore("files").getAllKeys()),
+        all(tx.objectStore("files").getAll()),
+        all(tx.objectStore("chunks").getAllKeys()),
+        all(tx.objectStore("chunks").getAll()),
       ]);
+      const paths = asUnknownArray(rawPaths);
+      const metas = asUnknownArray(rawMetas);
+      const keys = asUnknownArray(rawKeys);
+      const datas = asUnknownArray(rawDatas);
       const files = new Map<string, LoadedFile>();
       paths.forEach((path, index) => {
+        if (typeof path !== "string") {
+          return;
+        }
         const meta = metas[index];
-        if (meta) {
+        if (isFileMeta(meta)) {
           files.set(path, { kind: meta.kind, mtimeMs: meta.mtimeMs, chunks: [], count: meta.chunks });
         }
       });
       // keys come sorted by [path, n]
-      keys.forEach(([p, n], i) => {
+      keys.forEach((key, i) => {
+        if (!isChunkKey(key)) {
+          return;
+        }
+        const [p, n] = key;
         const f = files.get(p);
         const data = datas[i];
-        if (f && data && n < (f.count ?? 0)) {
+        if (f && isUint8Array(data) && n < (f.count ?? 0)) {
           f.chunks.push(data);
         }
       });
@@ -172,8 +207,11 @@ export async function idbVolume(
           chunks.put(data, [path, n]);
         }
         for (const [path, meta] of change.files) {
-          if (meta) files.put(meta, path);
-          else files.delete(path);
+          if (meta) {
+            files.put(meta, path);
+          } else {
+            files.delete(path);
+          }
         }
       };
       return result;
@@ -200,7 +238,7 @@ export async function idbVolume(
 export function memoryStore() {
   const files = new Map<string, FileMeta>(),
     chunks = new Map<string, Uint8Array>();
-  let owner: object | null = null;
+  let owner: symbol | null = null;
   return {
     files,
     volume: () =>
@@ -217,10 +255,10 @@ export function memoryStore() {
 function memoryVolume(
   files: Map<string, Omit<FileMeta, "chunks"> & { chunks: number }>,
   chunks: Map<string, Uint8Array>,
-  getOwner: () => object | null,
-  setOwner: (owner: object) => void,
+  getOwner: () => symbol | null,
+  setOwner: (owner: symbol) => void,
 ): Volume {
-  const token = {};
+  const token = Symbol("owner");
   return {
     async claim() {
       setOwner(token);
@@ -231,9 +269,10 @@ function memoryVolume(
         out.set(path, {
           kind: meta.kind,
           mtimeMs: meta.mtimeMs,
-          chunks: [...Array(meta.chunks).keys()]
-            .map((n) => chunks.get(`${path}\0${n}`))
-            .filter((chunk): chunk is Uint8Array => chunk !== undefined),
+          chunks: [...Array(meta.chunks).keys()].flatMap((n) => {
+            const chunk = chunks.get(`${path}\0${n}`);
+            return chunk ? [chunk] : [];
+          }),
         });
       }
       return out;
@@ -243,17 +282,22 @@ function memoryVolume(
         throw new FileError("permission_denied", "The assistant was opened in another tab");
       }
       for (const { path, from } of change.drop) {
-        for (const k of [...chunks.keys()]) {
+        for (const k of chunks.keys()) {
           const [p, n] = k.split("\0");
-          if (p === path && n !== undefined && Number(n) >= from) chunks.delete(k);
+          if (p === path && n !== undefined && Number(n) >= from) {
+            chunks.delete(k);
+          }
         }
       }
       for (const { path, n, data } of change.chunks) {
         chunks.set(`${path}\0${n}`, data);
       }
       for (const [path, meta] of change.files) {
-        if (meta) files.set(path, meta);
-        else files.delete(path);
+        if (meta) {
+          files.set(path, meta);
+        } else {
+          files.delete(path);
+        }
       }
     },
   };
@@ -376,8 +420,9 @@ class VolumeFs implements FileSystem {
     }
     const out: Array<FileInfo> = [];
     for (const [p, f] of this.#files) {
-      if (p !== "/" && parentOf(p) === dir)
+      if (p !== "/" && parentOf(p) === dir) {
         out.push({ name: nameOf(p), path: p, kind: f.kind, size: this.#meta(f).size, mtimeMs: f.mtimeMs });
+      }
     }
     return fileOk(out);
   }

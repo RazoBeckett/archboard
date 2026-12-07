@@ -1,5 +1,5 @@
 import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import type { EdgeTypes, Node, NodeTypes } from "@xyflow/react";
+import type { Edge, EdgeTypes, Node, NodeTypes } from "@xyflow/react";
 import {
   ChevronDown,
   ChevronUp,
@@ -9,7 +9,7 @@ import {
   Presentation as PresentationIcon,
   X,
 } from "lucide-react";
-import type * as React from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CanvasFlow, ConnectionPoint, NodeData, Project, ShapeKind } from "../diagram/types";
@@ -35,6 +35,10 @@ type LivePresentationProps = PresentationDependencies & {
 };
 
 type PresentationTool = "laser" | "pencil" | "highlighter" | "eraser";
+
+function isTextControl(target: EventTarget | null) {
+  return target !== null && "tagName" in target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+}
 export function PresentationView({
   project,
   showExit = true,
@@ -136,15 +140,22 @@ export function PresentationView({
     };
     return project.edges
       .filter((edge) => nodesById.has(edge.source) && nodesById.has(edge.target))
-      .map(({ sourceHandle, targetHandle, ...edge }) => ({
-        ...edge,
-        ...(sourceHandle !== undefined && isValidHandle(edge.source, sourceHandle, "source") ? { sourceHandle } : {}),
-        ...(targetHandle !== undefined && isValidHandle(edge.target, targetHandle, "target") ? { targetHandle } : {}),
-        selectable: false,
-        deletable: false,
-        focusable: false,
-        selected: false,
-      }));
+      .map(({ sourceHandle, targetHandle, ...edge }) => {
+        const next: Edge = {
+          ...edge,
+          selectable: false,
+          deletable: false,
+          focusable: false,
+          selected: false,
+        };
+        if (sourceHandle !== undefined && isValidHandle(edge.source, sourceHandle, "source")) {
+          next.sourceHandle = sourceHandle;
+        }
+        if (targetHandle !== undefined && isValidHandle(edge.target, targetHandle, "target")) {
+          next.targetHandle = targetHandle;
+        }
+        return next;
+      });
   }, [nodes, project.edges, connectionPointsFor]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -172,13 +183,7 @@ export function PresentationView({
       return;
     }
     const onShortcut = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      ) {
+      if (isTextControl(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
       if (event.key.toLowerCase() === "l") {
@@ -383,18 +388,18 @@ export function PresentationView({
     lastPoint.current = point;
     pendingPoint.current = null;
   };
-  const pointFromEvent = (event: React.PointerEvent) => {
+  const pointFromEvent = (event: ReactPointerEvent) => {
     const rect = surface.current?.getBoundingClientRect();
     return rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null;
   };
-  const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (tool === "laser") {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
     lastPoint.current = pointFromEvent(event);
   };
-  const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const point = pointFromEvent(event);
     if (!point) {
       return;
@@ -560,7 +565,7 @@ export function PresentationView({
             className="presentation-minimap"
             pannable
             zoomable
-            nodeColor={(node) => (node.data as NodeData).fill}
+            nodeColor={(node) => (typeof node.data.fill === "string" ? node.data.fill : "#e2e2e2")}
             maskColor="rgba(248,250,252,.78)"
           />
         </ReactFlow>

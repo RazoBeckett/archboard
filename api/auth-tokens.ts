@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { execute, row } from "./db.js";
+import { execute } from "./db.js";
 
 export async function getOrCreateAuthToken(userId: string, email: string) {
-  const existing = row<{ token?: unknown }>(
-    (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
-  );
+  const existing = (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0];
   if (typeof existing?.token === "string" && existing.token) {
     return existing.token;
   }
@@ -20,9 +18,7 @@ export async function getOrCreateAuthToken(userId: string, email: string) {
         token,
         timestamp,
       ]);
-      const created = row<{ token?: unknown }>(
-        (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
-      );
+      const created = (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0];
       if (typeof created?.token === "string" && created.token) {
         return created.token;
       }
@@ -34,8 +30,7 @@ export async function getOrCreateAuthToken(userId: string, email: string) {
 }
 
 export async function isValidAuthToken(token: string) {
-  const result = row<{ valid?: number }>(
-    (await execute("SELECT 1 AS valid FROM user_auth_tokens WHERE token = ? LIMIT 1", [token.trim()])).rows[0],
-  );
+  const result = (await execute("SELECT 1 AS valid FROM user_auth_tokens WHERE token = ? LIMIT 1", [token.trim()]))
+    .rows[0];
   return result?.valid === 1;
 }

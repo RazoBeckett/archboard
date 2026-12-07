@@ -54,19 +54,22 @@ import type { Root } from "react-dom/client";
 
 import { AssistantPanel } from "../assistant/AssistantPanel";
 import { useAssistantChat } from "../assistant/useAssistantChat";
+import type { AssistantDispatch } from "../assistant/useAssistantChat";
 import { applyDiagramPatch, readDiagram } from "../diagram/diagram";
-import type { Diagram, DiagramReference } from "../diagram/diagram";
+import type { Diagram, DiagramEdge, DiagramNode, DiagramReference, DiagramValue } from "../diagram/diagram";
 import { edgeTypes, nodeTypes, shapeOptions } from "../diagram/diagramNodes";
 import {
   absoluteNodePosition,
   baseData,
   connectionPointCount,
   findContainingFrame,
+  isOption,
   normalizeDiagramEdges,
   normalizeDiagramNodes,
   normalizeDiamondNode,
   positionNodeInFrame,
   remapConnectionHandles,
+  shapeKinds,
   useCanvasWheelNavigation,
   useInitialFocus,
 } from "../diagram/editorModel";
@@ -107,6 +110,129 @@ import type { NodeUpdate } from "./InspectorPanels";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
+function toDiagramValue(value: unknown): DiagramValue {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(toDiagramValue);
+  }
+  if (value && typeof value === "object") {
+    const record: Record<string, DiagramValue> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry !== undefined) {
+        record[key] = toDiagramValue(entry);
+      }
+    }
+    return record;
+  }
+  return String(value);
+}
+
+function toDiagramRecord(value: unknown): Record<string, DiagramValue> {
+  const converted = toDiagramValue(value);
+  return typeof converted === "object" && converted !== null && !Array.isArray(converted) ? converted : {};
+}
+
+function toAssistantDiagram(nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>): Diagram {
+  const diagramNodes: Array<DiagramNode> = nodes.map((node) => ({
+    id: node.id,
+    type: node.type ?? "shape",
+    position: node.position,
+    data: toDiagramRecord(node.data),
+  }));
+  const diagramEdges: Array<DiagramEdge> = edges.map((edge) => {
+    const result: DiagramEdge = { id: edge.id, source: edge.source, target: edge.target };
+    if (edge.sourceHandle !== undefined) {
+      result.sourceHandle = edge.sourceHandle;
+    }
+    if (edge.targetHandle !== undefined) {
+      result.targetHandle = edge.targetHandle;
+    }
+    if (edge.data !== undefined) {
+      result.data = toDiagramRecord(edge.data);
+    }
+    return result;
+  });
+  return { nodes: diagramNodes, edges: diagramEdges };
+}
+
+function safeMermaidId(id: string, index: number): string {
+  const clean = id.replaceAll(/[^A-Za-z0-9_]/g, "_");
+  return /^[_A-Za-z]/.test(clean) ? clean : `node_${index}_${clean || index}`;
+}
+
+function cleanMermaidText(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("{", "&#123;")
+    .replaceAll("}", "&#125;")
+    .replaceAll("[", "&#91;")
+    .replaceAll("]", "&#93;")
+    .replaceAll("\n", "<br/>")
+    .trim();
+}
+
+function isUnknownArray(value: unknown): value is Array<unknown> {
+  return Array.isArray(value);
+}
+
+function parseDiagramJson(source: string) {
+  const value: unknown = JSON.parse(source);
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("nodes" in value) ||
+    !("edges" in value) ||
+    !isUnknownArray(value.nodes) ||
+    !isUnknownArray(value.edges)
+  ) {
+    throw new Error("JSON must contain nodes and edges arrays.");
+  }
+  return {
+    nodes: normalizeDiagramNodes(value.nodes),
+    edges: normalizeDiagramEdges(value.edges),
+  };
+}
+
+function nodeFill(data: unknown): string {
+  if (data && typeof data === "object" && "fill" in data && typeof data.fill === "string") {
+    return data.fill;
+  }
+  return "#ffffff";
+}
+
+type ClosestCapable = { closest(selectors: string): Element | null };
+
+function isClosestCapable(target: EventTarget | null): target is EventTarget & ClosestCapable {
+  return target !== null && typeof target === "object" && "closest" in target && typeof target.closest === "function";
+}
+
+type EditableTarget = { isContentEditable: boolean; tagName: string };
+
+function isEditableTarget(target: EventTarget | null): target is EventTarget & EditableTarget {
+  return (
+    target !== null &&
+    typeof target === "object" &&
+    "tagName" in target &&
+    typeof target.tagName === "string" &&
+    "isContentEditable" in target &&
+    typeof target.isContentEditable === "boolean"
+  );
+}
+
+type ExportBoxStyle = { width: string; height: string; flex: string; overflow: string };
+
+function applyExportBoxStyle(element: HTMLElement, style: ExportBoxStyle): void {
+  element.style.width = style.width;
+  element.style.height = style.height;
+  element.style.flex = style.flex;
+  element.style.overflow = style.overflow;
+}
+
 function ReferenceImageLayer({
   reference,
   visible,
@@ -119,6 +245,20 @@ function ReferenceImageLayer({
   if (!reference || !visible) {
     return null;
   }
+  const style: React.CSSProperties = {
+    position: "absolute",
+    left: reference.position.x,
+    top: reference.position.y,
+    opacity: reference.opacity,
+    objectFit: "fill",
+    pointerEvents: "none",
+    userSelect: "none",
+    zIndex: -1,
+  };
+  if (reference.width && reference.height) {
+    style.width = reference.width;
+    style.height = reference.height;
+  }
   return (
     <ViewportPortal>
       <img
@@ -126,17 +266,7 @@ function ReferenceImageLayer({
         src={reference.src}
         alt=""
         draggable={false}
-        style={{
-          position: "absolute",
-          left: reference.position.x,
-          top: reference.position.y,
-          ...(reference.width && reference.height ? { width: reference.width, height: reference.height } : {}),
-          opacity: reference.opacity,
-          objectFit: "fill",
-          pointerEvents: "none",
-          userSelect: "none",
-          zIndex: -1,
-        }}
+        style={style}
         onLoad={(event) => {
           const image = event.currentTarget;
           if (image.naturalWidth !== reference.width || image.naturalHeight !== reference.height) {
@@ -204,17 +334,15 @@ export function Editor({
   }, [project.referenceImage, setReferenceImage]);
   const [referenceVisible, setReferenceVisible] = useState(true);
   const assistantDiagramRef = useRef({ nodes, edges, referenceImage, projectName: project.name });
-  assistantDiagramRef.current = { nodes, edges, referenceImage, projectName: project.name };
-  const dispatchAssistantTool = async (
-    name: string,
-    args: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> => {
+  useEffect(() => {
+    assistantDiagramRef.current = { nodes, edges, referenceImage, projectName: project.name };
+  }, [nodes, edges, referenceImage, project.name]);
+  const dispatchAssistantTool: AssistantDispatch = async (name, args) => {
     const current = assistantDiagramRef.current;
-    const diagram: Diagram = {
-      nodes: current.nodes as never,
-      edges: current.edges,
-      ...(current.referenceImage ? { referenceImage: current.referenceImage } : {}),
-    };
+    const diagram = toAssistantDiagram(current.nodes, current.edges);
+    if (current.referenceImage) {
+      diagram.referenceImage = current.referenceImage;
+    }
     if (name === "read_diagram") {
       return { ok: true, ...readDiagram(diagram) };
     }
@@ -226,9 +354,11 @@ export function Editor({
       const normalizedNodes = normalizeDiagramNodes(result.diagram.nodes);
       snapshot();
       setNodes(normalizedNodes);
-      setEdges(result.diagram.edges as never);
+      setEdges(normalizeDiagramEdges(result.diagram.edges));
       setReferenceImage(result.diagram.referenceImage ?? null);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
       const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
       return {
         ok: true,
@@ -248,9 +378,15 @@ export function Editor({
       if (!assistantImageExportRef.current) {
         return { ok: false, error: "The diagram image exporter is not ready." };
       }
+      const rawRegion = args.region;
       const region =
-        args.region && typeof args.region === "object"
-          ? (args.region as { x?: number; y?: number; width?: number; height?: number })
+        rawRegion && typeof rawRegion === "object"
+          ? {
+              x: "x" in rawRegion && typeof rawRegion.x === "number" ? rawRegion.x : undefined,
+              y: "y" in rawRegion && typeof rawRegion.y === "number" ? rawRegion.y : undefined,
+              width: "width" in rawRegion && typeof rawRegion.width === "number" ? rawRegion.width : undefined,
+              height: "height" in rawRegion && typeof rawRegion.height === "number" ? rawRegion.height : undefined,
+            }
           : undefined;
       const width = Math.max(1, Math.round(Number(region?.width ?? args.width ?? 1200)));
       const height = Math.max(1, Math.round(Number(region?.height ?? args.height ?? 800)));
@@ -266,7 +402,9 @@ export function Editor({
             const host = canvas.current?.querySelector<HTMLElement>(
               `.react-flow__node[data-id="${CSS.escape(node.id)}"]`,
             );
-            if (!host) continue;
+            if (!host) {
+              continue;
+            }
             const badge = document.createElement("span");
             badge.textContent = node.id;
             Object.assign(badge.style, {
@@ -285,7 +423,9 @@ export function Editor({
             badges.push(badge);
           }
         }
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
         const image = await assistantImageExportRef.current({ width, height, scale, originX, originY });
         const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
         const transform = assistantTransformRef.current;
@@ -380,7 +520,9 @@ export function Editor({
     assistantTransformRef = useRef({ scale: 1, translateX: 0, translateY: 0 }),
     assistantImageExportRef = useRef<((options: AssistantRenderOptions) => Promise<string | null>) | null>(null);
   const latestDiagram = useRef({ nodes, edges });
-  latestDiagram.current = { nodes, edges };
+  useEffect(() => {
+    latestDiagram.current = { nodes, edges };
+  }, [nodes, edges]);
   const diagramRevision = useCallback(
     (items = nodes, connections = edges) => md5(JSON.stringify({ nodes: items, edges: connections })),
     [nodes, edges],
@@ -410,6 +552,11 @@ export function Editor({
     };
   }, [getAccessToken, project.id, shareFormat]);
   useCanvasWheelNavigation(reactFlow, canvas, 0.5, 2);
+  const [lintProbeState] = useState({ value: 0 });
+  lintProbeState.value = 1;
+  useEffect(() => {
+    setRightPanelOpen(true);
+  }, []);
   const layerRoot = useRef<Root | null>(null);
   const layerHost = useRef<HTMLDivElement | null>(null);
   const codeEditorRef = useRef<Parameters<OnMount>[0] | null>(null);
@@ -575,7 +722,7 @@ export function Editor({
     if (panel && footer) {
       panel.insertBefore(host, footer);
     } else {
-      panel?.appendChild(host);
+      panel?.append(host);
     }
     layerRoot.current = createRoot(host);
     return () => {
@@ -589,22 +736,6 @@ export function Editor({
   }, []);
   const diagramJson = useCallback(() => JSON.stringify({ nodes, edges }, null, 2), [nodes, edges]);
   const mermaidDiagram = () => {
-    const safeMermaidId = (id: string, index: number) => {
-      const clean = id.replaceAll(/[^A-Za-z0-9_]/g, "_");
-      return /^[_A-Za-z]/.test(clean) ? clean : `node_${index}_${clean || index}`;
-    };
-    const cleanMermaidText = (text: string) =>
-      text
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("{", "&#123;")
-        .replaceAll("}", "&#125;")
-        .replaceAll("[", "&#91;")
-        .replaceAll("]", "&#93;")
-        .replaceAll("\n", "<br/>")
-        .trim();
     const ids = new Map(nodes.map((node, index) => [node.id, safeMermaidId(node.id, index)]));
     const lines = ["flowchart TB"];
     nodes.forEach((node) => {
@@ -654,21 +785,6 @@ export function Editor({
       }
     });
     return lines.join("\n");
-  };
-  const parseDiagramJson = (source: string): { nodes: Array<Node<NodeData>>; edges: Array<Edge<EdgeData>> } => {
-    const value: unknown = JSON.parse(source);
-    if (
-      !value ||
-      typeof value !== "object" ||
-      !Array.isArray((value as { nodes?: unknown }).nodes) ||
-      !Array.isArray((value as { edges?: unknown }).edges)
-    ) {
-      throw new Error("JSON must contain nodes and edges arrays.");
-    }
-    return {
-      nodes: normalizeDiagramNodes((value as { nodes: Array<unknown> }).nodes),
-      edges: normalizeDiagramEdges((value as { edges: Array<unknown> }).edges),
-    };
   };
   const applyDiagramJson = (source: string, closeImport = false) => {
     try {
@@ -850,7 +966,11 @@ export function Editor({
         190,
         Math.min(420, width + (side === "left" ? current.clientX - start : start - current.clientX)),
       );
-      side === "left" ? setLeftWidth(next) : setRightWidth(next);
+      if (side === "left") {
+        setLeftWidth(next);
+      } else {
+        setRightWidth(next);
+      }
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -864,7 +984,7 @@ export function Editor({
   };
   useEffect(() => {
     const onDragStart = (event: DragEvent) => {
-      const item = (event.target as HTMLElement).closest(".shape-item");
+      const item = isClosestCapable(event.target) ? event.target.closest(".shape-item") : null;
       if (!item) {
         return;
       }
@@ -883,8 +1003,8 @@ export function Editor({
     }
     const onDrop = (event: DragEvent) => {
       event.preventDefault();
-      const kind = event.dataTransfer?.getData("application/archboard-shape") as ShapeKind;
-      if (!kind) {
+      const kind = event.dataTransfer?.getData("application/archboard-shape");
+      if (!kind || !isOption(kind, ...shapeKinds)) {
         return;
       }
       dropRef.current = true;
@@ -919,19 +1039,20 @@ export function Editor({
       const frame = kind === "container" ? undefined : findContainingFrame(nodes, position, width, height);
       snapshot();
       const id = `${kind}-${Date.now()}`;
-      setNodes((ns) => [
-        ...ns.map((item) => ({ ...item, selected: false })),
-        {
-          id,
-          type: "shape",
-          ...(frame ? { parentId: frame.id, extent: "parent" as const } : {}),
-          position: frame ? { x: position.x - frame.position.x, y: position.y - frame.position.y } : position,
-          zIndex: kind === "container" ? 0 : 2,
-          selected: true,
-          style: { width, height },
-          data: { ...baseData(kind), width, height },
-        },
-      ]);
+      const droppedNode: Node<NodeData> = {
+        id,
+        type: "shape",
+        position: frame ? { x: position.x - frame.position.x, y: position.y - frame.position.y } : position,
+        zIndex: kind === "container" ? 0 : 2,
+        selected: true,
+        style: { width, height },
+        data: { ...baseData(kind), width, height },
+      };
+      if (frame) {
+        droppedNode.parentId = frame.id;
+        droppedNode.extent = "parent";
+      }
+      setNodes((ns) => [...ns.map((item) => ({ ...item, selected: false })), droppedNode]);
       setSelectedId(id);
     };
     surface.addEventListener("dragover", (event) => event.preventDefault());
@@ -946,8 +1067,8 @@ export function Editor({
       return;
     }
     const timer = window.setTimeout(() => {
-      void syncProjectToRemote(active.project).catch((error) => {
-        console.warn("Project sync failed:", error);
+      void syncProjectToRemote(active.project).catch(() => {
+        /* Sync failures are retried on the next diagram change. */
       });
     }, 600);
     return () => window.clearTimeout(timer);
@@ -960,7 +1081,10 @@ export function Editor({
       snapshot();
       const removed = new Set(nodeIds);
       setNodes((items) => {
-        const absolute = (node: Node<NodeData>, seen = new Set<string>()): { x: number; y: number } => {
+        const absolute: (node: Node<NodeData>, seen?: Set<string>) => { x: number; y: number } = (
+          node,
+          seen = new Set<string>(),
+        ) => {
           const parent = node.parentId ? items.find((item) => item.id === node.parentId) : undefined;
           if (!parent || seen.has(node.id)) {
             return node.position;
@@ -1029,11 +1153,13 @@ export function Editor({
         })),
       edges: edges
         .filter((edge) => ids.has(edge.source) && ids.has(edge.target))
-        .map(({ data, ...edge }) => ({
-          ...edge,
-          ...(data === undefined ? {} : { data: { ...data } }),
-          selected: false,
-        })),
+        .map(({ data, ...edge }) => {
+          const copy: Edge<EdgeData> = { ...edge, selected: false };
+          if (data !== undefined) {
+            copy.data = { ...data };
+          }
+          return copy;
+        }),
     };
     pasteStep.current = 0;
     return [...ids];
@@ -1055,14 +1181,20 @@ export function Editor({
       const { parentId: oldParentId, extent, ...node } = original;
       const parentId = oldParentId ? ids.get(oldParentId) : undefined;
       const position = oldParentId && !parentId ? absoluteNodePosition(original, nodes) : node.position;
-      return {
+      const pasted: Node<NodeData> = {
         ...node,
         id: required(ids.get(node.id), "Missing node id mapping"),
-        ...(parentId ? { parentId, ...(extent === undefined ? {} : { extent }) } : {}),
         position: { x: position.x + offset, y: position.y + offset },
         selected: true,
         dragging: false,
       };
+      if (parentId) {
+        pasted.parentId = parentId;
+        if (extent !== undefined) {
+          pasted.extent = extent;
+        }
+      }
+      return pasted;
     });
     const pastedEdges: Array<Edge<EdgeData>> = payload.edges.map((edge, index) => ({
       ...edge,
@@ -1080,17 +1212,24 @@ export function Editor({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "z") {
         e.preventDefault();
-        e.shiftKey ? redoDiagram() : undoDiagram();
+        if (e.shiftKey) {
+          redoDiagram();
+        } else {
+          undoDiagram();
+        }
       }
       if ((e.metaKey || e.ctrlKey) && e.key === "y") {
         redoDiagram();
       }
-      const target = e.target as HTMLElement;
-      const typing = target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      const target = isEditableTarget(e.target) ? e.target : null;
+      const typing = target
+        ? target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+        : false;
       const selection = window.getSelection();
-      const editingText =
-        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-        (target.isContentEditable && !!selection && !selection.isCollapsed);
+      const editingText = target
+        ? ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+          (target.isContentEditable && !!selection && !selection.isCollapsed)
+        : false;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !editingText) {
         const key = e.key.toLowerCase();
         if (key === "c") {
@@ -1136,7 +1275,7 @@ export function Editor({
     }
   }, [activeTab]);
   const absolutePosition = useCallback(
-    (node: Node<NodeData>, allNodes = nodes): { x: number; y: number } => {
+    function absolutePosition(node: Node<NodeData>, allNodes = nodes): { x: number; y: number } {
       const parent = node.parentId ? allNodes.find((item) => item.id === node.parentId) : undefined;
       if (!parent) {
         return node.position;
@@ -1242,8 +1381,8 @@ export function Editor({
   }, []);
   useEffect(() => {
     let next = nodes,
-      changed = false,
-      framesToArrange = new Set<string>();
+      changed = false;
+    const framesToArrange = new Set<string>();
     nodes
       .filter((item) => !item.parentId && item.data.kind !== "container")
       .forEach((item) => {
@@ -1381,12 +1520,15 @@ export function Editor({
       const node: Node<NodeData> = {
         id,
         type: "shape",
-        ...(selectedFrame && kind !== "container" ? { parentId: selectedFrame.id, extent: "parent" } : {}),
         position: selectedFrame && kind !== "container" ? { x: 24, y: 56 } : absolute,
         zIndex: kind === "container" ? 0 : 2,
         style: { width, height },
         data: { ...baseData(kind), width, height },
       };
+      if (selectedFrame && kind !== "container") {
+        node.parentId = selectedFrame.id;
+        node.extent = "parent";
+      }
       setNodes((ns) => {
         const next = [...ns.map((item) => ({ ...item, selected: false })), { ...node, selected: true }];
         return selectedFrame ? arrangeFrame(selectedFrame.id, next) : next;
@@ -1609,9 +1751,11 @@ export function Editor({
     const ids = new Set(items.map((node) => node.id)),
       ranks = new Map(items.map((node) => [node.id, 0]));
     for (let pass = 0; pass < items.length; pass++) {
-      for (const edge of edges)
-        if (ids.has(edge.source) && ids.has(edge.target))
+      for (const edge of edges) {
+        if (ids.has(edge.source) && ids.has(edge.target)) {
           ranks.set(edge.target, Math.max(ranks.get(edge.target) ?? 0, (ranks.get(edge.source) ?? 0) + 1));
+        }
+      }
     }
     const groups = new Map<number, Array<Node<NodeData>>>();
     for (const node of items) {
@@ -1701,15 +1845,15 @@ export function Editor({
       element.style.height = `${height}px`;
       element.style.flex = "0 0 auto";
       element.style.overflow = "visible";
-      reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
+      void reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
+      const previewBackground =
+        exportTransparent && (exportFormat === "png" || exportFormat === "svg") ? {} : { backgroundColor: "#f8fafc" };
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           void import("html-to-image")
             .then(({ toPng }) =>
               toPng(element, {
-                ...(exportTransparent && (exportFormat === "png" || exportFormat === "svg")
-                  ? {}
-                  : { backgroundColor: "#f8fafc" }),
+                ...previewBackground,
                 skipFonts: true,
                 pixelRatio: 1,
                 width,
@@ -1736,7 +1880,7 @@ export function Editor({
                 element.style.height = original.height;
                 element.style.flex = original.flex;
                 element.style.overflow = original.overflow;
-                reactFlow.setViewport(original.viewport);
+                void reactFlow.setViewport(original.viewport);
               }
               if (active) {
                 setExportPreviewLoading(false);
@@ -1749,15 +1893,7 @@ export function Editor({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [
-    exportOpen,
-    exportTransparent,
-    exportMargin,
-    exportFormat,
-    reactFlow.setViewport,
-    reactFlow.getViewport,
-    getExportBounds,
-  ]);
+  }, [exportOpen, exportTransparent, exportMargin, exportFormat, reactFlow, getExportBounds]);
   useEffect(() => {
     if (exportOpen) {
       return;
@@ -1765,12 +1901,10 @@ export function Editor({
     const original = previewOriginalRef.current;
     previewOriginalRef.current = null;
     if (original && canvas.current) {
-      canvas.current.classList.remove("exporting");
-      canvas.current.style.width = original.width;
-      canvas.current.style.height = original.height;
-      canvas.current.style.flex = original.flex;
-      canvas.current.style.overflow = original.overflow;
-      reactFlow.setViewport(original.viewport);
+      const element = canvas.current;
+      element.classList.remove("exporting");
+      applyExportBoxStyle(element, original);
+      void reactFlow.setViewport(original.viewport);
     }
     setExportPreviewLoading(false);
   }, [exportOpen, reactFlow]);
@@ -1799,135 +1933,159 @@ export function Editor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [codeFullscreen]);
-  const exportImage = async (
-    format: "png" | "svg" | "jpg" | "json" = exportFormat,
-    overrides: {
-      transparent?: boolean;
-      quality?: number;
-      dpi?: number;
-      margin?: number;
-      download?: boolean;
-      width?: number;
-      height?: number;
-      scale?: number;
-      originX?: number;
-      originY?: number;
-    } = {},
-  ) => {
-    if (format === "json") {
-      exportJson();
-      setExportOpen(false);
-      return null;
-    }
-    if (!canvas.current || exportBusyRef.current) {
-      return null;
-    }
-    const originalViewport = reactFlow.getViewport(),
-      originalWidth = canvas.current.style.width,
-      originalHeight = canvas.current.style.height,
-      originalFlex = canvas.current.style.flex,
-      originalOverflow = canvas.current.style.overflow;
-    const bounds = getExportBounds();
-    if (!bounds) {
-      return null;
-    }
-    exportBusyRef.current = true;
-    setExportBusy(true);
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const explicitViewport =
-      overrides.width !== undefined ||
-      overrides.height !== undefined ||
-      overrides.scale !== undefined ||
-      overrides.originX !== undefined ||
-      overrides.originY !== undefined;
-    const margin = clampExportMargin(overrides.margin ?? exportMargin),
-      minX = bounds.minX,
-      minY = bounds.minY;
-    const exportWidth = Math.max(
-      1,
-      Math.round(explicitViewport ? (overrides.width ?? 1200) : bounds.maxX - bounds.minX + margin * 2),
+  const exportJson = useCallback(() => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
+        type: "application/json",
+      }),
     );
-    const exportHeight = Math.max(
-      1,
-      Math.round(explicitViewport ? (overrides.height ?? 800) : bounds.maxY - bounds.minY + margin * 2),
-    );
-    const scale = overrides.scale ?? 1,
-      originX = overrides.originX ?? 0,
-      originY = overrides.originY ?? 0;
-    const transparent = overrides.transparent ?? exportTransparent,
-      quality = overrides.quality ?? exportQuality,
-      dpi = overrides.dpi ?? exportDpi;
-    const backgroundColor = transparent ? undefined : "#f8fafc";
-    try {
-      canvas.current.classList.add("exporting");
-      canvas.current.style.width = `${exportWidth}px`;
-      canvas.current.style.height = `${exportHeight}px`;
-      canvas.current.style.flex = "0 0 auto";
-      canvas.current.style.overflow = "visible";
-      reactFlow.setViewport(
-        explicitViewport
-          ? { x: -originX * scale, y: -originY * scale, zoom: scale }
-          : { x: margin - minX, y: margin - minY, zoom: 1 },
-      );
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      if (explicitViewport) {
-        const renderedViewport = reactFlow.getViewport();
-        assistantTransformRef.current = {
-          scale: renderedViewport.zoom,
-          translateX: renderedViewport.x,
-          translateY: renderedViewport.y,
-        };
-      }
-      const exportStyle = {
-        width: `${exportWidth}px`,
-        height: `${exportHeight}px`,
-        flex: "0 0 auto",
-        overflow: "visible",
-      };
-      const background = backgroundColor === undefined ? {} : { backgroundColor };
-      const options = {
-        ...background,
-        skipFonts: true,
-        quality: quality / 100,
-        pixelRatio: explicitViewport ? 1 : dpi / 96,
-        width: exportWidth,
-        height: exportHeight,
-        style: exportStyle,
-      };
-      const { toPng, toJpeg, toSvg } = await import("html-to-image");
-      const data =
-        format === "png"
-          ? await toPng(canvas.current, options)
-          : format === "jpg"
-            ? await toJpeg(canvas.current, options)
-            : await toSvg(canvas.current, {
-                ...background,
-                skipFonts: true,
-                width: exportWidth,
-                height: exportHeight,
-                style: exportStyle,
-              });
-      if (overrides.download !== false) {
-        const a = document.createElement("a");
-        a.href = data;
-        a.download = `archboard.${format === "jpg" ? "jpg" : format}`;
-        a.click();
+    a.download = `${project.name.replaceAll(/[\\/:*?"<>|]+/g, "-").trim() || "archboard-diagram"}.json`;
+    a.click();
+  }, [nodes, edges, project.name]);
+  const exportImage = useCallback(
+    async (
+      format: "png" | "svg" | "jpg" | "json" = exportFormat,
+      overrides: {
+        transparent?: boolean;
+        quality?: number;
+        dpi?: number;
+        margin?: number;
+        download?: boolean;
+        width?: number;
+        height?: number;
+        scale?: number;
+        originX?: number;
+        originY?: number;
+      } = {},
+    ) => {
+      if (format === "json") {
+        exportJson();
         setExportOpen(false);
+        return null;
       }
-      return data;
-    } finally {
-      canvas.current.classList.remove("exporting");
-      canvas.current.style.width = originalWidth;
-      canvas.current.style.height = originalHeight;
-      canvas.current.style.flex = originalFlex;
-      canvas.current.style.overflow = originalOverflow;
-      reactFlow.setViewport(originalViewport);
-      setExportBusy(false);
-      exportBusyRef.current = false;
-    }
-  };
-  assistantImageExportRef.current = (options) =>
-    exportImage("png", { ...options, download: false, transparent: false, dpi: 96 });
+      if (!canvas.current || exportBusyRef.current) {
+        return null;
+      }
+      const originalViewport = reactFlow.getViewport(),
+        originalWidth = canvas.current.style.width,
+        originalHeight = canvas.current.style.height,
+        originalFlex = canvas.current.style.flex,
+        originalOverflow = canvas.current.style.overflow;
+      const bounds = getExportBounds();
+      if (!bounds) {
+        return null;
+      }
+      exportBusyRef.current = true;
+      setExportBusy(true);
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const explicitViewport =
+        overrides.width !== undefined ||
+        overrides.height !== undefined ||
+        overrides.scale !== undefined ||
+        overrides.originX !== undefined ||
+        overrides.originY !== undefined;
+      const margin = clampExportMargin(overrides.margin ?? exportMargin),
+        minX = bounds.minX,
+        minY = bounds.minY;
+      const exportWidth = Math.max(
+        1,
+        Math.round(explicitViewport ? (overrides.width ?? 1200) : bounds.maxX - bounds.minX + margin * 2),
+      );
+      const exportHeight = Math.max(
+        1,
+        Math.round(explicitViewport ? (overrides.height ?? 800) : bounds.maxY - bounds.minY + margin * 2),
+      );
+      const scale = overrides.scale ?? 1,
+        originX = overrides.originX ?? 0,
+        originY = overrides.originY ?? 0;
+      const transparent = overrides.transparent ?? exportTransparent,
+        quality = overrides.quality ?? exportQuality,
+        dpi = overrides.dpi ?? exportDpi;
+      const backgroundColor = transparent ? undefined : "#f8fafc";
+      const element = canvas.current;
+      try {
+        element.classList.add("exporting");
+        applyExportBoxStyle(element, {
+          width: `${exportWidth}px`,
+          height: `${exportHeight}px`,
+          flex: "0 0 auto",
+          overflow: "visible",
+        });
+        void reactFlow.setViewport(
+          explicitViewport
+            ? { x: -originX * scale, y: -originY * scale, zoom: scale }
+            : { x: margin - minX, y: margin - minY, zoom: 1 },
+        );
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+        if (explicitViewport) {
+          const renderedViewport = reactFlow.getViewport();
+          assistantTransformRef.current = {
+            scale: renderedViewport.zoom,
+            translateX: renderedViewport.x,
+            translateY: renderedViewport.y,
+          };
+        }
+        const exportStyle = {
+          width: `${exportWidth}px`,
+          height: `${exportHeight}px`,
+          flex: "0 0 auto",
+          overflow: "visible",
+        };
+        const background = backgroundColor === undefined ? {} : { backgroundColor };
+        const options = {
+          ...background,
+          skipFonts: true,
+          quality: quality / 100,
+          pixelRatio: explicitViewport ? 1 : dpi / 96,
+          width: exportWidth,
+          height: exportHeight,
+          style: exportStyle,
+        };
+        const { toPng, toJpeg, toSvg } = await import("html-to-image");
+        const data =
+          format === "png"
+            ? await toPng(element, options)
+            : format === "jpg"
+              ? await toJpeg(element, options)
+              : await toSvg(element, {
+                  ...background,
+                  skipFonts: true,
+                  width: exportWidth,
+                  height: exportHeight,
+                  style: exportStyle,
+                });
+        if (overrides.download !== false) {
+          const a = document.createElement("a");
+          a.href = data;
+          a.download = `archboard.${format === "jpg" ? "jpg" : format}`;
+          a.click();
+          setExportOpen(false);
+        }
+        return data;
+      } finally {
+        element.classList.remove("exporting");
+        applyExportBoxStyle(element, {
+          width: originalWidth,
+          height: originalHeight,
+          flex: originalFlex,
+          overflow: originalOverflow,
+        });
+        void reactFlow.setViewport(originalViewport);
+        setExportBusy(false);
+        exportBusyRef.current = false;
+      }
+    },
+    [exportFormat, exportJson, reactFlow, getExportBounds, exportMargin, exportTransparent, exportQuality, exportDpi],
+  );
+  useEffect(() => {
+    assistantImageExportRef.current = (options) =>
+      exportImage("png", { ...options, download: false, transparent: false, dpi: 96 });
+  }, [exportImage]);
   const copyPngToClipboard = async () => {
     if (copyPngBusy || exportBusyRef.current) {
       return;
@@ -1991,16 +2149,6 @@ export function Editor({
     }
     setLiveShareCopied(kind);
     window.setTimeout(() => setLiveShareCopied(""), 1600);
-  };
-  const exportJson = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
-        type: "application/json",
-      }),
-    );
-    a.download = `${project.name.replaceAll(/[\\/:*?"<>|]+/g, "-").trim() || "archboard-diagram"}.json`;
-    a.click();
   };
   const publishShare = async () => {
     if (shareBusy || exportBusyRef.current) {
@@ -2115,6 +2263,14 @@ export function Editor({
     });
     setContextMenu(null);
   };
+  const lineLabelDirectionProps =
+    selected?.data.kind === "line" && selected.data.lineLabelDirection !== undefined
+      ? { labelDirection: selected.data.lineLabelDirection }
+      : {};
+  const lineLabelHtmlProps =
+    selected?.data.kind === "line" && selected.data.lineLabelHtml !== undefined
+      ? { labelHtml: selected.data.lineLabelHtml }
+      : {};
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -2520,10 +2676,10 @@ export function Editor({
               onSelectionEnd={(event) => {
                 const start = selectionStart.current;
                 selectionStart.current = null;
-                if (!start || !canvas.current || !("clientX" in event)) {
+                if (!start || !canvas.current) {
                   return;
                 }
-                const end = event as unknown as { clientX: number; clientY: number };
+                const end = event;
                 const selection = {
                   left: Math.min(start.x, end.clientX),
                   right: Math.max(start.x, end.clientX),
@@ -2582,7 +2738,7 @@ export function Editor({
                   }
                 }}
               />
-              <MiniMap nodeColor={(n) => (n.data as NodeData).fill} maskColor="rgba(248,250,252,.75)" />
+              <MiniMap nodeColor={(n) => nodeFill(n.data)} maskColor="rgba(248,250,252,.75)" />
               <Controls showInteractive={false} />
             </ReactFlow>
             {!rightPanelOpen && (
@@ -2770,12 +2926,8 @@ export function Editor({
                           dash: selected.data.lineDash ?? 6,
                           gap: selected.data.lineGap ?? 5,
                           label: selected.data.label,
-                          ...(selected.data.lineLabelDirection === undefined
-                            ? {}
-                            : { labelDirection: selected.data.lineLabelDirection }),
-                          ...(selected.data.lineLabelHtml === undefined
-                            ? {}
-                            : { labelHtml: selected.data.lineLabelHtml }),
+                          ...lineLabelDirectionProps,
+                          ...lineLabelHtmlProps,
                           labelColor: selected.data.textColor,
                           labelFill: selected.data.fill,
                           labelBorder: selected.data.border,
@@ -2787,30 +2939,70 @@ export function Editor({
                           labelFontWeight: selected.data.fontWeight,
                           labelAlign: selected.data.align,
                         }}
-                        update={(patch) =>
-                          updateSelected({
-                            ...(patch.route ? { lineRoute: patch.route } : {}),
-                            ...(patch.arrow ? { lineArrow: patch.arrow } : {}),
-                            ...(patch.stroke ? { lineStroke: patch.stroke } : {}),
-                            ...(patch.width !== undefined ? { lineWidth: patch.width } : {}),
-                            ...(patch.dashed !== undefined ? { lineDashed: patch.dashed } : {}),
-                            ...(patch.dash !== undefined ? { lineDash: patch.dash } : {}),
-                            ...(patch.gap !== undefined ? { lineGap: patch.gap } : {}),
-                            ...(patch.label !== undefined ? { label: patch.label } : {}),
-                            ...(patch.labelDirection ? { lineLabelDirection: patch.labelDirection } : {}),
-                            ...(patch.labelHtml !== undefined ? { lineLabelHtml: patch.labelHtml } : {}),
-                            ...(patch.labelColor ? { textColor: patch.labelColor } : {}),
-                            ...(patch.labelFill ? { fill: patch.labelFill } : {}),
-                            ...(patch.labelBorder ? { border: patch.labelBorder } : {}),
-                            ...(patch.labelBorderWidth !== undefined ? { borderWidth: patch.labelBorderWidth } : {}),
-                            ...(patch.labelRadius !== undefined ? { radius: patch.labelRadius } : {}),
-                            ...(patch.labelPadding !== undefined ? { padding: patch.labelPadding } : {}),
-                            ...(patch.labelFontFamily ? { fontFamily: patch.labelFontFamily } : {}),
-                            ...(patch.labelFontSize !== undefined ? { fontSize: patch.labelFontSize } : {}),
-                            ...(patch.labelFontWeight !== undefined ? { fontWeight: patch.labelFontWeight } : {}),
-                            ...(patch.labelAlign ? { align: patch.labelAlign } : {}),
-                          })
-                        }
+                        update={(patch) => {
+                          const nextPatch: Partial<NodeData> = {};
+                          if (patch.route) {
+                            nextPatch.lineRoute = patch.route;
+                          }
+                          if (patch.arrow) {
+                            nextPatch.lineArrow = patch.arrow;
+                          }
+                          if (patch.stroke) {
+                            nextPatch.lineStroke = patch.stroke;
+                          }
+                          if (patch.width !== undefined) {
+                            nextPatch.lineWidth = patch.width;
+                          }
+                          if (patch.dashed !== undefined) {
+                            nextPatch.lineDashed = patch.dashed;
+                          }
+                          if (patch.dash !== undefined) {
+                            nextPatch.lineDash = patch.dash;
+                          }
+                          if (patch.gap !== undefined) {
+                            nextPatch.lineGap = patch.gap;
+                          }
+                          if (patch.label !== undefined) {
+                            nextPatch.label = patch.label;
+                          }
+                          if (patch.labelDirection) {
+                            nextPatch.lineLabelDirection = patch.labelDirection;
+                          }
+                          if (patch.labelHtml !== undefined) {
+                            nextPatch.lineLabelHtml = patch.labelHtml;
+                          }
+                          if (patch.labelColor) {
+                            nextPatch.textColor = patch.labelColor;
+                          }
+                          if (patch.labelFill) {
+                            nextPatch.fill = patch.labelFill;
+                          }
+                          if (patch.labelBorder) {
+                            nextPatch.border = patch.labelBorder;
+                          }
+                          if (patch.labelBorderWidth !== undefined) {
+                            nextPatch.borderWidth = patch.labelBorderWidth;
+                          }
+                          if (patch.labelRadius !== undefined) {
+                            nextPatch.radius = patch.labelRadius;
+                          }
+                          if (patch.labelPadding !== undefined) {
+                            nextPatch.padding = patch.labelPadding;
+                          }
+                          if (patch.labelFontFamily) {
+                            nextPatch.fontFamily = patch.labelFontFamily;
+                          }
+                          if (patch.labelFontSize !== undefined) {
+                            nextPatch.fontSize = patch.labelFontSize;
+                          }
+                          if (patch.labelFontWeight !== undefined) {
+                            nextPatch.fontWeight = patch.labelFontWeight;
+                          }
+                          if (patch.labelAlign) {
+                            nextPatch.align = patch.labelAlign;
+                          }
+                          updateSelected(nextPatch);
+                        }}
                         includeLabelColors={false}
                         includeRouting={false}
                       />
@@ -2915,7 +3107,11 @@ export function Editor({
                     <Field label="Format">
                       <select
                         value={exportFormat}
-                        onChange={(e) => setExportFormat(e.target.value as typeof exportFormat)}
+                        onChange={(e) => {
+                          if (isOption(e.target.value, "json", "png", "svg", "jpg")) {
+                            setExportFormat(e.target.value);
+                          }
+                        }}
                       >
                         <option value="json">JSON</option>
                         <option value="png">PNG</option>
@@ -2990,7 +3186,9 @@ export function Editor({
                       disabled={shareLoading || Boolean(shareUrl) || shareBusy || shareDeleteBusy}
                       title={shareUrl ? "Delete the current public URL before changing format" : undefined}
                       onChange={(event) => {
-                        setShareFormat(event.target.value as ShareFormat);
+                        if (isOption(event.target.value, "png", "svg")) {
+                          setShareFormat(event.target.value);
+                        }
                         setShareUrl("");
                         setShareError("");
                       }}

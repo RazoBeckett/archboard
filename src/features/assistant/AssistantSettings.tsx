@@ -191,7 +191,9 @@ export function AssistantSettings({
           }
         }
       } catch (error_) {
-        if (!cancelled) setError(error_ instanceof Error ? error_.message : "Assistant settings could not be loaded.");
+        if (!cancelled) {
+          setError(error_ instanceof Error ? error_.message : "Assistant settings could not be loaded.");
+        }
       } finally {
         if (!cancelled) {
           setLoading(false);

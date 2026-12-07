@@ -1,7 +1,9 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row, rows } from "./db.js";
+import type { Row } from "./db.js";
 import { devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
@@ -35,6 +37,8 @@ type ProjectRecord = {
   workspaceId?: string | null;
 };
 
+type AuthContext = { userId: string; email: string | null };
+
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 const PROJECT_NOT_FOUND = { ok: false, error: "Project not found." };
@@ -60,7 +64,7 @@ async function workosJwks() {
     try {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
+        const metadata = workosMetadata(await discovery.json());
         if (metadata.issuer) {
           issuer = metadata.issuer;
         }
@@ -99,8 +103,11 @@ async function readBody(req: ApiRequest): Promise<Buffer> {
     return Buffer.from(JSON.stringify(req.body));
   }
   const chunks: Array<Buffer> = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) {
-    chunks.push(Buffer.isBuffer(chunk) ? Buffer.from(chunk) : Buffer.from(chunk));
+  if (!isAsyncIterable(req)) {
+    throw new Error("Request body is not readable.");
+  }
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
 }
@@ -169,17 +176,35 @@ function rowToProject(row: ProjectRow): ProjectRecord {
   };
 }
 
+function isProjectRow(value: Row): value is ProjectRow {
+  return (
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.created_at === "number" &&
+    typeof value.updated_at === "number" &&
+    typeof value.presentation === "number" &&
+    typeof value.node_count === "number" &&
+    typeof value.compression_data === "string" &&
+    typeof value.compression_original_size === "number" &&
+    (value.workspace_id === null || typeof value.workspace_id === "string")
+  );
+}
+
+function isCountRow(value: Row): value is { count: number } {
+  return typeof value.count === "number";
+}
+
 async function listProjects(userId: string) {
   const result = await execute(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC`, [userId]);
-  return rows<ProjectRow>(result.rows).map(rowToProject);
+  return rows(result.rows, isProjectRow).map(rowToProject);
 }
 
 function validateProject(value: unknown): ProjectRecord {
-  if (!value || typeof value !== "object") {
+  if (!isJsonObject(value)) {
     throw new Error("Project body is required.");
   }
-  const source = value as Record<string, unknown>;
-  const compression = source.compression as Record<string, unknown> | undefined;
+  const source = value;
+  const compression = isJsonObject(source.compression) ? source.compression : null;
   if (
     typeof source.id !== "string" ||
     !source.id ||
@@ -223,14 +248,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return;
   }
 
-  let auth: { userId: string; email: string | null };
+  let auth: AuthContext;
   if (isDev) {
     auth = { userId: devUserId, email: devUserEmail };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      const status = (error as { status?: number }).status ?? 500;
+      const status = errorStatus(error, 500);
       return sendJson(res, status, {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
@@ -248,8 +273,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (!email || crypto.createHash("md5").update(email).digest("hex") !== hash) {
         return sendJson(res, 403, { ok: false, error: "Profile hash does not belong to the authenticated user." });
       }
-      const countRow = row<{ count: number }>(
+      const countRow = row(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+        isCountRow,
       ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
@@ -265,8 +291,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
     }
     if (req.method === "GET") {
-      const countRow = row<{ count: number }>(
+      const countRow = row(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+        isCountRow,
       ) ?? { count: 0 };
       return sendJson(res, 200, {
         ok: true,
@@ -286,8 +313,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (existing && existing.user_id !== auth.userId) {
         return sendJson(res, 404, PROJECT_NOT_FOUND);
       }
-      const countRow = row<{ count: number }>(
+      const countRow = row(
         (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
+        isCountRow,
       ) ?? { count: 0 };
       const count = countRow.count;
       if (!existing && count >= projectLimit) {
@@ -325,8 +353,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
     if (req.method === "DELETE") {
       const raw = await readBody(req);
-      const value = raw.length ? (JSON.parse(raw.toString("utf8")) as { ids?: unknown }) : {};
-      const ids = Array.isArray(value.ids) ? value.ids.filter((id): id is string => typeof id === "string") : [];
+      let ids: Array<string> = [];
+      if (raw.length) {
+        const parsed: unknown = JSON.parse(raw.toString("utf8"));
+        if (isJsonObject(parsed) && Array.isArray(parsed.ids)) {
+          ids = parsed.ids.filter((id): id is string => typeof id === "string");
+        }
+      }
       if (!ids.length) {
         return sendJson(res, 400, { ok: false, error: "Project ids are required." });
       }

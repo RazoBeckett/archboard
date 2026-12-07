@@ -1,8 +1,9 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve as resolvePath } from "node:path";
 
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import type { Plugin } from "vite";
+import type { Plugin, ViteDevServer } from "vite";
 
 import { environment, workosClientId } from "./api/env.js";
 import fontsApi from "./api/fonts";
@@ -13,14 +14,33 @@ import projectsApi from "./api/projects";
 import viewArchboardDig from "./api/view-archboard-dig";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
 
+type DevApiRequest = {
+  method: string;
+  url: string;
+  headers: IncomingMessage["headers"];
+};
+
+type DevApiHandler = (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
+
+function toDevApiRequest(req: IncomingMessage): DevApiRequest {
+  return { method: req.method ?? "", url: req.url ?? "", headers: req.headers };
+}
+
+function registerDevApi(server: ViteDevServer, handler: DevApiHandler): void {
+  server.middlewares.use((req, res, next) => {
+    void handler(req, res, next);
+  });
+}
+
 function viewArchboardDigDevApi(): Plugin {
   return {
     name: "view-archboard-dig-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         if (pathname !== "/view-archboard-dig" && pathname !== "/view-archboard-dig/") {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Methods", "GET, PUT, OPTIONS");
@@ -30,7 +50,7 @@ function viewArchboardDigDevApi(): Plugin {
         );
         res.setHeader("Access-Control-Max-Age", "86400");
         if (req.method === "OPTIONS" || req.method === "PUT") {
-          await viewArchboardDig(req as never, res);
+          await viewArchboardDig(toDevApiRequest(req), res);
           return;
         }
         next();
@@ -43,15 +63,16 @@ function profileDevApi(): Plugin {
   return {
     name: "profile-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         if (!/^\/([a-f0-9]{32})\/profile\/?$/.test(pathname)) {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Archboard-Email");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-        await profileApi(req as never, res);
+        await profileApi(toDevApiRequest(req), res);
       });
     },
   };
@@ -61,15 +82,16 @@ function projectsDevApi(): Plugin {
   return {
     name: "projects-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         if (pathname !== "/api/projects") {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-        await projectsApi(req as never, res);
+        await projectsApi(toDevApiRequest(req), res);
       });
     },
   };
@@ -78,10 +100,11 @@ function fontsDevApi(): Plugin {
   return {
     name: "fonts-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         if (pathname !== "/api/fonts") {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -91,7 +114,7 @@ function fontsDevApi(): Plugin {
           res.end();
           return;
         }
-        await fontsApi(req as never, res);
+        await fontsApi(toDevApiRequest(req), res);
       });
     },
   };
@@ -100,18 +123,19 @@ function projectShareDevApi(): Plugin {
   return {
     name: "project-share-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         if (
           pathname !== "/api/project-share" &&
           !/^\/[a-f0-9]{32}\/live\/img\/(svg|png)\/[^/]+\.(svg|png)\/?$/.test(pathname)
         ) {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-        await projectShareApi(req as never, res);
+        await projectShareApi(toDevApiRequest(req), res);
       });
     },
   };
@@ -121,22 +145,24 @@ function livePresentationDevApi(): Plugin {
   return {
     name: "live-presentation-dev-api",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
+      registerDevApi(server, async (req, res, next) => {
         const [pathname = ""] = (req.url ?? "").split("?");
         const isSettings = pathname === "/api/live-presentation";
         const isPage = /^\/live\/presentation\/[^/]+\/?$/.test(pathname);
         if (!isSettings && !isPage) {
-          return next();
+          next();
+          return;
         }
         const wantsJson =
           String(req.headers.accept ?? "").includes("application/json") || (req.url ?? "").includes("response=json");
         if (isPage && req.method === "GET" && !wantsJson) {
-          return next();
+          next();
+          return;
         }
         res.setHeader("Access-Control-Allow-Origin", "*");
         res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        await livePresentationApi(req as never, res);
+        await livePresentationApi(toDevApiRequest(req), res);
       });
     },
   };
@@ -150,7 +176,8 @@ function chatgptCallbackDevServer(): Plugin {
     next: () => void,
   ) => {
     if (!(req.url ?? "").startsWith("/__archboard/chatgpt-callback")) {
-      return next();
+      next();
+      return;
     }
     res.setHeader("content-type", "application/json");
     res.setHeader("cache-control", "no-store");
@@ -183,12 +210,20 @@ function chatgptCallbackDevServer(): Plugin {
   };
 }
 
+type AppDefine = {
+  "import.meta.env.ENVIRONMENT": string;
+  "import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"?: string;
+};
+
 export default defineConfig(() => {
+  const define: AppDefine = {
+    "import.meta.env.ENVIRONMENT": JSON.stringify(environment),
+  };
+  if (workosClientId) {
+    define["import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"] = JSON.stringify(workosClientId);
+  }
   return {
-    define: {
-      "import.meta.env.ENVIRONMENT": JSON.stringify(environment),
-      ...(workosClientId ? { "import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID": JSON.stringify(workosClientId) } : {}),
-    },
+    define,
     resolve: {
       alias: {
         "@": resolvePath(process.cwd(), "src"),

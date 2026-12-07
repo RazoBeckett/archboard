@@ -62,18 +62,27 @@ function TooltipIconButton({
   className?: string;
   type?: "button" | "submit";
 }) {
-  return (
-    <button
-      type={type}
-      className={`assistant-tooltip-button ${className}`}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-    >
+  const inner = (
+    <>
       {children}
       <span className="assistant-tooltip" role="tooltip">
         {label}
       </span>
+    </>
+  );
+  const shared = {
+    className: `assistant-tooltip-button ${className}`,
+    "aria-label": label,
+    onClick,
+    disabled,
+  };
+  return type === "submit" ? (
+    <button type="submit" {...shared}>
+      {inner}
+    </button>
+  ) : (
+    <button type="button" {...shared}>
+      {inner}
     </button>
   );
 }

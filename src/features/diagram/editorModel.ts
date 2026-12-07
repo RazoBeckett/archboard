@@ -18,7 +18,10 @@ import type {
 
 export function positionNodeInFrame(node: Node<NodeData>, position: Node<NodeData>["position"], frameId?: string) {
   const { parentId: _parentId, extent: _extent, ...rootNode } = node;
-  return { ...rootNode, position, ...(frameId === undefined ? {} : { parentId: frameId, extent: "parent" as const }) };
+  if (frameId === undefined) {
+    return { ...rootNode, position };
+  }
+  return { ...rootNode, position, parentId: frameId, extent: "parent" as const };
 }
 
 export function absoluteNodePosition(node: Node<NodeData>, allNodes: Array<Node<NodeData>>): { x: number; y: number } {
@@ -65,6 +68,9 @@ export function useInitialFocus<T extends HTMLElement>(): React.RefCallback<T> {
 }
 type WheelEventWithLegacyDeltas = WheelEvent & { wheelDeltaY?: number };
 const clampZoom = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+function isElementTarget(target: EventTarget | null): target is Element {
+  return target !== null && "closest" in target;
+}
 function isTrackpadWheel(event: WheelEvent) {
   if (event.deltaMode !== 0) {
     return false;
@@ -113,7 +119,7 @@ export function useCanvasWheelNavigation(
     };
     const onWheel = (event: WheelEvent) => {
       if (
-        event.target instanceof Element &&
+        isElementTarget(event.target) &&
         event.target.closest(
           ".nowheel, .react-flow__minimap, .react-flow__controls, .shape-context-menu, .selection-toolbar, .canvas-history, .panel-reopen",
         )
@@ -195,18 +201,20 @@ export function normalizeDiagramNodes(input: Array<unknown>): Array<Node<NodeDat
     if (typeof node.id !== "string" || !node.id) {
       throw new Error(`Node ${index + 1} is missing an id.`);
     }
-    if (!node.position || typeof node.position.x !== "number" || typeof node.position.y !== "number") {
+    const position = node.position;
+    if (!position || typeof position.x !== "number" || typeof position.y !== "number") {
       throw new Error(`Node "${node.id}" has an invalid position.`);
     }
-    const sourceData = node.data && typeof node.data === "object" ? node.data : ({} as NodeData);
-    const kind = shapeKinds.has(sourceData.kind) ? sourceData.kind : "rectangle";
-    const data = {
+    const sourceData: Partial<NodeData> = node.data && typeof node.data === "object" ? node.data : {};
+    const rawKind = sourceData.kind;
+    const kind: ShapeKind = typeof rawKind === "string" && shapeKinds.has(rawKind) ? rawKind : "rectangle";
+    const data: NodeData = {
       ...baseData(kind, typeof sourceData.label === "string" ? sourceData.label : undefined),
       ...sourceData,
       kind,
       label: typeof sourceData.label === "string" ? sourceData.label : baseData(kind).label,
     };
-    return normalizeDiamondNode({ ...node, type: node.type ?? "shape", data } as Node<NodeData>);
+    return normalizeDiamondNode({ ...node, id: node.id, position, type: node.type ?? "shape", data });
   });
 }
 export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeData>> {
@@ -218,7 +226,7 @@ export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeDat
     if (typeof edge.id !== "string" || !edge.id || typeof edge.source !== "string" || typeof edge.target !== "string") {
       throw new Error(`Edge ${index + 1} is missing an id, source, or target.`);
     }
-    const sourceData = edge.data && typeof edge.data === "object" ? (edge.data as Partial<EdgeData>) : {};
+    const sourceData: Partial<EdgeData> = edge.data && typeof edge.data === "object" ? edge.data : {};
     const data: EdgeData = {
       route: "straight",
       arrow: "single",
@@ -232,7 +240,7 @@ export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeDat
       waypoints: [],
       ...sourceData,
     };
-    return { ...edge, type: edge.type ?? "smart", data } as Edge<EdgeData>;
+    return { ...edge, id: edge.id, source: edge.source, target: edge.target, type: edge.type ?? "smart", data };
   });
 }
 export type DiagramState = {

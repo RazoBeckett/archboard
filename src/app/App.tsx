@@ -88,7 +88,7 @@ function App() {
     setProjectStorageScope(null);
     setProjects([]);
     setLoadedProject(null);
-    await signOut();
+    signOut();
   }, [signOut, user?.id]);
   const syncProjectToRemote = useCallback(
     async (project: Project) => {
@@ -255,7 +255,7 @@ function App() {
   const isRoot = path === "/";
   const isProfilePage = path === "/profile";
   const isHome =
-    profileId != null ||
+    profileId !== undefined ||
     (!projectId &&
       !presentationId &&
       !livePresentationId &&
@@ -401,8 +401,9 @@ function App() {
                 onClick={() => {
                   for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
                     const key = sessionStorage.key(index);
-                    if (key?.startsWith("workos") || key?.includes("authkit") || key === "archboard-post-auth-return")
+                    if (key?.startsWith("workos") || key?.includes("authkit") || key === "archboard-post-auth-return") {
                       sessionStorage.removeItem(key);
+                    }
                   }
                   window.location.replace("/auth");
                 }}

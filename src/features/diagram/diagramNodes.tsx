@@ -43,10 +43,18 @@ function required<T>(value: T | null | undefined, message: string): NonNullable<
   return value;
 }
 
-export function NodeLabelEditor({
+function outward(position?: Position) {
+  return position === Position.Top
+    ? { x: 0, y: -1 }
+    : position === Position.Bottom
+      ? { x: 0, y: 1 }
+      : position === Position.Left
+        ? { x: -1, y: 0 }
+        : { x: 1, y: 0 };
+}
+
+function LabelEditor({
   value,
-  html,
-  editing,
   label,
   className,
   style,
@@ -54,11 +62,9 @@ export function NodeLabelEditor({
   onCancel,
 }: {
   value: string;
-  html: boolean;
-  editing: boolean;
   label: string;
   className: string;
-  style?: React.CSSProperties;
+  style?: React.CSSProperties | undefined;
   onCommit: (value: string) => void;
   onCancel: () => void;
 }) {
@@ -67,22 +73,9 @@ export function NodeLabelEditor({
   const cancelled = useRef(false);
 
   useEffect(() => {
-    if (!editing) {
-      return;
-    }
-    cancelled.current = false;
-    setDraft(value);
     input.current?.focus();
     input.current?.select();
-  }, [editing, value]);
-
-  if (!editing) {
-    return (
-      <div className={`${className} label-editor-display`} style={style}>
-        {html ? <RichLabel html={value} fullHtml /> : value}
-      </div>
-    );
-  }
+  }, []);
 
   return (
     <textarea
@@ -112,6 +105,44 @@ export function NodeLabelEditor({
           onCommit(draft);
         }
       }}
+    />
+  );
+}
+
+export function NodeLabelEditor({
+  value,
+  html,
+  editing,
+  label,
+  className,
+  style,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  html: boolean;
+  editing: boolean;
+  label: string;
+  className: string;
+  style?: React.CSSProperties;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  if (!editing) {
+    return (
+      <div className={`${className} label-editor-display`} style={style}>
+        {html ? <RichLabel html={value} fullHtml /> : value}
+      </div>
+    );
+  }
+  return (
+    <LabelEditor
+      value={value}
+      label={label}
+      className={className}
+      style={style}
+      onCommit={onCommit}
+      onCancel={onCancel}
     />
   );
 }
@@ -156,6 +187,20 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     lineEnd = data.lineArrow === "none" ? lineWidth - 4 : lineWidth - lineArrowSize;
   const textAlignItems = data.vertical === "top" ? "flex-start" : data.vertical === "bottom" ? "flex-end" : "center";
   const textJustifyContent = data.align === "left" ? "flex-start" : data.align === "right" ? "flex-end" : "center";
+  const labelEditorStyle: React.CSSProperties = {
+    whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
+    overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
+    lineHeight: data.lineHeight ?? 1.35,
+  };
+  if (data.kind === "image") {
+    labelEditorStyle.display = "flex";
+    labelEditorStyle.flex = "1 1 auto";
+    labelEditorStyle.width = "auto";
+    labelEditorStyle.minWidth = 0;
+    labelEditorStyle.minHeight = 0;
+    labelEditorStyle.alignItems = textAlignItems;
+    labelEditorStyle.justifyContent = textJustifyContent;
+  }
   return (
     <div
       className={`diagram-node ${data.kind} ${data.kind === "image" ? "image-node" : ""} ${selected ? "is-selected" : ""}`}
@@ -373,22 +418,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           editing={editing}
           label={`Label for ${data.kind}`}
           className="node-copy"
-          style={{
-            whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
-            overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
-            lineHeight: data.lineHeight ?? 1.35,
-            ...(data.kind === "image"
-              ? {
-                  display: "flex",
-                  flex: "1 1 auto",
-                  width: "auto",
-                  minWidth: 0,
-                  minHeight: 0,
-                  alignItems: textAlignItems,
-                  justifyContent: textJustifyContent,
-                }
-              : {}),
-          }}
+          style={labelEditorStyle}
           onCommit={(value) => {
             snapshot();
             updateLabel(value);
@@ -414,14 +444,6 @@ export function SmartEdge({
   const update = useDiagram((s) => s.setDiagram),
     nodes = useDiagram((s) => s.nodes),
     edges = useDiagram((s) => s.edges);
-  const outward = (position?: Position) =>
-    position === Position.Top
-      ? { x: 0, y: -1 }
-      : position === Position.Bottom
-        ? { x: 0, y: 1 }
-        : position === Position.Left
-          ? { x: -1, y: 0 }
-          : { x: 1, y: 0 };
   const sourceOutward = outward(sourcePosition),
     targetOutward = outward(targetPosition),
     arrowTipGap = 0;

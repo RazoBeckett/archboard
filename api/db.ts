@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+
+import { connect } from "@tursodatabase/serverless";
 
 import { isDev } from "./env.js";
 import { ensureSchema } from "./schema.js";
 
-type Row = Record<string, unknown>;
+type SqlValue = string | number | bigint | Uint8Array | null;
+export type Row = Record<string, SqlValue>;
 type InArgs = Array<unknown>;
 
 interface DbResult {
@@ -18,19 +22,14 @@ interface DbResult {
 }
 
 interface TursoLike {
-  batch(statements: Array<{ sql: string; args?: InArgs }>, options?: { mode?: string }): Promise<Array<DbResult>>;
-}
-
-interface SqliteLike {
-  exec(sql: string): void;
-  prepare(sql: string): {
-    all(...args: Array<unknown>): Array<Row>;
-    run(...args: Array<unknown>): { changes?: number };
-  };
+  batch(
+    statements: Array<string | { sql: string; args?: InArgs }>,
+    options?: { mode?: string },
+  ): Promise<Array<DbResult>>;
 }
 
 let tursoClient: TursoLike | undefined;
-let sqliteDb: SqliteLike | undefined;
+let sqliteDb: DatabaseSync | undefined;
 let schemaPromise: Promise<void> | undefined;
 let localEnvLoaded = false;
 
@@ -69,22 +68,20 @@ function requiredEnv(name: string) {
 }
 
 // ---- Turso (production) ----
-import { connect } from "@tursodatabase/serverless";
-import type { Connection } from "@tursodatabase/serverless";
-
 async function getTursoDb() {
   if (!tursoClient) {
     tursoClient = connect({
       url: requiredEnv("TURSO_DATABASE_URL"),
       authToken: requiredEnv("TURSO_AUTH_TOKEN"),
-    }) as unknown as TursoLike;
+    });
   }
-  schemaPromise ??= ensureSchema(tursoClient as unknown as Connection).catch((error) => {
+  const client = tursoClient;
+  schemaPromise ??= ensureSchema(client).catch((error: unknown) => {
     schemaPromise = undefined;
     throw error;
   });
   await schemaPromise;
-  return tursoClient;
+  return client;
 }
 
 // ---- SQLite (development) ----
@@ -93,13 +90,20 @@ async function getSqliteDb() {
     const sqlite = await import("node:sqlite");
     const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
     const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
-    await ensureSqliteSchema(db as unknown as SqliteLike);
-    sqliteDb = db as unknown as SqliteLike;
+    await ensureSqliteSchema(db);
+    sqliteDb = db;
   }
   return sqliteDb;
 }
 
-async function ensureSqliteSchema(db: SqliteLike) {
+function toSqlValue(value: unknown): SqlValue {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+    return value;
+  }
+  throw new Error("Unsupported SQL parameter type.");
+}
+
+async function ensureSqliteSchema(db: DatabaseSync) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -165,7 +169,7 @@ export async function execute(sql: string, args: InArgs = []): Promise<DbResult>
   if (isDev) {
     const db = await getSqliteDb();
     const stmt = db.prepare(sql);
-    const normalizedArgs = args.map((value) => value as string | number | bigint | Uint8Array | null);
+    const normalizedArgs = args.map(toSqlValue);
     const isWrite = /^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim());
     const writeResult = isWrite ? stmt.run(...normalizedArgs) : undefined;
     const rows = isWrite ? [] : stmt.all(...normalizedArgs);
@@ -173,20 +177,23 @@ export async function execute(sql: string, args: InArgs = []): Promise<DbResult>
       rows,
       columns: [],
       columnTypes: [],
-      rowsAffected: writeResult?.changes ?? rows.length,
+      rowsAffected: writeResult ? Number(writeResult.changes) : rows.length,
       rowsRead: rows.length,
       rowsWritten: 0,
       queryDurationMs: 0,
     };
   }
   const [result] = await (await getTursoDb()).batch([{ sql, args }]);
-  return result as DbResult;
+  if (!result) {
+    throw new Error("Turso batch did not return a result.");
+  }
+  return result;
 }
 
-export function row<T extends Record<string, unknown>>(value: Row | undefined): T | undefined {
-  return value as T | undefined;
+export function row<T extends Row>(value: Row | undefined, isRow: (value: Row) => value is T): T | undefined {
+  return value !== undefined && isRow(value) ? value : undefined;
 }
 
-export function rows<T extends Record<string, unknown>>(values: Array<Row>): Array<T> {
-  return values as unknown as Array<T>;
+export function rows<T extends Row>(values: Array<Row>, isRow: (value: Row) => value is T): Array<T> {
+  return values.filter(isRow);
 }

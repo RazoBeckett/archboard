@@ -18,15 +18,15 @@ const handler = createArchboardMcpHandler(async (filename, bytes) => {
 createServer((request, response) => {
   if (request.url?.startsWith("/api/mcp")) {
     const { headers, method, url } = request;
-    void handler(
+    const requestInit = Object.assign(
       {
         headers,
         url,
-        ...(method === undefined ? {} : { method }),
         [Symbol.asyncIterator]: () => request[Symbol.asyncIterator](),
       },
-      response,
+      method === undefined ? {} : { method },
     );
+    void handler(requestInit, response);
     return;
   }
   response.statusCode = 404;

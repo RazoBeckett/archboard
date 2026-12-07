@@ -12,6 +12,12 @@ type FontPickerProps = {
 
 type FontCategory = "all" | "sans-serif" | "serif" | "monospace" | "display" | "handwriting";
 
+const FONT_CATEGORIES = new Set(["all", "sans-serif", "serif", "monospace", "display", "handwriting"]);
+
+function isFontCategory(value: string): value is FontCategory {
+  return FONT_CATEGORIES.has(value);
+}
+
 const POPOVER_WIDTH = 360;
 const POPOVER_HEIGHT = 540;
 
@@ -41,7 +47,7 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
       return;
     }
     const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) {
+      if (!root.current || !event.composedPath().includes(root.current)) {
         setOpen(false);
       }
     };
@@ -188,7 +194,14 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
           <div className="font-picker-filter-row">
             <label className="font-picker-category">
               <span className="sr-only">Font source</span>
-              <select value={category} onChange={(event) => setCategory(event.target.value as FontCategory)}>
+              <select
+                value={category}
+                onChange={(event) => {
+                  if (isFontCategory(event.target.value)) {
+                    setCategory(event.target.value);
+                  }
+                }}
+              >
                 <option value="all">Google fonts</option>
                 <option value="sans-serif">Sans serif</option>
                 <option value="serif">Serif</option>

@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row, rows } from "./db.js";
+import type { Row } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
@@ -14,6 +16,7 @@ type ApiResponse = {
   end: (body?: string | Buffer) => void;
 };
 type ShareFormat = "png" | "svg";
+type ShareAuth = { userId: string; email: string; profileHash: string };
 function header(req: ApiRequest, name: string) {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -35,7 +38,10 @@ async function body(req: ApiRequest) {
     return JSON.stringify(req.body);
   }
   const chunks: Array<Buffer> = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>) {
+  if (!isAsyncIterable(req)) {
+    throw new Error("Request body is not readable.");
+  }
+  for await (const chunk of req) {
     chunks.push(Buffer.from(chunk));
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -60,7 +66,7 @@ async function authenticate(req: ApiRequest) {
         `${config.baseUrl}/user_management/${config.clientId}/.well-known/openid-configuration`,
       );
       if (response.ok) {
-        const metadata = (await response.json()) as { issuer?: string; jwks_uri?: string };
+        const metadata = workosMetadata(await response.json());
         issuer = metadata.issuer ?? issuer;
         url = metadata.jwks_uri ?? url;
       }
@@ -176,6 +182,15 @@ function parseArtifact(format: ShareFormat, data: string) {
 function publicUrl(hash: string, format: ShareFormat, projectId: string) {
   return `/${hash}/live/img/${format}/${encodeURIComponent(projectId)}.${format}`;
 }
+function isShareFormat(value: unknown): value is ShareFormat {
+  return value === "png" || value === "svg";
+}
+function isArtifactRow(value: Row): value is { artifact: string; format: ShareFormat } {
+  return typeof value.artifact === "string" && isShareFormat(value.format);
+}
+function isShareSummaryRow(value: Row): value is { format: ShareFormat; revision: string; published_at: number } {
+  return isShareFormat(value.format) && typeof value.revision === "string" && typeof value.published_at === "number";
+}
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
@@ -208,13 +223,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (publicMatch && req.method === "GET") {
     try {
       const projectId = decodeURIComponent(publicMatch.filename);
-      const share = row<{ artifact: string; format: ShareFormat }>(
+      const share = row(
         (
           await execute(
             "SELECT artifact, format FROM project_shares WHERE profile_hash=? AND project_id=? AND format=?",
             [publicMatch.hash, projectId, publicMatch.format],
           )
         ).rows[0],
+        isArtifactRow,
       );
       if (!share) {
         res.statusCode = 404;
@@ -238,14 +254,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     }
   }
-  let auth: { userId: string; email: string; profileHash: string };
+  let auth: ShareAuth;
   if (isDev) {
     auth = { userId: devUserId, email: devUserEmail, profileHash: devProfileHash };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return json(res, (error as { status?: number }).status ?? 400, {
+      return json(res, errorStatus(error, 400), {
         ok: false,
         error: error instanceof Error ? error.message : "Share request failed.",
       });
@@ -254,13 +270,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     if (req.method === "GET") {
       const projectId = new URL(req.url ?? "", "http://localhost").searchParams.get("projectId") ?? "";
-      const shares = rows<{ format: ShareFormat; revision: string; published_at: number }>(
+      const shares = rows(
         (
           await execute("SELECT format,revision,published_at FROM project_shares WHERE project_id=? AND user_id=?", [
             projectId,
             auth.userId,
           ])
         ).rows,
+        isShareSummaryRow,
       );
       return json(res, 200, {
         ok: true,
@@ -273,9 +290,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
     }
     if (req.method === "DELETE") {
-      const value = JSON.parse(await body(req)) as Record<string, unknown>;
-      const projectId = typeof value.projectId === "string" ? value.projectId : "";
-      const format = value.format === "png" || value.format === "svg" ? value.format : null;
+      const parsed: unknown = JSON.parse(await body(req));
+      if (!isJsonObject(parsed)) {
+        return json(res, 400, { ok: false, error: "Invalid share payload." });
+      }
+      const projectId = typeof parsed.projectId === "string" ? parsed.projectId : "";
+      const format = isShareFormat(parsed.format) ? parsed.format : null;
       if (!projectId || !format) {
         return json(res, 400, { ok: false, error: "Invalid share payload." });
       }
@@ -294,15 +314,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (req.method !== "POST") {
       return json(res, 405, { ok: false, error: "Method not allowed." });
     }
-    const value = JSON.parse(await body(req)) as Record<string, unknown>;
-    const projectId = typeof value.projectId === "string" ? value.projectId : "",
-      format = value.format === "png" || value.format === "svg" ? value.format : null;
+    const parsed: unknown = JSON.parse(await body(req));
+    if (!isJsonObject(parsed)) {
+      return json(res, 400, { ok: false, error: "Invalid share payload." });
+    }
+    const projectId = typeof parsed.projectId === "string" ? parsed.projectId : "",
+      format = isShareFormat(parsed.format) ? parsed.format : null;
     if (
       !projectId ||
       !format ||
-      typeof value.data !== "string" ||
-      typeof value.revision !== "string" ||
-      typeof value.sourceUpdatedAt !== "number"
+      typeof parsed.data !== "string" ||
+      typeof parsed.revision !== "string" ||
+      typeof parsed.sourceUpdatedAt !== "number"
     ) {
       return json(res, 400, { ok: false, error: "Invalid share payload." });
     }
@@ -310,24 +333,24 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (!owned) {
       return json(res, 404, { ok: false, error: "Project not found." });
     }
-    const artifact = parseArtifact(format, value.data),
+    const artifact = parseArtifact(format, parsed.data),
       now = Date.now();
     await execute(
       `INSERT INTO project_shares(project_id,user_id,profile_hash,format,artifact,revision,source_updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)
        ON CONFLICT(project_id,user_id,format) DO UPDATE SET profile_hash=excluded.profile_hash,artifact=excluded.artifact,revision=excluded.revision,source_updated_at=excluded.source_updated_at,published_at=excluded.published_at`,
-      [projectId, auth.userId, auth.profileHash, format, artifact, value.revision, value.sourceUpdatedAt, now],
+      [projectId, auth.userId, auth.profileHash, format, artifact, parsed.revision, parsed.sourceUpdatedAt, now],
     );
     return json(res, 200, {
       ok: true,
       share: {
         format,
-        revision: value.revision,
+        revision: parsed.revision,
         publishedAt: now,
         url: publicUrl(auth.profileHash, format, projectId),
       },
     });
   } catch (error) {
-    return json(res, (error as { status?: number }).status ?? 400, {
+    return json(res, errorStatus(error, 400), {
       ok: false,
       error: error instanceof Error ? error.message : "Share request failed.",
     });

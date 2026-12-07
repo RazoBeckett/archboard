@@ -1,6 +1,7 @@
-import { applyPatch, deepClone } from "fast-json-patch";
+import { applyPatch } from "fast-json-patch";
 import type { Operation } from "fast-json-patch";
 
+export type DiagramValue = string | number | boolean | null | Array<DiagramValue> | { [key: string]: DiagramValue };
 export type DiagramPoint = { x: number; y: number };
 export type DiagramNode = {
   id: string;
@@ -9,9 +10,9 @@ export type DiagramNode = {
   parentId?: string;
   extent?: string;
   zIndex?: number;
-  style?: Record<string, unknown>;
-  data: Record<string, unknown>;
-  [key: string]: unknown;
+  style?: Record<string, DiagramValue>;
+  data: Record<string, DiagramValue>;
+  [key: string]: DiagramValue | undefined;
 };
 export type DiagramEdge = {
   id: string;
@@ -19,10 +20,10 @@ export type DiagramEdge = {
   target: string;
   sourceHandle?: string | null;
   targetHandle?: string | null;
-  markerEnd?: unknown;
-  markerStart?: unknown;
-  data?: Record<string, unknown>;
-  [key: string]: unknown;
+  markerEnd?: DiagramValue | undefined;
+  markerStart?: DiagramValue | undefined;
+  data?: Record<string, DiagramValue>;
+  [key: string]: DiagramValue | undefined;
 };
 export type DiagramReference = {
   src: string;
@@ -36,7 +37,7 @@ export type Diagram = { nodes: Array<DiagramNode>; edges: Array<DiagramEdge>; re
 const shapeKinds = ["rectangle", "rounded", "ellipse", "diamond", "text", "image", "container", "line"] as const;
 const transientFields = ["measured", "selected", "dragging"];
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is Record<string, DiagramValue> =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isPoint = (value: unknown): value is DiagramPoint => isRecord(value) && isNumber(value.x) && isNumber(value.y);
@@ -45,8 +46,12 @@ const nodeSize = (node: DiagramNode) => ({
   height: Number(node.style?.height ?? node.data?.height ?? 0),
 });
 
+function cloneDiagram(diagram: Diagram): Diagram {
+  return applyPatch(diagram, [], false, false).newDocument;
+}
+
 function stripTransient(diagram: Diagram): Diagram {
-  const clone = deepClone(diagram);
+  const clone = cloneDiagram(diagram);
   for (const node of Array.isArray(clone.nodes) ? clone.nodes : []) {
     if (!isRecord(node)) {
       continue;
@@ -101,7 +106,7 @@ function handleError(
   handle: string | null | undefined,
   target: boolean,
 ): string | null {
-  if (handle == null || handle === "") {
+  if (!handle) {
     return null;
   }
   const field = target ? "targetHandle" : "sourceHandle";
@@ -168,8 +173,8 @@ export function lintDiagram(diagram: Diagram): Array<string> {
       errors.push(`edge edges[${index}]: must be an object.`);
     }
   });
-  const nodes = rawNodes.filter(isRecord) as Array<DiagramNode>;
-  const edges = rawEdges.filter(isRecord) as Array<DiagramEdge>;
+  const nodes = rawNodes.filter((node): node is DiagramNode => isRecord(node));
+  const edges = rawEdges.filter((edge): edge is DiagramEdge => isRecord(edge));
   const nodeIds = new Set<string>();
   const nodeIndex = new Map<string, number>();
   const byId = new Map<string, DiagramNode>();
@@ -360,7 +365,7 @@ export function lintDiagram(diagram: Diagram): Array<string> {
         errors.push(`edge ${label}: data.width must be a number.`);
       }
     }
-    if (edge.markerEnd != null) {
+    if (edge.markerEnd !== null && edge.markerEnd !== undefined) {
       const marker = isRecord(edge.markerEnd) ? edge.markerEnd : undefined;
       if (!marker || marker.color !== edge.data?.stroke) {
         errors.push(
@@ -393,10 +398,14 @@ export function lintDiagram(diagram: Diagram): Array<string> {
     for (const [first, a] of group.entries()) {
       for (let second = first + 1; second < group.length; second++) {
         const b = group[second];
-        if (!b || !isPoint(a.position) || !isPoint(b.position)) continue;
+        if (!b || !isPoint(a.position) || !isPoint(b.position)) {
+          continue;
+        }
         const aSize = nodeSize(a),
           bSize = nodeSize(b);
-        if (![aSize.width, aSize.height, bSize.width, bSize.height].every(isNumber)) continue;
+        if (![aSize.width, aSize.height, bSize.width, bSize.height].every(isNumber)) {
+          continue;
+        }
         const overlaps =
           a.position.x < b.position.x + bSize.width &&
           a.position.x + aSize.width > b.position.x &&
@@ -414,16 +423,45 @@ export function lintDiagram(diagram: Diagram): Array<string> {
   return errors;
 }
 
+const patchOperations = new Set(["add", "remove", "replace", "move", "copy", "test", "_get"]);
+
+function isPatchList(value: unknown): value is Array<unknown> {
+  return Array.isArray(value);
+}
+
+function isPatchOperation(value: unknown): value is Operation {
+  if (!isRecord(value) || typeof value.op !== "string" || !patchOperations.has(value.op)) {
+    return false;
+  }
+  if (typeof value.path !== "string") {
+    return false;
+  }
+  if ((value.op === "move" || value.op === "copy") && typeof value.from !== "string") {
+    return false;
+  }
+  if ((value.op === "add" || value.op === "replace" || value.op === "test") && value.value === undefined) {
+    return false;
+  }
+  return true;
+}
+
 export function applyDiagramPatch(
   diagram: Diagram,
   patch: unknown,
 ): { ok: true; diagram: Diagram } | { ok: false; errors: Array<string> } {
-  if (!Array.isArray(patch)) {
+  if (!isPatchList(patch)) {
     return { ok: false, errors: ["patch must be an array of RFC 6902 operations."] };
   }
-  const draft = deepClone(diagram);
+  const operations: Array<Operation> = [];
+  for (const [index, candidate] of patch.entries()) {
+    if (!isPatchOperation(candidate)) {
+      return { ok: false, errors: [`Patch failed: operation ${index} is not a valid RFC 6902 operation.`] };
+    }
+    operations.push(candidate);
+  }
+  const draft = cloneDiagram(diagram);
   try {
-    applyPatch(draft, patch as Array<Operation>, true, true);
+    applyPatch(draft, operations, true, true);
   } catch (error) {
     return { ok: false, errors: [`Patch failed: ${error instanceof Error ? error.message : String(error)}`] };
   }

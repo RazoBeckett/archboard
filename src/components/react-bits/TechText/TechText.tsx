@@ -162,7 +162,34 @@ const TechText = ({
       guides,
     };
     wakeRef.current();
-  });
+  }, [
+    text,
+    fontFamily,
+    fontWeight,
+    fontSize,
+    letterSpacing,
+    color,
+    accentColor,
+    align,
+    reach,
+    softness,
+    dashLength,
+    dashGap,
+    strokeWidth,
+    lineStyle,
+    reveal,
+    specks,
+    selection,
+    labels,
+    draggable,
+    bounce,
+    sweep,
+    speed,
+    clickKick,
+    intro,
+    introDuration,
+    guides,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
