@@ -7,7 +7,7 @@ import { isAsyncIterable, isJsonObject } from "./http.js";
 
 type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = {
-  method?: string;
+  method: string;
   url?: string;
   headers: Record<string, HeaderValue>;
   body?: unknown;

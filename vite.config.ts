@@ -14,16 +14,14 @@ import projectsApi from "./api/projects";
 import viewArchboardDig from "./api/view-archboard-dig";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
 
-type DevApiRequest = {
-  method: string;
-  url: string;
-  headers: IncomingMessage["headers"];
-};
-
 type DevApiHandler = (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
+type DevApiRequest = IncomingMessage & { method: string; url: string };
 
 function toDevApiRequest(req: IncomingMessage): DevApiRequest {
-  return { method: req.method ?? "", url: req.url ?? "", headers: req.headers };
+  if (typeof req.method !== "string" || typeof req.url !== "string") {
+    throw new Error("Vite provided an incomplete incoming request.");
+  }
+  return req as DevApiRequest;
 }
 
 function registerDevApi(server: ViteDevServer, handler: DevApiHandler): void {

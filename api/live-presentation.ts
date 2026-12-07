@@ -13,7 +13,7 @@ import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = {
-  method?: string;
+  method: string;
   url?: string;
   headers: Record<string, HeaderValue>;
   body?: unknown;

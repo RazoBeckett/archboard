@@ -119,7 +119,7 @@ export const listRemoteProjects = (getAccessToken: () => Promise<string | null>)
     "/api/projects",
     z.object({
       ok: z.literal(true),
-      limit: z.number(),
+      limit: z.number().nullable(),
       count: z.number(),
       projects: z.array(remoteProjectSchema),
     }),

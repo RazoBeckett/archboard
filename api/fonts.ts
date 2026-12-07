@@ -2,7 +2,7 @@ import { isJsonObject } from "./http.js";
 import type { JsonObject } from "./http.js";
 
 type HeaderValue = string | Array<string> | undefined;
-type ApiRequest = { method?: string; headers: Record<string, HeaderValue> };
+type ApiRequest = { method: string; headers: Record<string, HeaderValue> };
 type ApiResponse = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;

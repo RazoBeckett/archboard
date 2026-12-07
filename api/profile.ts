@@ -10,7 +10,7 @@ import { errorStatus, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
-type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue> };
+type ApiRequest = { method: string; url?: string; headers: Record<string, HeaderValue> };
 type ApiResponse = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;
