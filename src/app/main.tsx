@@ -1,9 +1,11 @@
 import { AuthKitProvider } from "@workos-inc/authkit-react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import "../styles/styles.css";
+
 import { ErrorBoundary } from "../components/AppErrorBoundary";
+
+import "../styles/styles.css";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
+import App from "./App";
 
 const environment =
   (import.meta.env.ENVIRONMENT as string | undefined)?.trim().toLowerCase() === "dev" ? "dev" : "prod";
@@ -12,7 +14,9 @@ const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archboard-iota.vercel.app/callback";
 
 const rootElement = document.getElementById("root");
-if (!rootElement) throw new Error("Root element not found.");
+if (!rootElement) {
+  throw new Error("Root element not found.");
+}
 
 const root = createRoot(rootElement, {
   onCaughtError() {

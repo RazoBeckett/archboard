@@ -45,12 +45,14 @@ For local production-testing, set `ENVIRONMENT=prod` and run `npm run dev`. Conf
 In the WorkOS dashboard configure the relevant callback and origin:
 
 Local development:
+
 - Configure CORS / Allowed web origin: `http://localhost:5173`
 - Redirect URI: `http://localhost:5173/callback`
 - Initiate login URI: `http://localhost:5173/login`
 - Sign-out redirect: `http://localhost:5173`
 
 Production-Testing environment:
+
 - Redirect URI: `https://archboard-iota.vercel.app/callback`
 - Initiate login URI: `https://archboard-iota.vercel.app/login`
 - Sign-out redirect: `https://archboard-iota.vercel.app/`

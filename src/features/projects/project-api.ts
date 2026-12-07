@@ -42,8 +42,9 @@ export async function authenticatedProjectRequest<T>(
   if (!token) {
     token = await getAccessToken({ forceRefresh: true }).catch(() => null);
   }
-  if (!token)
+  if (!token) {
     throw Object.assign(new Error("Authentication required: WorkOS returned no access token."), { status: 401 });
+  }
 
   const request = async (accessToken: string) => {
     const headers = new Headers(init.headers);
@@ -53,7 +54,9 @@ export async function authenticatedProjectRequest<T>(
       tokenPresent: accessToken.length > 0,
       tokenPrefix: accessToken.slice(0, 12),
     });
-    if (init.body) headers.set("Content-Type", "application/json");
+    if (init.body) {
+      headers.set("Content-Type", "application/json");
+    }
     const response = await fetch(path, { ...init, headers });
     const payload = (await response
       .json()
@@ -69,7 +72,9 @@ export async function authenticatedProjectRequest<T>(
   let result = await request(token);
   if (result.response.status === 401) {
     const refreshedToken = await getAccessToken({ forceRefresh: true }).catch(() => null);
-    if (refreshedToken) result = await request(refreshedToken);
+    if (refreshedToken) {
+      result = await request(refreshedToken);
+    }
   }
   const { response, payload } = result;
   if (!response.ok) {
@@ -89,7 +94,7 @@ export async function authenticatedProjectRequest<T>(
 }
 
 export const listRemoteProjects = (getAccessToken: () => Promise<string | null>) =>
-  authenticatedProjectRequest<{ ok: true; limit: number; count: number; projects: RemoteProject[] }>(
+  authenticatedProjectRequest<{ ok: true; limit: number; count: number; projects: Array<RemoteProject> }>(
     getAccessToken,
     "/api/projects",
   );
@@ -100,7 +105,7 @@ export const saveRemoteProject = (getAccessToken: () => Promise<string | null>, 
     body: JSON.stringify(project),
   });
 
-export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null>, ids: string[]) =>
+export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null>, ids: Array<string>) =>
   authenticatedProjectRequest<{ ok: true; deleted: number }>(getAccessToken, "/api/projects", {
     method: "DELETE",
     body: JSON.stringify({ ids }),
@@ -110,7 +115,7 @@ export type ShareFormat = "png" | "svg";
 export type ProjectShare = { format: ShareFormat; url: string; revision: string; publishedAt: number };
 
 export const getProjectShares = (getAccessToken: () => Promise<string | null>, projectId: string) =>
-  authenticatedProjectRequest<{ ok: true; shares: ProjectShare[] }>(
+  authenticatedProjectRequest<{ ok: true; shares: Array<ProjectShare> }>(
     getAccessToken,
     `/api/project-share?projectId=${encodeURIComponent(projectId)}`,
   );
@@ -157,8 +162,8 @@ export type LivePresentationPayload = {
   ok: true;
   name: string;
   presentation: boolean;
-  nodes: unknown[];
-  edges: unknown[];
+  nodes: Array<unknown>;
+  edges: Array<unknown>;
 };
 
 export async function fetchLivePresentation(shareId: string): Promise<LivePresentationPayload> {
@@ -171,7 +176,8 @@ export async function fetchLivePresentation(shareId: string): Promise<LivePresen
     ok?: boolean;
     error?: string;
   } & Partial<LivePresentationPayload>;
-  if (!response.ok || !payload.ok)
+  if (!response.ok || !payload.ok) {
     throw new Error(payload.error || `Presentation request failed (${response.status}).`);
+  }
   return payload as LivePresentationPayload;
 }

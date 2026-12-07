@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
 import { isDev } from "./env.js";
 import { ensureSchema } from "./schema.js";
 
 type Row = Record<string, unknown>;
-type InArgs = unknown[];
+type InArgs = Array<unknown>;
 
 interface DbResult {
-  rows: Row[];
-  columns: string[];
-  columnTypes: string[];
+  rows: Array<Row>;
+  columns: Array<string>;
+  columnTypes: Array<string>;
   rowsAffected: number;
   rowsRead: number;
   rowsWritten: number;
@@ -17,14 +18,14 @@ interface DbResult {
 }
 
 interface TursoLike {
-  batch(statements: { sql: string; args?: InArgs }[], options?: { mode?: string }): Promise<DbResult[]>;
+  batch(statements: Array<{ sql: string; args?: InArgs }>, options?: { mode?: string }): Promise<Array<DbResult>>;
 }
 
 interface SqliteLike {
   exec(sql: string): void;
   prepare(sql: string): {
-    all(...args: unknown[]): Row[];
-    run(...args: unknown[]): { changes?: number };
+    all(...args: Array<unknown>): Array<Row>;
+    run(...args: Array<unknown>): { changes?: number };
   };
 }
 
@@ -34,7 +35,9 @@ let schemaPromise: Promise<void> | undefined;
 let localEnvLoaded = false;
 
 function loadLocalEnvFallback() {
-  if (localEnvLoaded) return;
+  if (localEnvLoaded) {
+    return;
+  }
   localEnvLoaded = true;
 
   try {
@@ -43,7 +46,9 @@ function loadLocalEnvFallback() {
       const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
       const key = match?.[1];
       let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) continue;
+      if (!key || value === undefined || process.env[key]) {
+        continue;
+      }
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
         value = value.slice(1, -1);
       }
@@ -57,12 +62,15 @@ function loadLocalEnvFallback() {
 function requiredEnv(name: string) {
   loadLocalEnvFallback();
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is not configured.`);
+  if (!value) {
+    throw new Error(`${name} is not configured.`);
+  }
   return value;
 }
 
 // ---- Turso (production) ----
-import { type Connection, connect } from "@tursodatabase/serverless";
+import { connect } from "@tursodatabase/serverless";
+import type { Connection } from "@tursodatabase/serverless";
 
 async function getTursoDb() {
   if (!tursoClient) {
@@ -147,7 +155,9 @@ async function ensureSqliteSchema(db: SqliteLike) {
 }
 
 export async function getDb() {
-  if (isDev) return getSqliteDb();
+  if (isDev) {
+    return getSqliteDb();
+  }
   return getTursoDb();
 }
 
@@ -177,6 +187,6 @@ export function row<T extends Record<string, unknown>>(value: Row | undefined): 
   return value as T | undefined;
 }
 
-export function rows<T extends Record<string, unknown>>(values: Row[]): T[] {
-  return values as unknown as T[];
+export function rows<T extends Record<string, unknown>>(values: Array<Row>): Array<T> {
+  return values as unknown as Array<T>;
 }

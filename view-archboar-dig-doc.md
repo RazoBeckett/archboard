@@ -154,15 +154,15 @@ For JSON requests, use the optional `name` field. If no name is provided, the ti
 
 ## Status codes
 
-| Status | Meaning |
-| --- | --- |
-| `200` | JSON response returned successfully. |
-| `303` | Upload accepted; redirect to the presentation URL. |
-| `400` | Invalid diagram, request body, or `presentation` value. |
-| `401` | Missing or invalid `auth_token`. |
-| `405` | Method is not `PUT`, `GET`, or `OPTIONS`. |
-| `413` | Upload exceeds the 5 MB limit. |
-| `500` | Database, presentation bundle, or unexpected server error. |
+| Status | Meaning                                                    |
+| ------ | ---------------------------------------------------------- |
+| `200`  | JSON response returned successfully.                       |
+| `303`  | Upload accepted; redirect to the presentation URL.         |
+| `400`  | Invalid diagram, request body, or `presentation` value.    |
+| `401`  | Missing or invalid `auth_token`.                           |
+| `405`  | Method is not `PUT`, `GET`, or `OPTIONS`.                  |
+| `413`  | Upload exceeds the 5 MB limit.                             |
+| `500`  | Database, presentation bundle, or unexpected server error. |
 
 ## CORS
 

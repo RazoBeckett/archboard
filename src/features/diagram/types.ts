@@ -1,4 +1,5 @@
 import type { Edge, Node, ReactFlowInstance } from "@xyflow/react";
+
 import type { DiagramReference } from "./diagram";
 
 export type ShapeKind = "rectangle" | "rounded" | "ellipse" | "diamond" | "text" | "image" | "container" | "line";
@@ -77,15 +78,15 @@ export type EdgeData = {
   labelFontSize?: number;
   labelFontWeight?: number;
   labelAlign?: "left" | "center" | "right";
-  waypoints?: { x: number; y: number }[];
+  waypoints?: Array<{ x: number; y: number }>;
   labelPosition?: number;
   labelOffset?: { x: number; y: number };
   labelLineHeight?: number;
 };
 export type Theme = { name: string; fill: string; border: string; text: string };
 export type DiagramSnapshot = {
-  nodes: Node<NodeData>[];
-  edges: Edge<EdgeData>[];
+  nodes: Array<Node<NodeData>>;
+  edges: Array<Edge<EdgeData>>;
   referenceImage?: DiagramReference | null;
 };
 export type Project = DiagramSnapshot & {

@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
+
 import { createRemoteJWKSet, jwtVerify } from "jose";
+
 import { getOrCreateAuthToken } from "./auth-tokens.js";
 import { execute, row } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
-type HeaderValue = string | string[] | undefined;
+type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = { method?: string; url?: string; headers: Record<string, HeaderValue> };
 type ApiResponse = {
   statusCode: number;
@@ -30,13 +32,17 @@ function sendJson(res: ApiResponse, status: number, payload: unknown) {
 async function resolveEmail(userId: string, baseUrl: string) {
   const stored = row<{ email?: unknown }>((await execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0]);
   const storedEmail = normalizedEmail(stored?.email);
-  if (storedEmail) return storedEmail;
+  if (storedEmail) {
+    return storedEmail;
+  }
 
   return (await resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
 }
 
 function normalizedEmail(value: unknown) {
-  if (typeof value !== "string") return "";
+  if (typeof value !== "string") {
+    return "";
+  }
   const email = value.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
 }
@@ -54,8 +60,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     res.end();
     return;
   }
-  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE")
+  if (req.method !== "GET" && req.method !== "POST" && req.method !== "DELETE") {
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
+  }
 
   if (isDev) {
     const now = Date.now();
@@ -83,7 +90,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         email: devUserEmail,
         authToken,
         projectCount: countRow.count,
-        projectLimit: projectLimit,
+        projectLimit,
         profileUrl: `/${devProfileHash}`,
         profileApiUrl: `/${devProfileHash}/profile`,
       },
@@ -92,9 +99,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const clientId = workosClientId;
   const baseUrl = workosApiBaseUrl;
-  if (!clientId) return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });
+  if (!clientId) {
+    return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });
+  }
   const accessToken = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!accessToken) return sendJson(res, 401, { ok: false, error: "Authentication required." });
+  if (!accessToken) {
+    return sendJson(res, 401, { ok: false, error: "Authentication required." });
+  }
 
   try {
     let jwksUrl = `${baseUrl}/sso/jwks/${clientId}`;
@@ -102,7 +113,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const discovery = await fetch(`${baseUrl}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
         const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
-        if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
+        if (metadata.jwks_uri) {
+          jwksUrl = metadata.jwks_uri;
+        }
       }
     } catch {
       /* Fallback issuer/JWKS configuration is used. */
@@ -129,14 +142,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return sendJson(res, 401, { ok: false, error: "Access token was issued for a different WorkOS application." });
     }
     const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
-    if (!userId) return sendJson(res, 401, { ok: false, error: "Access token has no subject." });
+    if (!userId) {
+      return sendJson(res, 401, { ok: false, error: "Access token has no subject." });
+    }
 
     const [pathname = ""] = (req.url ?? "").split("?");
     const requestUrl = new URL(req.url ?? "", "http://localhost");
     const routeHash =
       requestUrl.searchParams.get("profileHash") ?? pathname.match(/^\/([a-f0-9]{32})\/profile\/?$/)?.[1];
-    if (!routeHash || !/^[a-f0-9]{32}$/.test(routeHash))
+    if (!routeHash || !/^[a-f0-9]{32}$/.test(routeHash)) {
       return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
+    }
 
     const existingToken = row<{ token?: unknown }>(
       (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
@@ -161,7 +177,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       let workosEmail = "";
       if (!email) {
         workosEmail = await resolveEmail(userId, baseUrl);
-        if (workosEmail && profileHashFor(workosEmail) === routeHash) email = workosEmail;
+        if (workosEmail && profileHashFor(workosEmail) === routeHash) {
+          email = workosEmail;
+        }
       }
       if (!email) {
         return sendJson(res, 422, {
@@ -195,7 +213,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
     }
     let profileEmail = storedEmail;
-    if (workosEmail) profileEmail = workosEmail;
+    if (workosEmail) {
+      profileEmail = workosEmail;
+    }
     if (workosEmail) {
       await execute(
         `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
@@ -210,7 +230,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         email: profileEmail,
         authToken,
         projectCount: countRow.count,
-        projectLimit: projectLimit,
+        projectLimit,
         profileUrl: `/${routeHash}`,
         profileApiUrl: `/${routeHash}/profile`,
       },

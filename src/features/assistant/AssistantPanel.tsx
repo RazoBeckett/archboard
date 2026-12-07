@@ -1,15 +1,16 @@
-import { AssistantChat, type ChatAttachment, type ChatMessage } from "./AssistantChat";
+import { AssistantChat } from "./AssistantChat";
+import type { ChatAttachment, ChatMessage } from "./AssistantChat";
 
 export type AssistantPanelProps = {
-  messages: ChatMessage[];
+  messages: Array<ChatMessage>;
   busy: boolean;
   input: string;
-  attachments: ChatAttachment[];
+  attachments: Array<ChatAttachment>;
   error: string;
-  onSend: (text?: string, attachments?: ChatAttachment[]) => void;
+  onSend: (text?: string, attachments?: Array<ChatAttachment>) => void;
   onStop: () => void;
   onInputChange: (value: string) => void;
-  onAttachmentsChange: (attachments: ChatAttachment[]) => void;
+  onAttachmentsChange: (attachments: Array<ChatAttachment>) => void;
 };
 
 export function AssistantPanel(props: AssistantPanelProps) {

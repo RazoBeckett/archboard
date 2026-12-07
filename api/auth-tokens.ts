@@ -1,11 +1,14 @@
 import { createHash } from "node:crypto";
+
 import { execute, row } from "./db.js";
 
 export async function getOrCreateAuthToken(userId: string, email: string) {
   const existing = row<{ token?: unknown }>(
     (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
   );
-  if (typeof existing?.token === "string" && existing.token) return existing.token;
+  if (typeof existing?.token === "string" && existing.token) {
+    return existing.token;
+  }
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const timestamp = Date.now() + attempt;
@@ -20,7 +23,9 @@ export async function getOrCreateAuthToken(userId: string, email: string) {
       const created = row<{ token?: unknown }>(
         (await execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
       );
-      if (typeof created?.token === "string" && created.token) return created.token;
+      if (typeof created?.token === "string" && created.token) {
+        return created.token;
+      }
     } catch {
       // Retry with the next timestamp if a practically impossible token collision occurs.
     }

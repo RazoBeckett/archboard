@@ -1,14 +1,15 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import md5 from "md5";
 import { useCallback, useEffect, useState } from "react";
+
 import { useAppAuth } from "../features/auth/useAppAuth";
 import { edgeTypes, nodeTypes } from "../features/diagram/diagramNodes";
 import { connectionPointsFor, useCanvasWheelNavigation } from "../features/diagram/editorModel";
 import type { Project } from "../features/diagram/types";
 import { Editor } from "../features/editor/Editor";
 import { LivePresentationView, PresentationView } from "../features/presentation/PresentationView";
-import { BrandMark, HomeScreen, PremiumAuthScreen, ProfileScreen } from "../features/projects/ProjectScreens";
 import { listRemoteProjects, saveRemoteProject } from "../features/projects/project-api";
+import { BrandMark, HomeScreen, PremiumAuthScreen, ProfileScreen } from "../features/projects/ProjectScreens";
 import {
   clearLegacySharedProjectStorage,
   clearProjectStorage,
@@ -37,13 +38,17 @@ const presentationDependencies = {
 };
 function App() {
   const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
-  if (isDev) setProjectStorageScope("dev-user");
+  if (isDev) {
+    setProjectStorageScope("dev-user");
+  }
   const startAuth = () => {
     // Start with a clean PKCE callback state. Keep only Archboard's own return-state keys.
     sessionStorage.removeItem("workos:code-verifier");
     sessionStorage.removeItem("workos_organization_id");
     for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith("workos-org-id:")) sessionStorage.removeItem(key);
+      if (key.startsWith("workos-org-id:")) {
+        sessionStorage.removeItem(key);
+      }
     }
     const currentPath = window.location.pathname;
     const returnTo =
@@ -51,13 +56,17 @@ function App() {
         ? "/"
         : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
-    if (profileHash) sessionStorage.setItem("archboard-profile-hash", profileHash);
+    if (profileHash) {
+      sessionStorage.setItem("archboard-profile-hash", profileHash);
+    }
     void signIn({ state: { returnTo } });
   };
   const [path, setPath] = useState(window.location.pathname);
   const [hash, setHash] = useState(window.location.hash);
-  const [projects, setProjects] = useState<ProjectSummary[]>(() => {
-    if (isDev) return readProjectSummaries(false);
+  const [projects, setProjects] = useState<Array<ProjectSummary>>(() => {
+    if (isDev) {
+      return readProjectSummaries(false);
+    }
     clearLegacySharedProjectStorage();
     return [];
   });
@@ -83,7 +92,9 @@ function App() {
   }, [signOut, user?.id]);
   const syncProjectToRemote = useCallback(
     async (project: Project) => {
-      if (!user && !isDev) return;
+      if (!user && !isDev) {
+        return;
+      }
       await saveRemoteProject(getAccessToken, {
         ...compressProject(project),
         workspaceId: readWorkspaces().membership[project.id] ?? null,
@@ -93,8 +104,12 @@ function App() {
   );
 
   useEffect(() => {
-    if (isDev) return;
-    if (window.location.pathname === "/callback") return;
+    if (isDev) {
+      return;
+    }
+    if (window.location.pathname === "/callback") {
+      return;
+    }
     if (!isLoading && user && isAuthRoute) {
       window.history.replaceState({}, "", "/");
       setPath("/");
@@ -139,7 +154,9 @@ function App() {
     }
   }, [isDev, user?.id, user]);
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading) {
+      return;
+    }
     if (!user && !isDev) {
       return;
     }
@@ -152,15 +169,21 @@ function App() {
     void (async () => {
       try {
         const token = await getAccessToken();
-        if (!token) throw new Error("Authentication required: no WorkOS access token.");
+        if (!token) {
+          throw new Error("Authentication required: no WorkOS access token.");
+        }
         const remote = await deadline(listRemoteProjects(getAccessToken));
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         const summaries = remote.projects.map(remoteProjectSummary);
         writeProjectSummaries(summaries);
         setProjects(summaries);
         setRemoteError("");
       } catch {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         setRemoteError("");
         setProjects(readProjectSummaries(false));
       }
@@ -184,7 +207,9 @@ function App() {
     setRemotePresentation({ id: routePresentationId, project: null, loading: true });
     void listRemoteProjects(getAccessToken)
       .then((remote) => {
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         const summary = remote.projects.find((project) => project.id === routePresentationId);
         setRemotePresentation({
           id: routePresentationId,
@@ -193,7 +218,9 @@ function App() {
         });
       })
       .catch(() => {
-        if (!cancelled) setRemotePresentation({ id: routePresentationId, project: null, loading: false });
+        if (!cancelled) {
+          setRemotePresentation({ id: routePresentationId, project: null, loading: false });
+        }
       });
     return () => {
       cancelled = true;
@@ -269,17 +296,23 @@ function App() {
     }
     const project = openProject(projectId);
     if (!project) {
-      if (!isDev) navigate(profileHash ? `/${profileHash}` : "/");
+      if (!isDev) {
+        navigate(profileHash ? `/${profileHash}` : "/");
+      }
       if (isDev) {
         void listRemoteProjects(getAccessToken)
           .then((remote) => {
             const summary = remote.projects.find((item) => item.id === projectId);
-            if (!summary) return;
+            if (!summary) {
+              return;
+            }
             const summaries = remote.projects.map(remoteProjectSummary);
             writeProjectSummaries(summaries);
             setProjects(summaries);
             const loaded = openProject(projectId);
-            if (loaded) setLoadedProject(loaded);
+            if (loaded) {
+              setLoadedProject(loaded);
+            }
           })
           .catch(() => {});
       }
@@ -287,7 +320,7 @@ function App() {
     }
     setLoadedProject(project);
   }, [isHome, projectId, profileHash, isDev, getAccessToken]);
-  if (livePresentationId)
+  if (livePresentationId) {
     return (
       <LivePresentationView
         shareId={livePresentationId}
@@ -295,6 +328,7 @@ function App() {
         {...presentationDependencies}
       />
     );
+  }
   if (/^\/view-archboard-dig\/?$/.test(path)) {
     const project = readViewProject(hash);
     return project ? (
@@ -351,7 +385,7 @@ function App() {
     );
   }
   if (isLoading) {
-    if (authTimedOut)
+    if (authTimedOut) {
       return (
         <main className="auth-shell">
           <section className="auth-card">
@@ -379,6 +413,7 @@ function App() {
           </section>
         </main>
       );
+    }
     return (
       <div className="auth-loading">
         <span>Checking Your Workspace...</span>

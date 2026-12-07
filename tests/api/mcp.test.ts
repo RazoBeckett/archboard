@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+
 import handler, { renderArchitectureDiagram } from "../../api/mcp.js";
 
 const input = {
@@ -100,8 +101,8 @@ describe("MCP complexity limits", () => {
   });
 
   it.each(["png", "jpg"] as const)("caps %s dimensions and area without limiting SVG output", async (format) => {
-    const tooWide = { nodes: [{ id: "wide", position: { x: 5_000, y: 0 } }], edges: [] };
-    const tooManyPixels = { nodes: [{ id: "large", position: { x: 3_000, y: 3_000 } }], edges: [] };
+    const tooWide = { nodes: [{ id: "wide", position: { x: 5000, y: 0 } }], edges: [] };
+    const tooManyPixels = { nodes: [{ id: "large", position: { x: 3000, y: 3000 } }], edges: [] };
     expect(await renderArchitectureDiagram({ ...input, diagram: tooWide, format })).toEqual({
       isError: true,
       content: [{ type: "text", text: expect.stringContaining("4096 pixels per axis") }],
@@ -118,7 +119,9 @@ describe("MCP complexity limits", () => {
     const result = await renderArchitectureDiagram({ ...input, diagram: { nodes, edges: [] } });
     expect(result.isError).toBe(true);
     const report = result.content[0];
-    if (report?.type !== "text") throw new Error("Expected a text repair report.");
+    if (report?.type !== "text") {
+      throw new Error("Expected a text repair report.");
+    }
     const { warnings } = JSON.parse(report.text);
     expect(warnings).toHaveLength(501);
     expect(warnings.at(-1)).toMatchObject({ code: "warnings_truncated" });

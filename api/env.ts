@@ -8,7 +8,9 @@ function loadEnv() {
       const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
       const key = match?.[1];
       let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) continue;
+      if (!key || value === undefined || process.env[key]) {
+        continue;
+      }
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
         value = value.slice(1, -1);
       }

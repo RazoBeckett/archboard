@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyDiagramPatch, type Diagram, readDiagram } from "./diagram";
+
+import { applyDiagramPatch, readDiagram } from "./diagram";
+import type { Diagram } from "./diagram";
 
 function exampleDiagram(): Diagram {
   return {

@@ -4,6 +4,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
+
 import diagramSkill from "../../../SKILL.md?raw";
 import { idbVolume, openFiles } from "./assistantFiles";
 import {
@@ -168,8 +169,9 @@ Example patch: {"patch":[{"op":"add","path":"/nodes/-","value":{"id":"cache","ty
       execute: async (args, _api, _context) => {
         const result = await dispatch("look_diagram", args);
         const image = typeof result.image === "string" ? result.image : "";
-        if (!image.startsWith("data:image/png;base64,"))
+        if (!image.startsWith("data:image/png;base64,")) {
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: true };
+        }
         return {
           content: [
             { type: "text" as const, text: JSON.stringify({ ...result, image: undefined }) },
@@ -227,7 +229,9 @@ export async function openArchboardAssistant(options: {
   onView: (view: AssistantView) => void;
 }): Promise<AssistantInstance> {
   const existing = instances.get(options.projectId);
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
   const storageName = `${assistantStoragePrefix}${encodeURIComponent(options.projectId)}`;
   const lockName = `${storageName}-lock`;
   let releaseLock: (() => void) | undefined;
@@ -236,7 +240,9 @@ export async function openArchboardAssistant(options: {
     acquireLock = resolve;
   });
   const lockRequest = navigator.locks.request(lockName, { ifAvailable: true }, async (lock) => {
-    if (!lock) throw new Error("The Archboard assistant is open in another tab. Close it there, then try again.");
+    if (!lock) {
+      throw new Error("The Archboard assistant is open in another tab. Close it there, then try again.");
+    }
     acquireLock?.();
     await new Promise<void>((resolve) => {
       releaseLock = resolve;
@@ -278,7 +284,9 @@ export async function openArchboardAssistant(options: {
     const view = await conversation.viewState(BACKGROUND_CONTEXT);
     let queued = false;
     const unsubscribeView = view.subscribe((next) => {
-      if (queued) return;
+      if (queued) {
+        return;
+      }
       queued = true;
       queueMicrotask(() => {
         queued = false;
@@ -292,10 +300,14 @@ export async function openArchboardAssistant(options: {
       models,
       async send(content: string, provider: AssistantProvider, modelId: string) {
         const model = models.getModel(provider, modelId);
-        if (!model) throw new Error(`Model ${provider}/${modelId} is unavailable.`);
+        if (!model) {
+          throw new Error(`Model ${provider}/${modelId} is unavailable.`);
+        }
         const key =
           provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
-        if (!key) throw new Error(`Add a ${provider} API key in assistant settings.`);
+        if (!key) {
+          throw new Error(`Add a ${provider} API key in assistant settings.`);
+        }
         await conversation.configure({ model: { provider, modelId }, thinkingLevel: "low" }, BACKGROUND_CONTEXT);
         const submission = await conversation.submit(
           { type: "input", content, whenBusy: "followUp" },
@@ -307,7 +319,9 @@ export async function openArchboardAssistant(options: {
         await conversation.reset(undefined, BACKGROUND_CONTEXT);
       },
       async spendToDate() {
-        if (!harness) throw new Error("Assistant harness is not available.");
+        if (!harness) {
+          throw new Error("Assistant harness is not available.");
+        }
         const usage = await harness.usage(BACKGROUND_CONTEXT);
         return Object.values(usage.models).reduce((total, item) => {
           const cost = (item as { cost?: { total?: number } }).cost?.total;
@@ -324,7 +338,9 @@ export async function openArchboardAssistant(options: {
         volume?.close();
         releaseLock?.();
         await lockRequest;
-        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
+        if (instances.get(options.projectId) === opened) {
+          instances.delete(options.projectId);
+        }
       },
       async forget() {
         unsubscribeView();
@@ -334,7 +350,9 @@ export async function openArchboardAssistant(options: {
         await volume?.destroy();
         releaseLock?.();
         await lockRequest;
-        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
+        if (instances.get(options.projectId) === opened) {
+          instances.delete(options.projectId);
+        }
       },
     };
     instances.set(options.projectId, opened);
@@ -351,8 +369,11 @@ export function savedAssistantKey(provider: AssistantProvider) {
 }
 export function saveAssistantKey(provider: AssistantProvider, key: string) {
   try {
-    if (key.trim()) localStorage.setItem(keys[provider], key.trim());
-    else localStorage.removeItem(keys[provider]);
+    if (key.trim()) {
+      localStorage.setItem(keys[provider], key.trim());
+    } else {
+      localStorage.removeItem(keys[provider]);
+    }
     return true;
   } catch {
     return false;
