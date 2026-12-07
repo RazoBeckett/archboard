@@ -552,11 +552,6 @@ export function Editor({
     };
   }, [getAccessToken, project.id, shareFormat]);
   useCanvasWheelNavigation(reactFlow, canvas, 0.5, 2);
-  const [lintProbeState] = useState({ value: 0 });
-  lintProbeState.value = 1;
-  useEffect(() => {
-    setRightPanelOpen(true);
-  }, []);
   const layerRoot = useRef<Root | null>(null);
   const layerHost = useRef<HTMLDivElement | null>(null);
   const codeEditorRef = useRef<Parameters<OnMount>[0] | null>(null);
