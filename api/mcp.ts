@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
@@ -7,25 +8,29 @@ import { z } from "zod";
 
 type DiagramNode = {
   id: string;
-  type?: string;
-  position?: { x?: number; y?: number };
-  parentId?: string;
-  extent?: string;
-  style?: { width?: number; height?: number };
-  zIndex?: number;
-  data?: Record<string, unknown>;
+  type: "shape";
+  position: { x: number; y: number };
+  parentId?: string | undefined;
+  extent?: string | undefined;
+  style: { width: number; height: number };
+  zIndex?: number | undefined;
+  data: Record<string, unknown> & { kind: NodeKind };
+  handles?: unknown[] | undefined;
 };
 type DiagramEdge = {
-  id?: string;
+  id: string;
   source: string;
   target: string;
-  sourceHandle?: string;
-  targetHandle?: string;
-  markerStart?: unknown;
-  markerEnd?: unknown;
-  data?: Record<string, unknown>;
+  type: "smart";
+  sourceHandle?: string | undefined;
+  targetHandle?: string | undefined;
+  markerStart?: Marker | undefined;
+  markerEnd?: Marker | undefined;
+  data: Record<string, unknown>;
 };
 type Diagram = { nodes: DiagramNode[]; edges: DiagramEdge[] };
+type NodeKind = "rectangle" | "rounded" | "ellipse" | "diamond" | "text" | "image" | "container";
+type Marker = { type: string; color?: string | undefined; width?: number | undefined; height?: number | undefined };
 type Warning = { code: string; path: string; message: string };
 type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
@@ -40,14 +45,120 @@ const MAX_DIAGRAM_STRING_BYTES = 512 * 1024;
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 const MAX_RASTER_AXIS = 4_096;
 const MAX_RASTER_PIXELS = 8_000_000;
+const MAX_VECTOR_AXIS = 16_384;
+const MAX_VECTOR_PIXELS = 64_000_000;
+const MAX_COORDINATE = 1_000_000;
+const MAX_NODE_DIMENSION = 1_000_000;
 const MAX_WARNINGS = 500;
 const MAX_FILENAME_LENGTH = 128;
+const finiteNumber = z.number().finite();
+const coordinateNumber = finiteNumber.min(-MAX_COORDINATE).max(MAX_COORDINATE);
+const positiveNumber = finiteNumber.positive().max(MAX_NODE_DIMENSION);
+const imageUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname !== "";
+  }, "imageUrl must be an absolute HTTPS URL without credentials.");
+const markerSchema = z
+  .object({
+    type: z.string().min(1),
+    color: z.string().optional(),
+    width: positiveNumber.optional(),
+    height: positiveNumber.optional(),
+  })
+  .strict();
+const nodeDataSchema = z
+  .object({
+    kind: z.enum(["rectangle", "rounded", "ellipse", "diamond", "text", "image", "container"]),
+    label: z.string().optional(),
+    html: z.boolean().optional(),
+    fill: z.string().optional(),
+    border: z.string().optional(),
+    textColor: z.string().optional(),
+    borderWidth: finiteNumber.optional(),
+    borderStyle: z.string().optional(),
+    dashLength: finiteNumber.optional(),
+    dashGap: finiteNumber.optional(),
+    fillOpacity: finiteNumber.optional(),
+    borderOpacity: finiteNumber.optional(),
+    textOpacity: finiteNumber.optional(),
+    radius: finiteNumber.optional(),
+    fontFamily: z.string().optional(),
+    fontSize: finiteNumber.optional(),
+    fontWeight: finiteNumber.optional(),
+    align: z.string().optional(),
+    vertical: z.string().optional(),
+    padding: finiteNumber.optional(),
+    paddingX: finiteNumber.optional(),
+    paddingY: finiteNumber.optional(),
+    clipContent: z.boolean().optional(),
+    layout: z.string().optional(),
+    width: positiveNumber.optional(),
+    height: positiveNumber.optional(),
+    imageUrl: imageUrl.optional(),
+    imagePosition: z.string().optional(),
+    imageFit: z.string().optional(),
+    imageSize: positiveNumber.optional(),
+    imageOpacity: finiteNumber.optional(),
+    imageRadius: finiteNumber.optional(),
+    imageSource: z.string().optional(),
+    imageAssetId: z.string().optional(),
+    imageAssetSource: z.string().optional(),
+    imageAssetName: z.string().optional(),
+  })
+  .passthrough();
+const diagramNodeSchema = z
+  .object({
+    id: z.string().min(1),
+    type: z.literal("shape"),
+    position: z.object({ x: coordinateNumber, y: coordinateNumber }).strict(),
+    parentId: z.string().optional(),
+    extent: z.string().optional(),
+    style: z.object({ width: positiveNumber, height: positiveNumber }).strict(),
+    zIndex: finiteNumber.optional(),
+    data: nodeDataSchema,
+    handles: z.array(z.unknown()).optional(),
+  })
+  .strict();
+const edgeDataSchema = z
+  .object({
+    route: z.enum(["straight", "orthogonal", "free"]).optional(),
+    arrow: z.enum(["none", "single", "double"]).optional(),
+    stroke: z.string().optional(),
+    width: positiveNumber.optional(),
+    dashed: z.boolean().optional(),
+    dash: finiteNumber.optional(),
+    gap: finiteNumber.optional(),
+    label: z.string().optional(),
+    labelAt: z.union([z.enum(["source", "mid", "target"]), finiteNumber]).optional(),
+    labelDirection: z.string().optional(),
+    labelHtml: z.boolean().optional(),
+  })
+  .passthrough();
+const diagramEdgeSchema = z
+  .object({
+    id: z.string().min(1),
+    source: z.string().min(1),
+    target: z.string().min(1),
+    type: z.literal("smart"),
+    sourceHandle: z.string().optional(),
+    targetHandle: z.string().optional(),
+    markerStart: markerSchema.optional(),
+    markerEnd: markerSchema.optional(),
+    data: edgeDataSchema,
+  })
+  .strict();
+const diagramSchema = z
+  .object({ nodes: z.array(diagramNodeSchema).max(MAX_NODES), edges: z.array(diagramEdgeSchema).max(MAX_EDGES) })
+  .strict();
 
 const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor.
 
 Archboard supports architecture shapes, Frames, editable labels, themes, colors, opacity, four-sided handles, straight/orthogonal/free connectors, connector labels, dashed lines, images, icon URLs, layers, zoom/pan, presentation mode, JSON import/editing, and PNG/SVG/JPG/JSON export. The MCP renderer is a server-side artifact renderer and has a deliberately smaller, explicit contract.
 
-Use the generate_architecture_diagram tool for architecture diagrams, system designs, service maps, and visual explanations. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
+The connected MCP host/model must first read archboard://skill, combine that contract with the user's prompt, create the exact {nodes, edges} JSON itself, and then call generate_architecture_diagram. This server never invents diagram JSON or stands in for the model. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
 
 MCP renderer follows the complete SKILL.md diagram contract. It supports relative Frame children through parentId and extent, multiline labels, node styling, images, handles, semantic arrow direction, straight/orthogonal/free routes, connector labels, and marker metadata. Read archboard://skill before generating a diagram and preserve the complete diagram semantics. html labels are sanitized to plain SVG text by the artifact renderer.
 
@@ -106,7 +217,17 @@ const inputSchema = z.object({
     .describe("When true, return validation errors instead of an image if any warning exists."),
 });
 
-const supportedNodeFields = new Set(["id", "type", "position", "parentId", "extent", "style", "zIndex", "data"]);
+const supportedNodeFields = new Set([
+  "id",
+  "type",
+  "position",
+  "parentId",
+  "extent",
+  "style",
+  "zIndex",
+  "data",
+  "handles",
+]);
 const supportedDataFields = new Set([
   "kind",
   "label",
@@ -207,25 +328,58 @@ function assertDiagramSize(nodeCount: number, edgeCount: number) {
   if (edgeCount > MAX_EDGES) throw new Error(`diagram must contain at most ${MAX_EDGES} edges`);
 }
 
+function assertInputLimits(input: unknown) {
+  if (!input || typeof input !== "object") return;
+  const candidate = input as { diagram?: unknown; operations?: unknown };
+  if (Array.isArray(candidate.operations) && candidate.operations.length > MAX_OPERATIONS)
+    throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
+  if (candidate.diagram && typeof candidate.diagram === "object") {
+    const diagram = candidate.diagram as { nodes?: unknown; edges?: unknown };
+    if (Array.isArray(diagram.nodes) && Array.isArray(diagram.edges)) {
+      assertDiagramSize(diagram.nodes.length, diagram.edges.length);
+    }
+  }
+}
+
+class DiagramValidationError extends Error {
+  constructor(readonly issues: { path: string; message: string; repair: string }[]) {
+    super("Diagram does not satisfy the Archboard MCP contract.");
+  }
+}
+
 function normalizeDiagram(value: unknown): Diagram {
   if (typeof value === "string" && Buffer.byteLength(value, "utf8") > MAX_DIAGRAM_STRING_BYTES) {
     throw new Error("Diagram JSON string exceeds 512 KiB.");
   }
-  const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    !("nodes" in parsed) ||
-    !Array.isArray(parsed.nodes) ||
-    !("edges" in parsed) ||
-    !Array.isArray(parsed.edges)
-  )
-    throw new Error("diagram must contain nodes and edges arrays");
-  assertDiagramSize(parsed.nodes.length, parsed.edges.length);
-  return {
-    nodes: (parsed.nodes as DiagramNode[]).map((node) => ({ ...node, data: { ...(node.data ?? {}) } })),
-    edges: (parsed.edges as DiagramEdge[]).map((edge) => ({ ...edge, data: { ...(edge.data ?? {}) } })),
-  };
+  let parsed: unknown;
+  try {
+    parsed = typeof value === "string" ? JSON.parse(value) : value;
+  } catch {
+    throw new DiagramValidationError([
+      {
+        path: "diagram",
+        message: "Diagram must be valid JSON.",
+        repair: "Provide one JSON object with nodes and edges arrays.",
+      },
+    ]);
+  }
+  if (parsed && typeof parsed === "object" && "nodes" in parsed && "edges" in parsed) {
+    const candidate = parsed as { nodes?: unknown; edges?: unknown };
+    if (Array.isArray(candidate.nodes) && Array.isArray(candidate.edges)) {
+      assertDiagramSize(candidate.nodes.length, candidate.edges.length);
+    }
+  }
+  const result = diagramSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new DiagramValidationError(
+      result.error.issues.map((issue) => ({
+        path: issue.path.length ? issue.path.map(String).join(".") : "diagram",
+        message: issue.message,
+        repair: "Read archboard://skill and provide the required field with the documented type.",
+      })),
+    );
+  }
+  return result.data;
 }
 
 function applyOperations(diagram: Diagram, operations: Record<string, unknown>[] = []) {
@@ -504,12 +658,6 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
           path: `nodes[${index}].data.${key}`,
           message: `${key} is not used by the MCP renderer.`,
         });
-    if (node.data?.html === true)
-      addWarning({
-        code: "html_ignored",
-        path: `nodes[${index}].data.html`,
-        message: "html ignored (label-only renderer).",
-      });
     const label = displayLabel(node.data?.label),
       padding = numberValue(node.data?.padding, 12),
       availableWidth = numberValue(node.style?.width, numberValue(node.data?.width, 170)) - padding * 2,
@@ -710,7 +858,7 @@ function renderSvg(
               edge.label.anchor.x,
               edge.label.anchor.y,
               "middle",
-              "font-family=monospace font-size=11px",
+              'font-family="monospace" font-size="11px"',
               "#111111",
               1,
               14,
@@ -810,14 +958,27 @@ function validateArtifactFilename(filename: string, format: "png" | "jpg" | "svg
 }
 
 export async function renderArchitectureDiagram(
-  { diagram, format, mode, filePath, png_bytes, layout, layoutHints, operations, strict }: z.infer<typeof inputSchema>,
+  input: z.input<typeof inputSchema>,
   writeLocalArtifact?: LocalArtifactWriter,
 ): Promise<{ content: ToolContent[]; isError?: boolean }> {
   try {
+    assertInputLimits(input);
+    const parsedInput = inputSchema.safeParse(input);
+    if (!parsedInput.success) {
+      throw new DiagramValidationError(
+        parsedInput.error.issues.map((issue) => ({
+          path: issue.path.length ? issue.path.map(String).join(".") : "input",
+          message: issue.message,
+          repair: "Provide valid tool arguments and read archboard://skill for the diagram contract.",
+        })),
+      );
+    }
+    const { diagram, format, mode, filePath, png_bytes, layout, layoutHints, operations, strict } = parsedInput.data;
     if (operations && operations.length > MAX_OPERATIONS) {
       throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
     }
     let normalized = applyOperations(normalizeDiagram(diagram), operations);
+    normalized = normalizeDiagram(normalized);
     if (layout === "auto") normalized = applyAutoLayout(normalized, layoutHints);
     const items = flattenNodes(normalized);
     const canvas = canvasBounds(items);
@@ -828,6 +989,13 @@ export async function renderArchitectureDiagram(
       }
       if (width * height > MAX_RASTER_PIXELS)
         throw new Error(`Raster output exceeds the ${MAX_RASTER_PIXELS.toLocaleString("en-US")} pixel limit.`);
+    }
+    if (mode === "render" && format === "svg") {
+      if (!(width > 0 && width <= MAX_VECTOR_AXIS && height > 0 && height <= MAX_VECTOR_AXIS)) {
+        throw new Error(`SVG dimensions must be between 1 and ${MAX_VECTOR_AXIS} pixels per axis.`);
+      }
+      if (width * height > MAX_VECTOR_PIXELS)
+        throw new Error(`SVG output exceeds the ${MAX_VECTOR_PIXELS.toLocaleString("en-US")} pixel limit.`);
     }
     const { warnings, geometry } = analyzeDiagram(normalized, items);
     if (mode === "validate")
@@ -871,6 +1039,19 @@ export async function renderArchitectureDiagram(
     };
     return { content: [jsonText(path ? { ...metadata, path } : metadata), image] };
   } catch (error) {
+    if (error instanceof DiagramValidationError) {
+      return {
+        isError: true,
+        content: [
+          jsonText({
+            valid: false,
+            message: error.message,
+            issues: error.issues,
+            repair: "Read archboard://skill, repair the diagram contract, and retry.",
+          }),
+        ],
+      };
+    }
     return {
       isError: true,
       content: [{ type: "text", text: error instanceof Error ? error.message : "Could not process diagram." }],
@@ -880,6 +1061,21 @@ export async function renderArchitectureDiagram(
 
 function jsonText(value: object) {
   return { type: "text" as const, text: JSON.stringify(value, null, 2) };
+}
+
+export async function loadCanonicalSkill(): Promise<string> {
+  const skillFileCandidates = [resolve(dirname(fileURLToPath(import.meta.url)), "..", "SKILL.md")];
+  const failures: string[] = [];
+  for (const filename of skillFileCandidates) {
+    try {
+      return await readFile(filename, "utf8");
+    } catch (error) {
+      failures.push(`${filename}: ${error instanceof Error ? error.message : "read failed"}`);
+    }
+  }
+  throw new Error(
+    `MCP resource archboard://skill is unavailable: canonical SKILL.md could not be loaded. ${failures.join("; ")}`,
+  );
 }
 
 function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
@@ -900,12 +1096,7 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
         mimeType: "text/markdown",
       },
       async (uri) => {
-        let text = serverInstructions;
-        try {
-          text = await readFile(resolve(process.cwd(), "SKILL.md"), "utf8");
-        } catch {
-          /* The deployed fallback still contains the MCP contract. */
-        }
+        const text = await loadCanonicalSkill();
         return { contents: [{ uri: uri.href, mimeType: "text/markdown", text }] };
       },
     );
