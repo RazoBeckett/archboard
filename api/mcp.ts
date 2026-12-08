@@ -5,7 +5,7 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
-import { ensureBundledFonts } from "./mcp-fonts.js";
+import { ensureBundledFonts } from "../scripts/mcp-fonts.js";
 
 type DiagramNode = {
   id: string;

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
-const bundledFontDirectory = join(moduleDirectory, "fonts");
+const bundledFontDirectory = join(moduleDirectory, "../api/fonts");
 const bundledConfigPath = join(bundledFontDirectory, "fonts.conf");
 let fontConfigPromise: Promise<void> | undefined;
 
