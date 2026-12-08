@@ -185,9 +185,11 @@ function chatgptCallbackDevServer(): Plugin {
   const start = async () => {
     callback = await startChatGPTCallbackServer();
     if (callback) {
-      console.info(`[ChatGPT sign-in] callback listening at ${callback.redirectUri}`);
+      process.stdout.write(`[ChatGPT sign-in] callback listening at ${callback.redirectUri}\n`);
     } else {
-      console.warn("[ChatGPT sign-in] no free callback port (1456-1460); sign-in will ask for the redirect URL");
+      process.stderr.write(
+        "[ChatGPT sign-in] no free callback port (1456-1460); sign-in will ask for the redirect URL\n",
+      );
     }
   };
   return {

@@ -32,5 +32,5 @@ createServer((request, response) => {
   response.statusCode = 404;
   response.end("Archboard MCP server: use /api/mcp");
 }).listen(port, "127.0.0.1", () => {
-  console.log(`Archboard MCP listening at http://127.0.0.1:${port}/api/mcp`);
+  process.stdout.write(`Archboard MCP listening at http://127.0.0.1:${port}/api/mcp\n`);
 });

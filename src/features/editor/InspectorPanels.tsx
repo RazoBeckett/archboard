@@ -106,11 +106,17 @@ export function ColorPicker({
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
   const [hsv, setHsv] = useState(() => hexToHsv(value === "transparent" ? "#FFFFFF" : value));
   const [alpha, setAlpha] = useState(opacity);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const [previousValue, setPreviousValue] = useState(value);
+  const [previousOpacity, setPreviousOpacity] = useState(opacity);
+  if (value !== previousValue) {
+    setPreviousValue(value);
     setHsv(hexToHsv(value === "transparent" ? "#FFFFFF" : value));
+  }
+  if (opacity !== previousOpacity) {
+    setPreviousOpacity(opacity);
     setAlpha(opacity);
-  }, [value, opacity]);
+  }
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) {
       return;
@@ -644,6 +650,8 @@ export function IconStoreCard({
     </button>
   );
 }
+const EMPTY_STORE_ICONS: Array<StoreIcon> = [];
+
 export function IconStoreModal({
   selectedId,
   onClose,
@@ -657,23 +665,22 @@ export function IconStoreModal({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [visibleCount, setVisibleCount] = useState(24);
-  const [remoteIcons, setRemoteIcons] = useState<Array<StoreIcon>>([]);
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteError, setRemoteError] = useState("");
+  const [remote, setRemote] = useState<{
+    term: string;
+    icons: Array<StoreIcon>;
+    loading: boolean;
+    error: string;
+  }>({ term: "", icons: [], loading: false, error: "" });
   const [assetSvgs, setAssetSvgs] = useState<Record<string, string>>({});
   const [assetFailures, setAssetFailures] = useState<Array<string>>([]);
   useEffect(() => {
     const term = query.trim();
     if (term.length < 2) {
-      setRemoteIcons([]);
-      setRemoteError("");
-      setRemoteLoading(false);
       return;
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      setRemoteLoading(true);
-      setRemoteError("");
+      setRemote((current) => ({ ...current, term, loading: true, error: "" }));
       fetch(`https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`, {
         signal: controller.signal,
       })
@@ -683,9 +690,13 @@ export function IconStoreModal({
           }
           return iconSearchResult(await response.json());
         })
-        .then((ids) =>
-          setRemoteIcons(
-            ids.map((id) => {
+        .then((ids) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setRemote({
+            term,
+            icons: ids.map((id) => {
               const separator = id.indexOf(":");
               const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
               const name = separator > 0 ? id.slice(separator + 1) : id;
@@ -701,17 +712,23 @@ export function IconStoreModal({
                 url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
               };
             }),
-          ),
-        )
+            loading: false,
+            error: "",
+          });
+        })
         .catch((error: unknown) => {
-          if (!isAbortError(error)) {
-            setRemoteIcons([]);
-            setRemoteError("Store search is unavailable. Try again or use the curated results.");
+          if (!isAbortError(error) && !controller.signal.aborted) {
+            setRemote({
+              term,
+              icons: [],
+              loading: false,
+              error: "Store search is unavailable. Try again or use the curated results.",
+            });
           }
         })
         .finally(() => {
           if (!controller.signal.aborted) {
-            setRemoteLoading(false);
+            setRemote((current) => ({ ...current, loading: false }));
           }
         });
     }, 260);
@@ -720,6 +737,11 @@ export function IconStoreModal({
       controller.abort();
     };
   }, [query]);
+  const currentTerm = query.trim();
+  const remoteMatches = remote.term === currentTerm;
+  const remoteIcons = remoteMatches ? remote.icons : EMPTY_STORE_ICONS;
+  const remoteLoading = remoteMatches && remote.loading;
+  const remoteError = remoteMatches ? remote.error : "";
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const local = iconManifest.filter(

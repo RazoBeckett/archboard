@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from "@xyflow/react";
 import md5 from "md5";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAppAuth } from "../features/auth/useAppAuth";
 import { edgeTypes, nodeTypes } from "../features/diagram/diagramNodes";
@@ -36,6 +36,17 @@ const presentationDependencies = {
   useCanvasWheelNavigation,
   connectionPointsFor,
 };
+
+const PROJECTS_CHANGED_EVENT = "archboard:projects-changed";
+
+function notifyProjectsChanged() {
+  window.dispatchEvent(new Event(PROJECTS_CHANGED_EVENT));
+}
+
+function redirectTo(next: string) {
+  window.history.replaceState({}, "", next);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
 function App() {
   const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
   if (isDev) {
@@ -70,7 +81,7 @@ function App() {
     clearLegacySharedProjectStorage();
     return [];
   });
-  const [loadedProject, setLoadedProject] = useState<Project | null>(null);
+  const [devLoadedProject, setDevLoadedProject] = useState<Project | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = isDev ? md5("dev@localhost") : normalizedEmail ? md5(normalizedEmail) : "";
   const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
@@ -78,18 +89,30 @@ function App() {
   const isRootRoute = path === "/";
   const [remoteError, setRemoteError] = useState("");
   const [authTimedOut, setAuthTimedOut] = useState(false);
-  const [remotePresentation, setRemotePresentation] = useState<{
+  const [previousIsLoading, setPreviousIsLoading] = useState(isLoading);
+  const storageScope = isDev ? "dev-user" : (user?.id ?? null);
+  const [previousStorageScope, setPreviousStorageScope] = useState(storageScope);
+  const [remotePresentationResult, setRemotePresentationResult] = useState<{
     id: string;
     project: Project | null;
     loading: boolean;
   }>({ id: "", project: null, loading: false });
+  if (isLoading !== previousIsLoading) {
+    setPreviousIsLoading(isLoading);
+    if (!isLoading) {
+      setAuthTimedOut(false);
+    }
+  }
+  if (storageScope !== previousStorageScope) {
+    setPreviousStorageScope(storageScope);
+    setProjects(isDev ? readProjectSummaries(false) : []);
+  }
   const handleSignOut = useCallback(async () => {
     clearProjectStorage(user?.id ?? null);
     setProjectStorageScope(null);
     setProjects([]);
-    setLoadedProject(null);
     signOut();
-  }, [signOut, user?.id]);
+  }, [signOut, setProjects, user?.id]);
   const syncProjectToRemote = useCallback(
     async (project: Project) => {
       if (!user && !isDev) {
@@ -104,6 +127,20 @@ function App() {
   );
 
   useEffect(() => {
+    const onPopState = () => {
+      setPath(window.location.pathname);
+      setHash(window.location.hash);
+      setProjects(readProjectSummaries(false));
+    };
+    const onHashChange = () => setHash(window.location.hash);
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, []);
+  useEffect(() => {
     if (isDev) {
       return;
     }
@@ -111,8 +148,7 @@ function App() {
       return;
     }
     if (!isLoading && user && isAuthRoute) {
-      window.history.replaceState({}, "", "/");
-      setPath("/");
+      redirectTo("/");
       return;
     }
     if (
@@ -121,18 +157,15 @@ function App() {
       profileHash &&
       (isRootRoute || isAuthRoute || (redirectProfileId && redirectProfileId !== profileHash))
     ) {
-      window.history.replaceState({}, "", `/${profileHash}`);
-      setPath(`/${profileHash}`);
+      redirectTo(`/${profileHash}`);
       return;
     }
     if (!isLoading && user && profileHash && redirectProfileId && redirectProfileId !== profileHash) {
-      window.history.replaceState({}, "", `/${profileHash}`);
-      setPath(`/${profileHash}`);
+      redirectTo(`/${profileHash}`);
     }
   }, [isLoading, isDev, user, profileHash, isRootRoute, isAuthRoute, redirectProfileId]);
   useEffect(() => {
     if (!isLoading) {
-      setAuthTimedOut(false);
       return;
     }
     const timeout = window.setTimeout(() => setAuthTimedOut(true), 12_000);
@@ -140,19 +173,14 @@ function App() {
   }, [isLoading]);
 
   useEffect(() => {
-    setProjectStorageScope(isDev ? "dev-user" : (user?.id ?? null));
-    if (isDev) {
-      setProjects(readProjectSummaries(false));
-      return;
-    }
-    if (!user) {
-      setProjects([]);
-      setLoadedProject(null);
-    } else {
-      setProjects([]);
-      setLoadedProject(null);
-    }
-  }, [isDev, user?.id, user]);
+    setProjectStorageScope(storageScope);
+  }, [storageScope]);
+
+  useEffect(() => {
+    const refreshProjects = () => setProjects(readProjectSummaries(false));
+    window.addEventListener(PROJECTS_CHANGED_EVENT, refreshProjects);
+    return () => window.removeEventListener(PROJECTS_CHANGED_EVENT, refreshProjects);
+  }, []);
   useEffect(() => {
     if (isLoading) {
       return;
@@ -197,23 +225,20 @@ function App() {
   useEffect(() => {
     const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
     if (!routePresentationId || isLoading || (!user && !isDev)) {
-      setRemotePresentation({ id: "", project: null, loading: false });
       return;
     }
     if (readProject(routePresentationId)) {
-      setRemotePresentation({ id: routePresentationId, project: null, loading: false });
       return;
     }
 
     let cancelled = false;
-    setRemotePresentation({ id: routePresentationId, project: null, loading: true });
     void listRemoteProjects(getAccessToken)
       .then((remote) => {
         if (cancelled) {
           return;
         }
         const summary = remote.projects.find((project) => project.id === routePresentationId);
-        setRemotePresentation({
+        setRemotePresentationResult({
           id: routePresentationId,
           project: summary ? decompressProject(remoteProjectSummary(summary)) : null,
           loading: false,
@@ -221,27 +246,13 @@ function App() {
       })
       .catch(() => {
         if (!cancelled) {
-          setRemotePresentation({ id: routePresentationId, project: null, loading: false });
+          setRemotePresentationResult({ id: routePresentationId, project: null, loading: false });
         }
       });
     return () => {
       cancelled = true;
     };
   }, [path, isLoading, user, isDev, getAccessToken]);
-  useEffect(() => {
-    const onPopState = () => {
-      setPath(window.location.pathname);
-      setHash(window.location.hash);
-      setProjects(readProjectSummaries(false));
-    };
-    const onHashChange = () => setHash(window.location.hash);
-    window.addEventListener("popstate", onPopState);
-    window.addEventListener("hashchange", onHashChange);
-    return () => {
-      window.removeEventListener("popstate", onPopState);
-      window.removeEventListener("hashchange", onHashChange);
-    };
-  }, []);
   const legacyProjectId = path.match(/^\/project\/([^/]+)\/?$/)?.[1] ?? null;
   const hashedProjectRoute = path.match(/^\/([a-f0-9]{32})\/projects\/([^/]+)\/?$/);
   const routeProjectHash = hashedProjectRoute?.[2];
@@ -253,6 +264,17 @@ function App() {
   const presentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1];
   const livePresentationId = path.match(/^\/live\/presentation\/([^/]+)\/?$/)?.[1] ?? null;
   const profileId = !hashedProjectRoute ? path.match(/^\/([a-f0-9]{32})\/?$/)?.[1] : undefined;
+  const routeProject = useMemo(() => (projectId ? readProject(projectId) : null), [projectId]);
+  const loadedProject = routeProject ?? (devLoadedProject?.id === projectId ? devLoadedProject : null);
+  const remotePresentation = useMemo(() => {
+    if (!presentationId || isLoading || (!user && !isDev) || readProject(presentationId)) {
+      return { id: presentationId ?? "", project: null, loading: false };
+    }
+    if (remotePresentationResult.id === presentationId) {
+      return remotePresentationResult;
+    }
+    return { id: presentationId, project: null, loading: true };
+  }, [presentationId, isLoading, user, isDev, remotePresentationResult]);
   const isAuth = path === "/auth" || path === "/login";
   const isRoot = path === "/";
   const isProfilePage = path === "/profile";
@@ -288,39 +310,42 @@ function App() {
   useEffect(() => {
     if (isHome) {
       closeActiveProject();
-      setLoadedProject(null);
-      setProjects(readProjectSummaries(false));
+      notifyProjectsChanged();
       return;
     }
     if (!projectId) {
-      setLoadedProject(null);
       return;
     }
     const project = openProject(projectId);
-    if (!project) {
-      if (!isDev) {
-        navigate(profileHash ? `/${profileHash}` : "/");
-      }
-      if (isDev) {
-        void listRemoteProjects(getAccessToken)
-          .then((remote) => {
-            const summary = remote.projects.find((item) => item.id === projectId);
-            if (!summary) {
-              return;
-            }
-            const summaries = remote.projects.map(remoteProjectSummary);
-            writeProjectSummaries(summaries);
-            setProjects(summaries);
-            const loaded = openProject(projectId);
-            if (loaded) {
-              setLoadedProject(loaded);
-            }
-          })
-          .catch(() => {});
-      }
+    if (project) {
       return;
     }
-    setLoadedProject(project);
+    if (!isDev) {
+      navigate(profileHash ? `/${profileHash}` : "/");
+      return;
+    }
+    let cancelled = false;
+    void listRemoteProjects(getAccessToken)
+      .then((remote) => {
+        if (cancelled) {
+          return;
+        }
+        const summary = remote.projects.find((item) => item.id === projectId);
+        if (!summary) {
+          return;
+        }
+        const summaries = remote.projects.map(remoteProjectSummary);
+        writeProjectSummaries(summaries);
+        setProjects(summaries);
+        const loaded = openProject(projectId);
+        if (loaded) {
+          setDevLoadedProject(loaded);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [isHome, projectId, profileHash, isDev, getAccessToken]);
   if (livePresentationId) {
     return (

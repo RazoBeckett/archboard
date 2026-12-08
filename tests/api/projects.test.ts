@@ -2,10 +2,15 @@ import type { DatabaseSync as DatabaseSyncCtor } from "node:sqlite";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import * as db from "../../api/db.js";
 import handler from "../../api/projects.js";
 
 type NodeSqliteModule = { DatabaseSync: typeof DatabaseSyncCtor };
+
+type Database = Awaited<ReturnType<typeof loadDatabase>>;
+
+async function loadDatabase() {
+  return import("../../api/db.js");
+}
 
 vi.mock("../../api/env.js", () => ({
   isDev: true,
@@ -48,8 +53,9 @@ async function post(body: ReturnType<typeof project>) {
   return { status: response.statusCode, body: JSON.parse(payload?.toString() ?? "null") };
 }
 
-async function insertOtherOwnerProject(id: string, execute = db.execute) {
-  await execute(
+async function insertOtherOwnerProject(id: string, execute?: Database["execute"]) {
+  const run = execute ?? (await loadDatabase()).execute;
+  await run(
     `INSERT INTO projects(id,user_id,name,created_at,updated_at,node_count,compression_codec,compression_data,compression_original_size)
      VALUES(?, ?, ?, 1, 1, 0, 'deflate', '', 0)`,
     [id, "other-account", "Original"],
@@ -57,6 +63,7 @@ async function insertOtherOwnerProject(id: string, execute = db.execute) {
 }
 
 async function projectOwnerAndName(id: string) {
+  const db = await loadDatabase();
   const result = await db.execute("SELECT user_id, name FROM projects WHERE id = ?", [id]);
   return result.rows[0];
 }
@@ -81,6 +88,7 @@ describe("POST project ownership", () => {
   });
 
   it("cannot overwrite a different owner inserted after the ownership lookup", async () => {
+    const db = await loadDatabase();
     const execute = db.execute;
     vi.spyOn(db, "execute").mockImplementationOnce(async (sql, args) => {
       const result = await execute(sql, args);

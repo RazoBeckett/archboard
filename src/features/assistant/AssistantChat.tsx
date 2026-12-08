@@ -1,6 +1,6 @@
 import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 import { marked } from "marked";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 
 import { RichMarkdown } from "../../components/richText";
@@ -344,50 +344,53 @@ export function AssistantChat({
     }
   }, []);
 
-  const handleFiles = async (files: FileList | Array<File>) => {
-    const next: Array<ChatAttachment> = [];
-    const rejected: Array<string> = [];
-    for (const file of Array.from(files)) {
-      const isImage = file.type.startsWith("image/");
-      const isText =
-        file.type.startsWith("text/") ||
-        /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
-      if (!isImage && !isText) {
-        rejected.push(`${file.name}: unsupported file type`);
-        continue;
+  const handleFiles = useCallback(
+    async (files: FileList | Array<File>) => {
+      const next: Array<ChatAttachment> = [];
+      const rejected: Array<string> = [];
+      for (const file of Array.from(files)) {
+        const isImage = file.type.startsWith("image/");
+        const isText =
+          file.type.startsWith("text/") ||
+          /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
+        if (!isImage && !isText) {
+          rejected.push(`${file.name}: unsupported file type`);
+          continue;
+        }
+        const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
+        if (file.size > sizeLimit) {
+          rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
+          continue;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        }).catch(() => "");
+        if (!dataUrl) {
+          continue;
+        }
+        const textContent = isText ? await file.text() : undefined;
+        const attachment: ChatAttachment = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
+          size: file.size,
+          dataUrl,
+        };
+        if (textContent !== undefined) {
+          attachment.textContent = textContent;
+        }
+        next.push(attachment);
       }
-      const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
-      if (file.size > sizeLimit) {
-        rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
-        continue;
+      if (next.length) {
+        onAttachmentsChange([...attachments, ...next]);
       }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      }).catch(() => "");
-      if (!dataUrl) {
-        continue;
-      }
-      const textContent = isText ? await file.text() : undefined;
-      const attachment: ChatAttachment = {
-        id: crypto.randomUUID(),
-        name: file.name,
-        mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
-        size: file.size,
-        dataUrl,
-      };
-      if (textContent !== undefined) {
-        attachment.textContent = textContent;
-      }
-      next.push(attachment);
-    }
-    if (next.length) {
-      onAttachmentsChange([...attachments, ...next]);
-    }
-    setAttachmentError(rejected.join(". "));
-  };
+      setAttachmentError(rejected.join(". "));
+    },
+    [attachments, onAttachmentsChange],
+  );
 
   const onFileInput = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.currentTarget.files) {
@@ -395,13 +398,18 @@ export function AssistantChat({
     }
     event.currentTarget.value = "";
   };
-  const onDrop = (event: ChatDropEvent) => {
-    event.preventDefault();
-    setDragActive(false);
-    void handleFiles(event.dataTransfer.files);
-  };
+  const onDrop = useCallback(
+    (event: ChatDropEvent) => {
+      event.preventDefault();
+      setDragActive(false);
+      void handleFiles(event.dataTransfer.files);
+    },
+    [handleFiles],
+  );
   const onDropRef = useRef(onDrop);
-  onDropRef.current = onDrop;
+  useEffect(() => {
+    onDropRef.current = onDrop;
+  }, [onDrop]);
   useEffect(() => {
     const onDragEnter = (event: globalThis.DragEvent) => {
       if (!event.dataTransfer?.types.includes("Files")) {

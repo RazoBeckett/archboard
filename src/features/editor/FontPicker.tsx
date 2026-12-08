@@ -35,9 +35,12 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FontCategory>("all");
-  const [fonts, setFonts] = useState<Array<GoogleFont>>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [catalog, setCatalog] = useState<{ fonts: Array<GoogleFont>; loading: boolean; error: string }>({
+    fonts: [],
+    loading: true,
+    error: "",
+  });
+  const { fonts, loading, error: loadError } = catalog;
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
   const root = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -79,22 +82,15 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
       return;
     }
     let active = true;
-    setLoading(true);
-    setLoadError("");
     void loadGoogleFontCatalog()
-      .then((catalog) => {
+      .then((loaded) => {
         if (active) {
-          setFonts(catalog);
+          setCatalog({ fonts: loaded, loading: false, error: "" });
         }
       })
       .catch(() => {
         if (active) {
-          setLoadError("Google Fonts could not be loaded. Try again.");
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
+          setCatalog({ fonts: [], loading: false, error: "Google Fonts could not be loaded. Try again." });
         }
       });
     return () => {
@@ -216,7 +212,11 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
             </span>
           </div>
           {loadError && (
-            <button type="button" className="font-picker-error" onClick={() => setFonts([])}>
+            <button
+              type="button"
+              className="font-picker-error"
+              onClick={() => setCatalog((current) => ({ ...current, fonts: [] }))}
+            >
               {loadError}
             </button>
           )}

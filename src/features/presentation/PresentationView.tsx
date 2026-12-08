@@ -619,10 +619,14 @@ export function PresentationView({
 export function LivePresentationView({ shareId, projectFromViewPayload, ...dependencies }: LivePresentationProps) {
   const [project, setProject] = useState<Project | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading");
-  useEffect(() => {
-    let active = true;
+  const [previousShareId, setPreviousShareId] = useState(shareId);
+  if (shareId !== previousShareId) {
+    setPreviousShareId(shareId);
     setStatus("loading");
     setProject(null);
+  }
+  useEffect(() => {
+    let active = true;
     void fetchLivePresentation(shareId)
       .then((payload) => {
         if (!active) {

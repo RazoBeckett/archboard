@@ -530,7 +530,6 @@ export function Editor({
   const sharedImageStale = Boolean(sharePublishedRevision) && sharePublishedRevision !== diagramRevision();
   useEffect(() => {
     let active = true;
-    setShareLoading(true);
     void getProjectShares(getAccessToken, project.id)
       .then((result) => {
         if (active) {
@@ -603,8 +602,6 @@ export function Editor({
   }, [exportFormat, exportTransparent, exportQuality, exportDpi, exportMargin]);
   useEffect(() => {
     let active = true;
-    setLiveShareLoading(true);
-    setLiveShareError("");
     void getLiveShareSettings(getAccessToken, project.id)
       .then((settings) => {
         if (!active) {
@@ -872,11 +869,7 @@ export function Editor({
     if (layerHost.current) {
       layerHost.current.style.display = leftTab === "layers" ? "block" : "none";
     }
-    if (leftTab === "code") {
-      setCodeDraft(diagramJson());
-      setCodeError("");
-    }
-  }, [leftTab, diagramJson]);
+  }, [leftTab]);
   useEffect(() => {
     if (leftTab !== "code" || !codeHighlightId || !codeEditorRef.current) {
       return;
@@ -1901,7 +1894,6 @@ export function Editor({
       applyExportBoxStyle(element, original);
       void reactFlow.setViewport(original.viewport);
     }
-    setExportPreviewLoading(false);
   }, [exportOpen, reactFlow]);
   useEffect(() => {
     if (!exportPreviewOpen) {
@@ -1928,6 +1920,10 @@ export function Editor({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [codeFullscreen]);
+  const closeExportPanel = useCallback(() => {
+    setExportOpen(false);
+    setExportPreviewLoading(false);
+  }, []);
   const exportJson = useCallback(() => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
@@ -1956,7 +1952,7 @@ export function Editor({
     ) => {
       if (format === "json") {
         exportJson();
-        setExportOpen(false);
+        closeExportPanel();
         return null;
       }
       if (!canvas.current || exportBusyRef.current) {
@@ -2059,7 +2055,7 @@ export function Editor({
           a.href = data;
           a.download = `archboard.${format === "jpg" ? "jpg" : format}`;
           a.click();
-          setExportOpen(false);
+          closeExportPanel();
         }
         return data;
       } finally {
@@ -2075,7 +2071,17 @@ export function Editor({
         exportBusyRef.current = false;
       }
     },
-    [exportFormat, exportJson, reactFlow, getExportBounds, exportMargin, exportTransparent, exportQuality, exportDpi],
+    [
+      exportFormat,
+      exportJson,
+      closeExportPanel,
+      reactFlow,
+      getExportBounds,
+      exportMargin,
+      exportTransparent,
+      exportQuality,
+      exportDpi,
+    ],
   );
   useEffect(() => {
     assistantImageExportRef.current = (options) =>
@@ -2201,10 +2207,14 @@ export function Editor({
     setEdges((items) => items.map((edge) => ({ ...edge, selected: false })));
     setSelectedId(id);
   };
-  const showNodeInCode = (id: string) => {
+  const openCodeTab = () => {
     setCodeDraft(diagramJson());
-    setCodeHighlightId(id);
+    setCodeError("");
     setLeftTab("code");
+  };
+  const showNodeInCode = (id: string) => {
+    setCodeHighlightId(id);
+    openCodeTab();
     setContextMenu(null);
   };
   const exportSelectedJson = (ids: Array<string>) => {
@@ -2374,7 +2384,7 @@ export function Editor({
             <button type="button" className={leftTab === "layers" ? "active" : ""} onClick={() => setLeftTab("layers")}>
               Layers
             </button>
-            <button type="button" className={leftTab === "code" ? "active" : ""} onClick={() => setLeftTab("code")}>
+            <button type="button" className={leftTab === "code" ? "active" : ""} onClick={openCodeTab}>
               <FileJson size={13} /> Code
             </button>
           </div>
@@ -3042,7 +3052,7 @@ export function Editor({
                   <span className="eyebrow">Canvas export</span>
                   <h2 id="export-title">Export &amp; Share</h2>
                 </div>
-                <button type="button" className="quiet" onClick={() => setExportOpen(false)}>
+                <button type="button" className="quiet" onClick={closeExportPanel}>
                   <X size={17} />
                 </button>
               </div>
@@ -3165,7 +3175,7 @@ export function Editor({
                     )}
                   </div>
                   <div className="export-actions">
-                    <button type="button" onClick={() => setExportOpen(false)}>
+                    <button type="button" onClick={closeExportPanel}>
                       Cancel
                     </button>
                     <button type="button" className="primary" disabled={exportBusy} onClick={() => void exportImage()}>
@@ -3232,7 +3242,7 @@ export function Editor({
                   )}
                   {shareError && <p className="code-error">{shareError}</p>}
                   <div className="export-actions">
-                    <button type="button" onClick={() => setExportOpen(false)}>
+                    <button type="button" onClick={closeExportPanel}>
                       Cancel
                     </button>
                     {shareLoading ? (
@@ -3351,7 +3361,7 @@ export function Editor({
                     </div>
                   )}
                   <div className="export-actions">
-                    <button type="button" onClick={() => setExportOpen(false)}>
+                    <button type="button" onClick={closeExportPanel}>
                       Close
                     </button>
                   </div>
