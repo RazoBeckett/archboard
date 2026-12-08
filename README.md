@@ -1,85 +1,157 @@
 # Archboard
 
-Archboard is a local-first system architecture diagram editor for dense, technical diagrams. It uses React, TypeScript, Vite, React Flow, Zustand, DOMPurify, and html-to-image.
+[![CI](https://github.com/tusharneje-07/archboard/actions/workflows/ci.yml/badge.svg)](https://github.com/tusharneje-07/archboard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Run locally
+Archboard is an agent-first browser application for creating, editing, presenting, and exporting system architecture diagrams.
+
+Try Archboard: [archboard-iota.vercel.app](https://archboard-iota.vercel.app/)
+
+## 02. Overview
+
+Archboard is designed for engineers, teams, and coding agents who need dense technical diagrams without losing control of layout, labels, connections, or presentation quality. It combines a React and TypeScript interface with React Flow for the canvas, Zustand for editor state, Vite for development and builds, and local API handlers for integrations.
+
+The local development mode is the primary focus of this README. Projects and editor state are available locally through browser storage and the development database, making it easy to build and test diagrams without external service configuration.
+
+Agent-generated diagrams are a first-class workflow. The root [`SKILL.md`](SKILL.md) is the authoritative Archboard diagram contract: it defines the JSON shape schema, semantic edge direction, handles, routes, Frames, styling, validation rules, and generation constraints. The editor import path and MCP renderer are built to consume that contract.
+
+## 03. Features
+
+- Drag-and-drop or click-to-place rectangles, rounded rectangles, ellipses, diamonds, text, images, lines, and Frames.
+- Move and resize nodes, snap, pan, zoom, fit to screen, minimize panels, and inspect layers.
+- Four-sided and configurable connection points with straight, orthogonal, and free routing.
+- Connector labels, arrows, dashed lines, stroke controls, and per-object appearance settings.
+- Twenty-one built-in color themes plus custom fill, border, text, opacity, typography, radius, and padding controls.
+- Plain text, sanitized formatted HTML, images, tables, and safe HTTP/HTTPS embeds in shape content.
+- JSON import/export, editable diagram JSON, PNG/SVG export, clipboard PNG copy, undo/redo, and keyboard editing actions.
+- Presentation mode with persisted project dimensions and optional live presentation sharing.
+- Local project persistence, workspace management, project sharing, and presentation views.
+- Agent-first diagram generation through the canonical `SKILL.md` contract and the MCP `archboard://skill` resource.
+- An unauthenticated MCP endpoint for validating and rendering architecture diagrams as PNG, JPG, SVG, or JSON artifacts.
+
+## 04. Quick Start
+
+### Prerequisites
+
+- Node.js LTS
+- npm
+
+### Local development
+
+Install dependencies:
 
 ```bash
-npm install
-npm run dev
+npm ci
 ```
 
-Open the local URL printed by Vite.
-
-## Development and testing
-
-Run `npm run verify` before handing off changes. It runs Biome checks, the project-wide TypeScript check, Vitest, and the Vite production build. Run `npm run typecheck` on its own to check the app (including tests), API handlers, Vite and Vitest configs, and TypeScript scripts.
-
-`npm test` runs the Vitest characterization tests for diagram normalization, JSON Patch handling, deflate, and legacy Huffman compression. Use `npm run test:watch` while editing. The [CI workflow](.github/workflows/ci.yml) runs `npm ci` and `npm run verify` on pushes and pull requests.
-
-The app-level [ErrorBoundary](src/components/AppErrorBoundary.tsx) shows a reload screen when React catches an error in the app or its auth providers. Reloading can discard unsaved changes.
-
-## Authentication and persistent storage
-
-Configure these values in `.env`:
+Create a local `.env` file:
 
 ```text
 ENVIRONMENT=dev
-STAGE_WORKOS_CLIENT_ID=client_...
-STAGE_WORKOS_API_KEY=sk_test_...
-PROD_TEST_WORKOS_CLIENT_ID=client_...
-PROD_TEST_WORKOS_API_KEY=sk_test_...
-TURSO_DATABASE_URL=libsql://your-database.turso.io
-TURSO_AUTH_TOKEN=your-turso-auth-token
 ```
 
-`ENVIRONMENT` is the only application-mode switch:
+Start the development server:
 
-- `dev`: `npm run dev` uses the local SQLite database and anonymous local auth. WorkOS and Turso are not used.
-- `prod`: `npm run dev` uses `PROD_TEST_WORKOS_CLIENT_ID` / `PROD_TEST_WORKOS_API_KEY` and the Turso database. This is the Production-Testing mode used on Vercel.
+```bash
+npm run dev
+```
 
-The selected WorkOS credentials are environment-specific: `dev` selects the Staging `STAGE_*` values and `prod` selects the Production-Testing `PROD_TEST_*` values. Development does not call WorkOS even though the staging credentials may be present for configuration completeness.
+Open the local URL printed by Vite, normally `http://localhost:5173`.
 
-For local production-testing, set `ENVIRONMENT=prod` and run `npm run dev`. Configure the Production-Testing WorkOS application to allow `http://localhost:5173/callback` as a redirect URI for this test.
+## 05. Usage
 
-In the WorkOS dashboard configure the relevant callback and origin:
+1. Start Archboard with `npm run dev` and open the Vite URL.
+2. Create a project or open an existing project from the workspace.
+3. Add shapes from the Shapes panel, connect them on the canvas, and edit content and appearance in the inspector.
+4. Use the project toolbar to import/export JSON, copy or export an image, or open presentation mode.
+5. Continue working locally; projects are saved in the browser and development storage for the local workspace.
 
-Local development:
-- Configure CORS / Allowed web origin: `http://localhost:5173`
-- Redirect URI: `http://localhost:5173/callback`
-- Initiate login URI: `http://localhost:5173/login`
-- Sign-out redirect: `http://localhost:5173`
+### Agent-first diagram workflow
 
-Production-Testing environment:
-- Redirect URI: `https://archboard-iota.vercel.app/callback`
-- Initiate login URI: `https://archboard-iota.vercel.app/login`
-- Sign-out redirect: `https://archboard-iota.vercel.app/`
-- Allowed web origin: `https://archboard-iota.vercel.app`
+Before an agent generates Archboard JSON, it should read [`SKILL.md`](SKILL.md) and follow its complete node and edge contract. The file is authoritative for:
 
-On Vercel, set `ENVIRONMENT=prod`, `PROD_TEST_WORKOS_CLIENT_ID`, `PROD_TEST_WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
+- Valid node and edge properties
+- Semantic `source` and `target` direction
+- Connection-point handles and target-handle IDs
+- Straight, orthogonal, and free routing
+- Frame parent-child relationships
+- Styling, images, labels, validation, and layout rules
 
-Authenticated projects are stored in Turso and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
+MCP clients should first read the `archboard://skill` resource, then call `generate_architecture_diagram`. Strict validation is enabled by default so inaccurate geometry returns a repair report instead of a misleading artifact.
 
-## Included
+Run the local MCP renderer separately when an MCP client needs a local endpoint:
 
-- Drag-and-drop or click-to-place architecture shapes and containers
-- Editable text and sanitized HTML content
-- Four-sided connection handles, orthogonal/straight routing, labels, arrows, and configurable dashes
-- 20 reference-inspired themes plus per-object appearance controls
-- React Flow selection, moving, resizing, zooming, panning, snapping, grid, minimap, and fit-to-screen
-- LocalStorage autosave, JSON import/export, PNG/SVG export, and keyboard undo/redo/delete
-- Stateless unauthenticated MCP endpoint at `/api/mcp` for generating diagram artifacts from ChatGPT or other MCP clients
+```bash
+npm run mcp:dev
+```
 
-## Notes
+The local MCP endpoint is `http://127.0.0.1:3000/api/mcp` by default.
 
-Containers support parent-child positioning in imported/initial diagrams and can be used as system boundaries. For the most reliable grouping workflow, create a container first and place child shapes over its area, then use React Flow's normal multi-selection and movement tools. PNG/SVG export captures the canvas viewport; zoom to fit before exporting for a complete diagram.
-
-## MCP connection
-
-The deployed MCP endpoint is:
+## 06. Project Structure
 
 ```text
-https://archboard-iota.vercel.app/api/mcp
+archboard/
+├── api/                         # Local API handlers and artifact renderers
+│   ├── mcp.ts                   # MCP server and architecture artifact renderer
+│   ├── projects.ts              # Project persistence
+│   ├── profile.ts               # Profile endpoints
+│   └── view-archboard-dig.ts    # Diagram upload and presentation API
+├── public/                      # Logos, fonts, and static assets
+├── scripts/                     # Local MCP and ChatGPT callback helpers
+├── src/
+│   ├── app/                     # React entry point and route-level application
+│   ├── components/              # Shared UI and rich-content rendering
+│   ├── features/auth/           # Local session bridge
+│   ├── features/diagram/        # Diagram models, nodes, edges, compression, themes
+│   ├── features/editor/         # Canvas editor, inspector, import/export, tools
+│   ├── features/presentation/   # Static and live presentation views
+│   ├── features/projects/       # Project screens, API, and browser persistence
+│   └── styles/                  # Application styles and fonts
+├── tests/                       # API and MCP tests
+├── .github/workflows/ci.yml     # GitHub Actions verification workflow
+├── biome.json                   # Biome formatter and linter configuration
+├── vite.config.ts               # Vite build and local API middleware
+├── SKILL.md                     # Diagram JSON generation contract
+└── view-archboar-dig-doc.md     # Upload and presentation API reference
 ```
 
-It exposes the `generate_architecture_diagram` tool. The tool accepts an Archboard `{ "nodes": [], "edges": [] }` diagram and returns PNG by default. Set `format` to `svg`, `jpg`, or `json` when another format is requested. The endpoint is intentionally unauthenticated for the current deployment.
+Generated and local-only data includes `dist/` for Vite output, `dev.db` for the development database, browser localStorage for cached projects, and `.env` for local configuration. These paths are excluded from version control where appropriate.
+
+## 07. Development and Testing
+
+Run the complete local verification pipeline:
+
+```bash
+npm run verify
+```
+
+The verification pipeline runs Biome checks, the TypeScript project build, Vitest, and the Vite production build. Individual commands are available when a narrower check is needed:
+
+```bash
+npm run check          # Biome lint and formatting checks
+npm run lint           # Biome lint
+npm run typecheck      # TypeScript project references
+npm test               # Vitest test suite
+npm run test:watch     # Watch tests while editing
+npm run build          # TypeScript check and production bundle
+npm run format         # Format supported source files
+npm run format:check   # Check formatting without writing
+npm run preview        # Preview the production bundle
+```
+
+GitHub Actions runs `npm ci` and `npm run verify` for pushes and pull requests using Node.js LTS on Ubuntu.
+
+## 08. Documentation
+
+- [`SKILL.md`](SKILL.md) — diagram JSON contract for imports and MCP-generated diagrams.
+- [`AGENTS.md`](AGENTS.md) — repository development constraints and release-versioning rules.
+- [`package.json`](package.json) — scripts and dependency manifest.
+- [`CI workflow`](.github/workflows/ci.yml) — automated verification configuration.
+
+## 09. Contributing
+
+Contributions are welcome. Keep changes focused on Archboard's diagram-editing and presentation workflow, avoid committing credentials or generated data, update documentation when behavior changes, and run `npm run verify` before opening a pull request.
+
+## 10. License
+
+Archboard is licensed under the [MIT License](LICENSE).
