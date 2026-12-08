@@ -393,8 +393,8 @@ function applyOperations(diagram: Diagram, operations: Record<string, unknown>[]
   if (operations.length > MAX_OPERATIONS) throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
   if (operations.length === 0) return diagram;
   const next: Diagram = {
-    nodes: diagram.nodes.map((node) => ({ ...node, data: { ...(node.data ?? {}) } })),
-    edges: diagram.edges.map((edge) => ({ ...edge, data: { ...(edge.data ?? {}) } })),
+    nodes: diagram.nodes.map((node) => ({ ...node, data: { ...node.data } })),
+    edges: diagram.edges.map((edge) => ({ ...edge, data: { ...edge.data } })),
   };
   for (const operation of operations) {
     const op = stringValue(operation.op, "");
@@ -882,7 +882,7 @@ function renderSvg(
   const nodeSvg = items
     .sort((a, b) => numberValue(a.node.zIndex, 0) - numberValue(b.node.zIndex, 0))
     .map(({ node, position, width: nodeWidth, height: nodeHeight }) => {
-      const data = node.data ?? {},
+      const data: DiagramNode["data"] = node.data,
         kind = stringValue(data.kind, "rounded"),
         fill = safeColor(data.fill, "#DDF4FF"),
         border = safeColor(data.border, "#5B9DBB"),
@@ -931,8 +931,9 @@ function renderSvg(
             : imagePosition === "center"
               ? position.y + (nodeHeight - imageSize) / 2
               : position.y + 10,
-        image = data.imageUrl
-          ? `<image href="${escapeXml(data.imageUrl)}" x="${imageX}" y="${imageY}" width="${imageSize}" height="${imageSize}" opacity="${numberValue(data.imageOpacity, 100) / 100}" preserveAspectRatio="${stringValue(data.imageFit, "contain") === "cover" ? "xMidYMid slice" : stringValue(data.imageFit, "contain") === "fill" ? "none" : "xMidYMid meet"}"/>`
+        imageUrl = stringValue(data.imageUrl, ""),
+        image = imageUrl
+          ? `<image href="${escapeXml(imageUrl)}" x="${imageX}" y="${imageY}" width="${imageSize}" height="${imageSize}" opacity="${numberValue(data.imageOpacity, 100) / 100}" preserveAspectRatio="${stringValue(data.imageFit, "contain") === "cover" ? "xMidYMid slice" : stringValue(data.imageFit, "contain") === "fill" ? "none" : "xMidYMid meet"}"/>`
           : "";
       return `${shape}${image}${renderText(label, labelX, labelY, anchor, font, textColor, numberValue(data.textOpacity, 100) / 100, numberValue(data.fontSize, 14) * 1.2, "node-label")}`;
     })
