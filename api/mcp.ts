@@ -1074,6 +1074,34 @@ export async function renderArchitectureDiagram(
   }
 }
 
+type StructuredToolResult = Record<string, unknown>;
+
+function structuredContentFromResult(
+  result: Awaited<ReturnType<typeof renderArchitectureDiagram>>,
+): StructuredToolResult | undefined {
+  if (result.isError) return undefined;
+  for (const item of result.content) {
+    if (item.type !== "text") continue;
+    try {
+      const parsed: unknown = JSON.parse(item.text);
+      const structured = z.record(z.string(), z.unknown()).safeParse(parsed);
+      if (structured.success) return structured.data;
+    } catch {
+      // SVG content is text, so continue until the JSON metadata block.
+    }
+  }
+  return undefined;
+}
+
+async function renderArchitectureDiagramForTool(
+  input: z.input<typeof inputSchema>,
+  writeLocalArtifact?: LocalArtifactWriter,
+): Promise<Awaited<ReturnType<typeof renderArchitectureDiagram>> & { structuredContent?: StructuredToolResult }> {
+  const result = await renderArchitectureDiagram(input, writeLocalArtifact);
+  const structuredContent = structuredContentFromResult(result);
+  return structuredContent === undefined ? result : { ...result, structuredContent };
+}
+
 function jsonText(value: object) {
   return { type: "text" as const, text: JSON.stringify(value, null, 2) };
 }
@@ -1145,9 +1173,12 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
         description:
           "FIRST read the archboard://skill resource. It is the complete, authoritative SKILL.md contract and must be followed exactly, including source/target handles, semantic source-to-target direction, marker behavior, and route geometry. Then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns a repair report instead of an inaccurate image when nodes, labels, or routes overlap. Supports geometry, filePath, png_bytes: base64, labelAt, operations, and layout: auto.",
         inputSchema,
-        _meta: { ui: { resourceUri: MCP_APP_RESOURCE_URI } },
+        _meta: {
+          ui: { resourceUri: MCP_APP_RESOURCE_URI },
+          "openai/outputTemplate": MCP_APP_RESOURCE_URI,
+        },
       },
-      (input) => renderArchitectureDiagram(input, writeLocalArtifact),
+      (input) => renderArchitectureDiagramForTool(input, writeLocalArtifact),
     );
     return server;
   };

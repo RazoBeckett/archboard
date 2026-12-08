@@ -7,7 +7,7 @@ import { createArchboardMcpHandler } from "../../api/mcp.js";
 async function callMcp(
   method: string,
   id: number,
-  params: Record<string, string> = {},
+  params: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
   const body = JSON.stringify({
     jsonrpc: "2.0",
@@ -66,11 +66,55 @@ describe("MCP Apps diagram resource", () => {
   it("advertises the app resource on the diagram tool", async () => {
     await callMcp("initialize", 1);
     const response = await callMcp("tools/list", 2);
-    const tools = (response.result as { tools: Array<{ name: string; _meta?: { ui?: { resourceUri?: string } } }> })
-      .tools;
+    const tools = (
+      response.result as {
+        tools: Array<{
+          name: string;
+          _meta?: { ui?: { resourceUri?: string }; "openai/outputTemplate"?: string };
+        }>;
+      }
+    ).tools;
     expect(tools.find((tool) => tool.name === "generate_architecture_diagram")).toMatchObject({
-      _meta: { ui: { resourceUri: "ui://archboard/diagram.html" } },
+      _meta: {
+        ui: { resourceUri: "ui://archboard/diagram.html" },
+        "openai/outputTemplate": "ui://archboard/diagram.html",
+      },
     });
+  });
+
+  it("returns structured metadata alongside the PNG image", async () => {
+    const response = await callMcp("tools/call", 5, {
+      name: "generate_architecture_diagram",
+      arguments: {
+        diagram: JSON.stringify({
+          nodes: [
+            {
+              id: "service",
+              type: "shape",
+              position: { x: 0, y: 0 },
+              style: { width: 180, height: 80 },
+              data: { kind: "rectangle", label: "Service" },
+            },
+          ],
+          edges: [],
+        }),
+        format: "png",
+        png_bytes: "base64",
+      },
+    });
+    const result = response.result as {
+      content: Array<{ type: string; data?: string; mimeType?: string }>;
+      structuredContent?: { format?: unknown; width?: unknown; height?: unknown; warnings?: unknown };
+    };
+    const image = result.content.find((item) => item.type === "image");
+    expect(result.structuredContent).toMatchObject({
+      format: "png",
+      width: expect.any(Number),
+      height: expect.any(Number),
+      warnings: expect.any(Array),
+    });
+    expect(image?.mimeType).toBe("image/png");
+    expect(image?.data).toMatch(/^iVBOR/);
   });
 
   it("bundles the bridge-powered download UI without a remote script", async () => {
