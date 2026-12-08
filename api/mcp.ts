@@ -5,6 +5,7 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
+import { ensureBundledFonts } from "./mcp-fonts.js";
 
 type DiagramNode = {
   id: string;
@@ -135,6 +136,9 @@ const edgeDataSchema = z
     labelAt: z.union([z.enum(["source", "mid", "target"]), finiteNumber]).optional(),
     labelDirection: z.string().optional(),
     labelHtml: z.boolean().optional(),
+    labelFontFamily: z.string().optional(),
+    labelFontSize: finiteNumber.optional(),
+    labelFontWeight: finiteNumber.optional(),
   })
   .passthrough();
 const diagramEdgeSchema = z
@@ -289,6 +293,9 @@ const supportedEdgeDataFields = new Set([
   "labelAt",
   "labelDirection",
   "labelHtml",
+  "labelFontFamily",
+  "labelFontSize",
+  "labelFontWeight",
 ]);
 const sourceHandles = new Set(["top", "bottom", "left", "right"]);
 const targetHandles = new Set(["bottom-target", "left-target", "right-target"]);
@@ -759,12 +766,13 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
     const anchor = pointOnRoute(segments, at, points[points.length - 1] ?? end),
       label = displayLabel(data.label),
       lines = labelLines(label),
-      labelWidth = Math.min(220, Math.max(0, longestLine(lines) * 6.2 + 14)),
+      labelFontSize = numberValue(data.labelFontSize, 10),
+      labelWidth = Math.min(220, Math.max(0, longestLine(lines) * labelFontSize * 0.62 + 14)),
       labelBox = {
         x: anchor.x - labelWidth / 2,
-        y: anchor.y - (label ? lines.length * 10 : 0),
+        y: anchor.y - (label ? lines.length * labelFontSize * 1.2 : 0),
         width: labelWidth,
-        height: label ? lines.length * 20 : 0,
+        height: label ? lines.length * labelFontSize * 1.2 : 0,
       };
     if (label)
       for (const item of items) {
@@ -803,8 +811,8 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
             anchor,
             box: labelBox,
             at,
-            capacityChars: Math.floor(Math.max(0, labelWidth - 14) / 6.2),
-            capacityHint: "approximately 14 characters per 100px at the default font",
+            capacityChars: Math.floor(Math.max(0, labelWidth - 14) / Math.max(1, labelFontSize * 0.62)),
+            capacityHint: `approximately ${Math.floor(100 / Math.max(1, labelFontSize * 0.62))} characters per 100px at ${labelFontSize}px`,
           }
         : null,
     };
@@ -846,6 +854,9 @@ function renderSvg(
         arrow = stringValue(data.arrow, "single"),
         dash = data.dashed ? ` stroke-dasharray="${numberValue(data.dash, 6)} ${numberValue(data.gap, 5)}"` : "",
         labelDirection = stringValue(data.labelDirection, "horizontal"),
+        labelFontFamily = stringValue(data.labelFontFamily, "Google Sans"),
+        labelFontSize = numberValue(data.labelFontSize, 10),
+        labelFontWeight = numberValue(data.labelFontWeight, 400),
         angle =
           labelDirection === "vertical"
             ? 90
@@ -858,7 +869,7 @@ function renderSvg(
               edge.label.anchor.x,
               edge.label.anchor.y,
               "middle",
-              'font-family="monospace" font-size="11px"',
+              `font-family="${escapeXml(labelFontFamily)}" font-size="${labelFontSize}px" font-weight="${labelFontWeight}"`,
               "#111111",
               1,
               14,
@@ -1028,6 +1039,7 @@ export async function renderArchitectureDiagram(
       return { content: [{ type: "text", text: svg }, jsonText(metadata)] };
     }
 
+    await ensureBundledFonts();
     const raster = sharp(Buffer.from(svg), { limitInputPixels: MAX_RASTER_PIXELS });
     const bytes = await (format === "jpg" ? raster.jpeg({ quality: 92 }) : raster.png()).toBuffer();
     const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, bytes) : undefined;

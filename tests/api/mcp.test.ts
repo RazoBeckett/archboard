@@ -104,6 +104,32 @@ describe("MCP contract and artifacts", () => {
     expect(result.content[0]).toMatchObject({ type: "text", text: expect.stringMatching(/^<svg/) });
   });
 
+  it("accepts connector typography fields without unsupported-field warnings", async () => {
+    const edge = validDiagram.edges[0];
+    if (!edge) throw new Error("Expected a valid diagram edge.");
+    const diagram = {
+      ...validDiagram,
+      edges: [
+        {
+          ...edge,
+          data: {
+            ...edge.data,
+            labelFontFamily: 'Custom & "Sans"',
+            labelFontSize: 13,
+            labelFontWeight: 700,
+          },
+        },
+      ],
+    };
+    const report = await renderArchitectureDiagram({ ...input, diagram, mode: "validate" });
+    expect(report.content[0]).toMatchObject({ type: "text", text: expect.not.stringContaining("unsupported_field") });
+    const svg = await renderArchitectureDiagram({ ...input, diagram });
+    expect(svg.content[0]).toMatchObject({
+      type: "text",
+      text: expect.stringContaining('font-family="Custom &amp; &quot;Sans&quot;" font-size="13px" font-weight="700"'),
+    });
+  });
+
   it("returns default PNG image content with valid base64", async () => {
     const result = await renderArchitectureDiagram({
       ...input,
@@ -114,6 +140,23 @@ describe("MCP contract and artifacts", () => {
     expect(image).toMatchObject({ type: "image", mimeType: "image/png", data: expect.any(String) });
     if (image?.type === "image")
       expect(Buffer.from(image.data, "base64").subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
+  });
+
+  it("rasterizes bundled-font text into pixels", async () => {
+    const withText = await renderArchitectureDiagram({ ...input, diagram: validDiagram, format: "png" });
+    const withoutText = await renderArchitectureDiagram({
+      ...input,
+      diagram: {
+        ...validDiagram,
+        nodes: validDiagram.nodes.map((node) => ({ ...node, data: { ...node.data, label: "" } })),
+      },
+      format: "png",
+    });
+    const textImage = withText.content.find((item) => item.type === "image");
+    const emptyImage = withoutText.content.find((item) => item.type === "image");
+    expect(textImage?.type).toBe("image");
+    expect(emptyImage?.type).toBe("image");
+    if (textImage?.type === "image" && emptyImage?.type === "image") expect(textImage.data).not.toBe(emptyImage.data);
   });
 
   it("applies tool defaults at the exported function boundary", async () => {
