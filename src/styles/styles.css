@@ -2440,7 +2440,7 @@ h2 {
   padding: 0 22px;
   background: #fff;
   border-bottom: 1px solid #dce5e7;
-  gap: 30px;
+  gap: 12px;
 }
 .brand-mark {
   display: flex;
@@ -2459,6 +2459,7 @@ h2 {
 }
 .document-title {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2550,6 +2551,10 @@ h2 {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.top-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 .live-share-url-actions button:hover,
 .live-share-code-head button:hover {
@@ -5768,6 +5773,10 @@ h2 {
   pointer-events: stroke;
 }
 @media (max-width: 1200px) {
+  .topbar {
+    gap: 12px;
+    padding: 0 12px;
+  }
   .left-panel,
   .right-panel {
     width: 220px;
@@ -5777,7 +5786,26 @@ h2 {
     min-width: 180px;
   }
   .document-title {
-    display: none;
+    flex: 1 1 auto;
+    min-width: 180px;
+    overflow: hidden;
+  }
+  .document-name-group {
+    max-width: 100%;
+  }
+  .document-name {
+    min-width: 0;
+    max-width: 180px;
+  }
+  .top-actions {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+}
+@media (max-width: 900px) {
+  .topbar {
+    min-width: max-content;
+    overflow-x: auto;
   }
 }
 .panel-tabs {
