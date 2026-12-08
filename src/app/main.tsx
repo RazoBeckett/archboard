@@ -10,6 +10,10 @@ const environment =
 const clientId = (import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID as string | undefined) || "";
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archboard-iota.vercel.app/callback";
+// The deployed app and WorkOS's default API are different origins. Persist the
+// refresh session in origin-scoped browser storage so refreshes and new tabs can
+// restore the authenticated user even when third-party cookies are blocked.
+const persistAuthSession = environment === "prod";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Root element not found.");
@@ -31,6 +35,7 @@ root.render(
       <AuthKitProvider
         clientId={clientId}
         redirectUri={redirectUri}
+        devMode={persistAuthSession}
         onRedirectCallback={({ state }) => {
           console.info("[Archboard auth] callback completed");
           const callbackState = state as { returnTo?: string } | undefined;
