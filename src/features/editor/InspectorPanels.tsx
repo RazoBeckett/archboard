@@ -11,13 +11,14 @@ import {
   ChevronRight,
   Grid3X3,
   Group,
+  Maximize2,
   Pipette,
   Upload,
   Waypoints,
   X,
 } from "lucide-react";
 import type * as React from "react";
-import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { layerShapeIcons } from "../diagram/diagramNodes";
 import {
   connectionPointCount,
@@ -29,6 +30,8 @@ import {
 import type { EdgeData, NodeData, Theme } from "../diagram/types";
 import { FontPicker } from "./FontPicker";
 import { iconCategories, iconManifest, inferIconCategory, type StoreIcon } from "./iconStore";
+
+const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   const labelId = useId();
@@ -251,9 +254,96 @@ export type NodeUpdate = (
   patch: Partial<NodeData> & { style?: React.CSSProperties },
   clear?: readonly ImageAssetKey[],
 ) => void;
+function ExpandedContentModal({
+  value,
+  html,
+  onChange,
+  onClose,
+  onApply,
+}: {
+  value: string;
+  html: boolean;
+  onChange: (value: string) => void;
+  onClose: () => void;
+  onApply: () => void;
+}) {
+  const titleId = useId();
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+  return (
+    <div
+      className="code-fullscreen-backdrop"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <section
+        className="code-fullscreen content-expand-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <header className="content-expand-head">
+          <div>
+            <span className="eyebrow">Expanded editor</span>
+            <h2 id={titleId}>{html ? "HTML source" : "Text content"}</h2>
+          </div>
+          <button type="button" className="quiet code-action-button" onClick={onClose}>
+            <X size={16} /> Close
+          </button>
+        </header>
+        <div className="content-expand-editor">
+          {html ? (
+            <Suspense fallback={<div className="content-expand-loading">Loading code editor…</div>}>
+              <MonacoEditor
+                height="100%"
+                language="html"
+                theme="light"
+                value={value}
+                onChange={(nextValue) => onChange(nextValue ?? "")}
+                options={{
+                  automaticLayout: true,
+                  minimap: { enabled: false },
+                  fontSize: 14,
+                  lineNumbers: "on",
+                  glyphMargin: false,
+                  folding: true,
+                  wordWrap: "on",
+                  scrollBeyondLastLine: false,
+                  padding: { top: 14, bottom: 14 },
+                }}
+              />
+            </Suspense>
+          ) : (
+            <textarea
+              className="content-expand-textarea"
+              autoFocus
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              aria-label="Expanded text content"
+            />
+          )}
+        </div>
+        <footer className="code-fullscreen-actions">
+          <button type="button" className="code-action-button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="primary code-action-button" onClick={onApply}>
+            Apply content
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
 export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
   const [html, setHtml] = useState(data.html);
   const [storeOpen, setStoreOpen] = useState(false);
+  const [expandedOpen, setExpandedOpen] = useState(false);
+  const [expandedDraft, setExpandedDraft] = useState("");
   const [uploadError, setUploadError] = useState("");
   const uploadInput = useRef<HTMLInputElement>(null);
   const uploadImage = async (file: File) => {
@@ -453,10 +543,32 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
       <Field label="Content">
         <textarea value={data.label} onChange={(e) => update({ label: e.target.value })} rows={6} />
       </Field>
+      <button
+        type="button"
+        className="content-expand-button"
+        onClick={() => {
+          setExpandedDraft(data.label);
+          setExpandedOpen(true);
+        }}
+      >
+        <Maximize2 size={14} /> Expand editor
+      </button>
       <p className="helper">
         HTML is sanitized with DOMPurify. Use &lt;strong&gt;, &lt;em&gt;, &lt;u&gt;, &lt;p&gt;, lists, links and line
         breaks.
       </p>
+      {expandedOpen && (
+        <ExpandedContentModal
+          value={expandedDraft}
+          html={html}
+          onChange={setExpandedDraft}
+          onClose={() => setExpandedOpen(false)}
+          onApply={() => {
+            update({ label: expandedDraft });
+            setExpandedOpen(false);
+          }}
+        />
+      )}
       <div className="section-label">Typography</div>
       <Field label="Font family">
         <FontPicker value={data.fontFamily} onChange={(fontFamily) => update({ fontFamily })} />
