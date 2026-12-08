@@ -65,6 +65,7 @@ import {
   normalizeDiagramEdges,
   normalizeDiagramNodes,
   normalizeDiamondNode,
+  normalizeNodeDimensions,
   positionNodeInFrame,
   remapConnectionHandles,
   useCanvasWheelNavigation,
@@ -193,6 +194,7 @@ export function Editor({
     { snapshot, undo, redo, setDiagram } = state;
   const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
     [edges, setEdges, onEdgesChange] = useEdgesState(project.edges);
+  const diagramStoreInitialized = useRef(false);
   const referenceImage = useDiagram((s) => s.referenceImage);
   const setReferenceImage = useDiagram((s) => s.setReferenceImage);
   useEffect(() => {
@@ -558,7 +560,10 @@ export function Editor({
       });
     };
   }, []);
-  const diagramJson = useCallback(() => JSON.stringify({ nodes, edges }, null, 2), [nodes, edges]);
+  const diagramJson = useCallback(
+    () => JSON.stringify({ nodes: nodes.map(normalizeNodeDimensions), edges }, null, 2),
+    [nodes, edges],
+  );
   const mermaidDiagram = () => {
     const safeMermaidId = (id: string, index: number) => {
       const clean = id.replace(/[^A-Za-z0-9_]/g, "_");
@@ -876,6 +881,13 @@ export function Editor({
     }, 600);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
+  useEffect(() => {
+    if (!diagramStoreInitialized.current) {
+      diagramStoreInitialized.current = true;
+      return;
+    }
+    saveActiveDiagram(project.id, state.nodes, state.edges);
+  }, [project.id, state.edges, state.nodes]);
   const deleteDiagramObjects = useCallback(
     (nodeIds: string[], edgeIds: string[]) => {
       if (!nodeIds.length && !edgeIds.length) return;
@@ -1824,7 +1836,7 @@ export function Editor({
   const exportJson = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
+      new Blob([JSON.stringify({ nodes: nodes.map(normalizeNodeDimensions), edges }, null, 2)], {
         type: "application/json",
       }),
     );
@@ -1900,7 +1912,7 @@ export function Editor({
       });
     }
     const selection = {
-      nodes: nodes.filter((node) => included.has(node.id)),
+      nodes: nodes.filter((node) => included.has(node.id)).map(normalizeNodeDimensions),
       edges: edges.filter((edge) => included.has(edge.source) && included.has(edge.target)),
     };
     const anchor = document.createElement("a");

@@ -109,11 +109,14 @@ export function PresentationView({
       .filter((node) => !hiddenFrameIds.has(node.id))
       .map((node) => {
         const { parentId: _parentId, extent: _extent, measured: _measured, ...flatNode } = node;
+        const width = Number(node.width ?? node.measured?.width ?? node.style?.width ?? node.data.width ?? 170);
+        const height = Number(node.height ?? node.measured?.height ?? node.style?.height ?? node.data.height ?? 76);
         return {
           ...flatNode,
           position: getAbsolutePosition(node),
-          width: Number(node.style?.width ?? node.data.width ?? 170),
-          height: Number(node.style?.height ?? node.data.height ?? 76),
+          width,
+          height,
+          style: { ...node.style, width, height },
           draggable: false,
           selectable: false,
           connectable: false,

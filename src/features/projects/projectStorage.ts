@@ -9,6 +9,7 @@ import {
   initialNodes,
   normalizeDiagramEdges,
   normalizeDiagramNodes,
+  normalizeNodeDimensions,
   normalizeLoadedNodes,
 } from "../diagram/editorModel";
 import { huffmanDecompress } from "../diagram/huffman";
@@ -400,7 +401,12 @@ export function closeActiveProject() {
 export function saveActiveDiagram(id: string, nodes: Node<NodeData>[], edges: Edge<EdgeData>[]) {
   const active = readActiveProject();
   if (!active || active.project.id !== id) return;
-  writeActiveProject({ ...active.project, nodes, edges, updatedAt: Date.now() });
+  writeActiveProject({
+    ...active.project,
+    nodes: nodes.map(normalizeNodeDimensions),
+    edges,
+    updatedAt: Date.now(),
+  });
 }
 export function storeProjectRecords(projects: Project[]) {
   if (!projects.length) return;

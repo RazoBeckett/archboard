@@ -161,6 +161,32 @@ export const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
     data: { ...data, width: size, height: size },
   };
 };
+function validNodeDimension(...values: unknown[]) {
+  for (const value of values) {
+    const dimension = Number(value);
+    if (Number.isFinite(dimension) && dimension > 0) return dimension;
+  }
+  return undefined;
+}
+export function normalizeNodeDimensions(node: Node<NodeData>): Node<NodeData> {
+  const width = validNodeDimension(node.width, node.measured?.width, node.style?.width, node.data.width);
+  const height = validNodeDimension(node.height, node.measured?.height, node.style?.height, node.data.height);
+  return {
+    ...node,
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+    style: {
+      ...node.style,
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height }),
+    },
+    data: {
+      ...node.data,
+      ...(width === undefined ? {} : { width }),
+      ...(height === undefined ? {} : { height }),
+    },
+  };
+}
 export function normalizeDiagramNodes(input: unknown[]): Node<NodeData>[] {
   return input.map((raw, index) => {
     if (!raw || typeof raw !== "object") throw new Error(`Node ${index + 1} must be an object.`);
@@ -176,7 +202,9 @@ export function normalizeDiagramNodes(input: unknown[]): Node<NodeData>[] {
       kind,
       label: typeof sourceData.label === "string" ? sourceData.label : baseData(kind).label,
     };
-    return normalizeDiamondNode({ ...node, type: node.type ?? "shape", data } as Node<NodeData>);
+    return normalizeDiamondNode(
+      normalizeNodeDimensions({ ...node, type: node.type ?? "shape", data } as Node<NodeData>),
+    );
   });
 }
 export function normalizeDiagramEdges(input: unknown[]): Edge<EdgeData>[] {
