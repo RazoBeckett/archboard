@@ -74,6 +74,9 @@ function App() {
     project: Project | null;
     loading: boolean;
   }>({ id: "", project: null, loading: false });
+  const [presentationAuthStatus, setPresentationAuthStatus] = useState<
+    "authenticated" | "checking" | "idle" | "unauthenticated"
+  >("idle");
   const handleSignOut = useCallback(async () => {
     clearProjectStorage(user?.id ?? null);
     setProjectStorageScope(null);
@@ -171,7 +174,36 @@ function App() {
   }, [isLoading, user, isDev, getAccessToken]);
   useEffect(() => {
     const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
-    if (!routePresentationId || isLoading || (!user && !isDev)) {
+    if (!routePresentationId || isDev) {
+      setPresentationAuthStatus("idle");
+      return;
+    }
+    if (isLoading) {
+      setPresentationAuthStatus("checking");
+      return;
+    }
+    if (user) {
+      setPresentationAuthStatus("authenticated");
+      return;
+    }
+
+    let cancelled = false;
+    setPresentationAuthStatus("checking");
+    void getAccessToken({ forceRefresh: true })
+      .then((token) => {
+        if (!cancelled) setPresentationAuthStatus(token ? "authenticated" : "unauthenticated");
+      })
+      .catch(() => {
+        if (!cancelled) setPresentationAuthStatus("unauthenticated");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [path, isLoading, isDev, user, getAccessToken]);
+  useEffect(() => {
+    const routePresentationId = path.match(/^\/present\/([^/]+)\/?$/)?.[1] ?? null;
+    const hasPresentationAuth = isDev || Boolean(user) || presentationAuthStatus === "authenticated";
+    if (!routePresentationId || isLoading || !hasPresentationAuth) {
       setRemotePresentation({ id: "", project: null, loading: false });
       return;
     }
@@ -198,7 +230,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [path, isLoading, user, isDev, getAccessToken]);
+  }, [path, isLoading, isDev, user, presentationAuthStatus, getAccessToken]);
   useEffect(() => {
     const onPopState = () => {
       setPath(window.location.pathname);
@@ -316,9 +348,11 @@ function App() {
   if (presentationId) {
     const localProject = readProject(presentationId);
     const project = localProject ?? (remotePresentation.id === presentationId ? remotePresentation.project : null);
+    const hasPresentationAuth = isDev || Boolean(user) || presentationAuthStatus === "authenticated";
+    const presentationAuthChecking = isLoading || (!isDev && !user && presentationAuthStatus !== "unauthenticated");
     if (
-      isLoading ||
-      (user && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))
+      presentationAuthChecking ||
+      (hasPresentationAuth && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))
     ) {
       return (
         <div className="auth-loading">
@@ -326,7 +360,7 @@ function App() {
         </div>
       );
     }
-    if (!user && !isDev) {
+    if (!hasPresentationAuth) {
       return (
         <main className="auth-shell">
           <section className="auth-card">
