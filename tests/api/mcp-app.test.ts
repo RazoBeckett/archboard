@@ -70,16 +70,29 @@ describe("MCP Apps diagram resource", () => {
       response.result as {
         tools: Array<{
           name: string;
+          description?: string;
           _meta?: { ui?: { resourceUri?: string }; "openai/outputTemplate"?: string };
         }>;
       }
     ).tools;
-    expect(tools.find((tool) => tool.name === "generate_architecture_diagram")).toMatchObject({
+    const tool = tools.find((item) => item.name === "generate_architecture_diagram");
+    expect(tool).toMatchObject({
       _meta: {
         ui: { resourceUri: "ui://archboard/diagram.html" },
         "openai/outputTemplate": "ui://archboard/diagram.html",
       },
     });
+    expect(tool?.description).toContain("FIRST read the archboard://skill resource");
+    expect(tool?.description).toContain("must be followed exactly");
+  });
+
+  it("requires the skill resource before diagram generation", async () => {
+    const response = await callMcp("initialize", 1);
+    const result = response.result as { instructions?: string };
+    expect(result.instructions).toContain("Before generating a diagram, read archboard://skill");
+    expect(result.instructions).toContain("this read-first step is required");
+    expect(result.instructions).toContain("Validation remains required");
+    expect(result.instructions).toContain("must read archboard://skill");
   });
 
   it("returns structured metadata alongside the PNG image", async () => {

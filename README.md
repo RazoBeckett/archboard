@@ -78,7 +78,7 @@ Before an agent generates Archboard JSON, it should read [`SKILL.md`](SKILL.md) 
 - Frame parent-child relationships
 - Styling, images, labels, validation, and layout rules
 
-MCP clients should first read the `archboard://skill` resource, then call `generate_architecture_diagram`. Strict validation is enabled by default so inaccurate geometry returns a repair report instead of a misleading artifact. Compatible ChatGPT/MCP Apps hosts can display the returned PNG inline through the `ui://archboard/diagram.html` resource and offer `Download PNG`; clients without MCP Apps support continue to receive the ordinary raw PNG image content from the tool.
+MCP clients must read the `archboard://skill` resource before calling `generate_architecture_diagram`. The distributable plugin bundles the same workflow skill, so users do not upload `SKILL.md` manually. Strict validation is enabled by default so inaccurate geometry returns a repair report instead of a misleading artifact. Compatible ChatGPT/MCP Apps hosts can display the returned PNG inline through the `ui://archboard/diagram.html` resource and offer `Download PNG`; clients without MCP Apps support continue to receive the ordinary raw PNG image content from the tool.
 
 Run the local MCP renderer separately when an MCP client needs a local endpoint:
 

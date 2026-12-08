@@ -160,11 +160,11 @@ const diagramSchema = z
   .object({ nodes: z.array(diagramNodeSchema).max(MAX_NODES), edges: z.array(diagramEdgeSchema).max(MAX_EDGES) })
   .strict();
 
-const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor.
+const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor. Before generating a diagram, read archboard://skill. It is the authoritative diagram contract and this read-first step is required. Validation remains required.
 
 Archboard supports architecture shapes, Frames, editable labels, themes, colors, opacity, four-sided handles, straight/orthogonal/free connectors, connector labels, dashed lines, images, icon URLs, layers, zoom/pan, presentation mode, JSON import/editing, and PNG/SVG/JPG/JSON export. The MCP renderer is a server-side artifact renderer and has a deliberately smaller, explicit contract.
 
-The connected MCP host/model must first read archboard://skill, combine that contract with the user's prompt, create the exact {nodes, edges} JSON itself, and then call generate_architecture_diagram. This server never invents diagram JSON or stands in for the model. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
+The connected MCP host/model must read archboard://skill, combine that contract with the user's prompt, create the exact {nodes, edges} JSON itself, and then call generate_architecture_diagram. This server never invents diagram JSON or stands in for the model. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
 
 MCP renderer follows the complete SKILL.md diagram contract. It supports relative Frame children through parentId and extent, multiline labels, node styling, images, handles, semantic arrow direction, straight/orthogonal/free routes, connector labels, and marker metadata. Read archboard://skill before generating a diagram and preserve the complete diagram semantics. html labels are sanitized to plain SVG text by the artifact renderer.
 
@@ -384,7 +384,8 @@ function normalizeDiagram(value: unknown): Diagram {
       result.error.issues.map((issue) => ({
         path: issue.path.length ? issue.path.map(String).join(".") : "diagram",
         message: issue.message,
-        repair: "Read archboard://skill and provide the required field with the documented type.",
+        repair:
+          "Read archboard://skill, provide the required field with the documented type, and fix the reported path.",
       })),
     );
   }
@@ -983,7 +984,8 @@ export async function renderArchitectureDiagram(
         parsedInput.error.issues.map((issue) => ({
           path: issue.path.length ? issue.path.map(String).join(".") : "input",
           message: issue.message,
-          repair: "Provide valid tool arguments and read archboard://skill for the diagram contract.",
+          repair:
+            "Provide valid tool arguments, read archboard://skill for the diagram contract, and fix the reported path.",
         })),
       );
     }

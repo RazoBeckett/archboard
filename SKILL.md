@@ -1,3 +1,8 @@
+---
+name: archboard-diagram
+description: Generate valid Archboard architecture diagram JSON and render it through the Archboard MCP tool.
+---
+
 # Archboard Diagram JSON Skill
 
 Use this skill when generating an architecture diagram that will be imported into Archboard.
