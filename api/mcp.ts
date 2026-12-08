@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
@@ -52,6 +53,7 @@ const MAX_COORDINATE = 1_000_000;
 const MAX_NODE_DIMENSION = 1_000_000;
 const MAX_WARNINGS = 500;
 const MAX_FILENAME_LENGTH = 128;
+const MCP_APP_RESOURCE_URI = "ui://archboard/diagram.html";
 const finiteNumber = z.number().finite();
 const coordinateNumber = finiteNumber.min(-MAX_COORDINATE).max(MAX_COORDINATE);
 const positiveNumber = finiteNumber.positive().max(MAX_NODE_DIMENSION);
@@ -1091,6 +1093,17 @@ export async function loadCanonicalSkill(): Promise<string> {
   );
 }
 
+async function loadDiagramApp(): Promise<string> {
+  const filename = resolve(dirname(fileURLToPath(import.meta.url)), "mcp-app.html");
+  try {
+    return await readFile(filename, "utf8");
+  } catch (error) {
+    throw new Error(
+      `MCP App resource is unavailable: bundled api/mcp-app.html could not be loaded (${error instanceof Error ? error.message : "read failed"}).`,
+    );
+  }
+}
+
 function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
   return () => {
     const server = new McpServer(
@@ -1113,12 +1126,26 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
         return { contents: [{ uri: uri.href, mimeType: "text/markdown", text }] };
       },
     );
-    server.registerTool(
+    registerAppResource(
+      server,
+      "Archboard diagram view",
+      MCP_APP_RESOURCE_URI,
+      {
+        description: "Displays the PNG returned by generate_architecture_diagram.",
+        _meta: { ui: { prefersBorder: true } },
+      },
+      async (uri) => ({
+        contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await loadDiagramApp() }],
+      }),
+    );
+    registerAppTool(
+      server,
       "generate_architecture_diagram",
       {
         description:
           "FIRST read the archboard://skill resource. It is the complete, authoritative SKILL.md contract and must be followed exactly, including source/target handles, semantic source-to-target direction, marker behavior, and route geometry. Then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns a repair report instead of an inaccurate image when nodes, labels, or routes overlap. Supports geometry, filePath, png_bytes: base64, labelAt, operations, and layout: auto.",
         inputSchema,
+        _meta: { ui: { resourceUri: MCP_APP_RESOURCE_URI } },
       },
       (input) => renderArchitectureDiagram(input, writeLocalArtifact),
     );

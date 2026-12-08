@@ -28,6 +28,7 @@ Agent-generated diagrams are a first-class workflow. The root [`SKILL.md`](SKILL
 - Local project persistence, workspace management, project sharing, and presentation views.
 - Agent-first diagram generation through the canonical `SKILL.md` contract and the MCP `archboard://skill` resource.
 - An unauthenticated MCP endpoint for validating and rendering architecture diagrams as PNG, JPG, SVG, or JSON artifacts.
+- MCP Apps support for inline diagram viewing in compatible ChatGPT/MCP hosts, with a `Download PNG` control; the tool still returns its raw PNG image content for clients without an inline app surface.
 
 ## 04. Quick Start
 
@@ -77,7 +78,7 @@ Before an agent generates Archboard JSON, it should read [`SKILL.md`](SKILL.md) 
 - Frame parent-child relationships
 - Styling, images, labels, validation, and layout rules
 
-MCP clients should first read the `archboard://skill` resource, then call `generate_architecture_diagram`. Strict validation is enabled by default so inaccurate geometry returns a repair report instead of a misleading artifact.
+MCP clients should first read the `archboard://skill` resource, then call `generate_architecture_diagram`. Strict validation is enabled by default so inaccurate geometry returns a repair report instead of a misleading artifact. Compatible ChatGPT/MCP Apps hosts can display the returned PNG inline through the `ui://archboard/diagram.html` resource and offer `Download PNG`; clients without MCP Apps support continue to receive the ordinary raw PNG image content from the tool.
 
 Run the local MCP renderer separately when an MCP client needs a local endpoint:
 
@@ -92,7 +93,8 @@ The local MCP endpoint is `http://127.0.0.1:3000/api/mcp` by default.
 ```text
 archboard/
 ├── api/                         # Local API handlers and artifact renderers
-│   ├── mcp.ts                   # MCP server and architecture artifact renderer
+│   ├── mcp.ts                   # MCP server, ui:// resource, and artifact renderer
+│   ├── mcp-app.html             # Generated MCP Apps inline viewer bundle
 │   ├── projects.ts              # Project persistence
 │   ├── profile.ts               # Profile endpoints
 │   └── view-archboard-dig.ts    # Diagram upload and presentation API
@@ -118,6 +120,13 @@ archboard/
 Generated and local-only data includes `dist/` for Vite output, `dev.db` for the development database, browser localStorage for cached projects, and `.env` for local configuration. These paths are excluded from version control where appropriate.
 
 ## 07. Development and Testing
+
+Regenerate the bundled MCP Apps viewer after changing its source, then run its focused tests:
+
+```bash
+npm run build:mcp-app
+npm test -- tests/api/mcp-app.test.ts
+```
 
 Run the complete local verification pipeline:
 

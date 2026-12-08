@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!**/coverage", "!**/build", "!**/.vite", "!**/node_modules"]
+    "includes": ["**", "!**/dist", "!**/coverage", "!**/build", "!**/.vite", "!**/node_modules", "!api/mcp-app.html"]
   },
   "formatter": {
     "enabled": true,
