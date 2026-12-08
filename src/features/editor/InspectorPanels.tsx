@@ -268,6 +268,8 @@ function ExpandedContentModal({
   onApply: () => void;
 }) {
   const titleId = useId();
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -275,11 +277,20 @@ function ExpandedContentModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+  useEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (event.target === backdrop) onClose();
+    };
+    backdrop.addEventListener("mousedown", handleMouseDown);
+    return () => backdrop.removeEventListener("mousedown", handleMouseDown);
+  }, [onClose]);
+  useEffect(() => {
+    if (!html) textareaRef.current?.focus();
+  }, [html]);
   return (
-    <div
-      className="code-fullscreen-backdrop"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
+    <div ref={backdropRef} className="code-fullscreen-backdrop">
       <section
         className="code-fullscreen content-expand-modal"
         role="dialog"
@@ -319,8 +330,8 @@ function ExpandedContentModal({
             </Suspense>
           ) : (
             <textarea
+              ref={textareaRef}
               className="content-expand-textarea"
-              autoFocus
               value={value}
               onChange={(event) => onChange(event.target.value)}
               aria-label="Expanded text content"

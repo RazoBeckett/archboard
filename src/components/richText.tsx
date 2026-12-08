@@ -173,12 +173,13 @@ function sanitizeFullHtml(html: string) {
 
 function FullHtmlLabel({ html }: { html: string }) {
   const sanitized = useMemo(() => sanitizeFullHtml(html), [html]);
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: The HTML is sanitized with DOMPurify before rendering.
   return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
 export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
-  if (fullHtml) return <FullHtmlLabel html={html} />;
   const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
+  if (fullHtml) return <FullHtmlLabel html={html} />;
   return <>{nodes}</>;
 }
 

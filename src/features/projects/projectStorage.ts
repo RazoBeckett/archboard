@@ -9,8 +9,8 @@ import {
   initialNodes,
   normalizeDiagramEdges,
   normalizeDiagramNodes,
-  normalizeNodeDimensions,
   normalizeLoadedNodes,
+  normalizeNodeDimensions,
 } from "../diagram/editorModel";
 import { huffmanDecompress } from "../diagram/huffman";
 import type { EdgeData, NodeData, Project } from "../diagram/types";
