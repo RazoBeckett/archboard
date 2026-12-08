@@ -56,6 +56,10 @@ interface View {
 }
 
 const ROOT = "gradient-waves-container";
+function isClosestTarget(target: EventTarget | null): target is Element {
+  return typeof target === "object" && target !== null && "closest" in target && typeof target.closest === "function";
+}
+
 const CANVAS = "gradient-waves-canvas";
 
 const MAX_SWELLS = 4;
@@ -381,7 +385,37 @@ export default function GradientWaves({
 
   useEffect(() => {
     wakeRef.current?.();
-  });
+  }, [
+    horizon,
+    wave,
+    crest,
+    paper,
+    lightMode,
+    speed,
+    amplitude,
+    waveScale,
+    waveRatio,
+    swell,
+    turbulence,
+    tilt,
+    zoom,
+    height,
+    fogDepth,
+    relief,
+    lightAngle,
+    sheen,
+    brightness,
+    opacity,
+    grain,
+    quality,
+    intro,
+    mouseInteraction,
+    parallaxStrength,
+    mouseStrength,
+    swellOnClick,
+    paused,
+    dpr,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -676,7 +710,7 @@ export default function GradientWaves({
         return;
       }
       if (
-        event.target instanceof Element &&
+        isClosestTarget(event.target) &&
         event.target.closest('a, button, input, textarea, select, label, [role="button"]')
       ) {
         return;

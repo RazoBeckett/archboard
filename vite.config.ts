@@ -18,10 +18,11 @@ type DevApiHandler = (req: IncomingMessage, res: ServerResponse, next: () => voi
 type DevApiRequest = IncomingMessage & { method: string; url: string };
 
 function toDevApiRequest(req: IncomingMessage): DevApiRequest {
-  if (typeof req.method !== "string" || typeof req.url !== "string") {
+  const { method, url } = req;
+  if (typeof method !== "string" || typeof url !== "string") {
     throw new Error("Vite provided an incomplete incoming request.");
   }
-  return req as DevApiRequest;
+  return Object.assign(req, { method, url });
 }
 
 function registerDevApi(server: ViteDevServer, handler: DevApiHandler): void {

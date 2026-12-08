@@ -40,10 +40,77 @@ function randomValue(size = 32) {
   return encodeBase64Url(crypto.getRandomValues(new Uint8Array(size)));
 }
 
-function readJson<T>(key: string): T | null {
+function isUnknownArray(value: unknown): value is ReadonlyArray<unknown> {
+  return Array.isArray(value);
+}
+
+function isCredential(value: unknown): value is Credential {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  if (!("accessToken" in value) || typeof value.accessToken !== "string") {
+    return false;
+  }
+  if (!("refreshToken" in value) || typeof value.refreshToken !== "string") {
+    return false;
+  }
+  if (!("expiresAt" in value) || typeof value.expiresAt !== "number") {
+    return false;
+  }
+  if (!("clientId" in value) || typeof value.clientId !== "string") {
+    return false;
+  }
+  if (!("scopes" in value) || !isUnknownArray(value.scopes)) {
+    return false;
+  }
+  if (!value.scopes.every((scope) => typeof scope === "string")) {
+    return false;
+  }
+  if ("email" in value && value.email !== undefined && typeof value.email !== "string") {
+    return false;
+  }
+  return true;
+}
+
+function isRegistration(value: unknown): value is Registration {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  if (!("clientId" in value) || typeof value.clientId !== "string") {
+    return false;
+  }
+  if ("email" in value && value.email !== undefined && typeof value.email !== "string") {
+    return false;
+  }
+  return true;
+}
+
+function isPendingLogin(value: unknown): value is PendingLogin {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  if (!("clientId" in value) || typeof value.clientId !== "string") {
+    return false;
+  }
+  if (!("redirectUri" in value) || typeof value.redirectUri !== "string") {
+    return false;
+  }
+  if (!("state" in value) || typeof value.state !== "string") {
+    return false;
+  }
+  if (!("verifier" in value) || typeof value.verifier !== "string") {
+    return false;
+  }
+  if (!("nonce" in value) || typeof value.nonce !== "string") {
+    return false;
+  }
+  return true;
+}
+
+function readStored<T>(key: string, guard: (value: unknown) => value is T): T | null {
   try {
-    const value = localStorage.getItem(key);
-    return value ? (JSON.parse(value) as T) : null;
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return guard(value) ? value : null;
   } catch {
     return null;
   }
@@ -53,13 +120,14 @@ function writeJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-function readCredential() {
-  return readJson<Credential>(credentialKey);
+function readCredential(): Credential | null {
+  return readStored(credentialKey, isCredential);
 }
 
-function readPending() {
+function readPending(): PendingLogin | null {
   try {
-    return JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null") as PendingLogin | null;
+    const value: unknown = JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null");
+    return isPendingLogin(value) ? value : null;
   } catch {
     return null;
   }
@@ -72,23 +140,27 @@ function emailFromIdToken(idToken: string) {
       return "";
     }
     const normalized = payload.replaceAll("-", "+").replaceAll("_", "/");
-    const json = JSON.parse(atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4))) as { email?: unknown };
-    return typeof json.email === "string" ? json.email : "";
+    const json: unknown = JSON.parse(atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4)));
+    if (typeof json === "object" && json !== null && "email" in json && typeof json.email === "string") {
+      return json.email;
+    }
+    return "";
   } catch {
     return "";
   }
 }
 
-function readRegistration() {
-  return readJson<Registration>(registrationKey);
+function readRegistration(): Registration | null {
+  return readStored(registrationKey, isRegistration);
 }
 
 function saveCredential(credential: Credential) {
   writeJson(credentialKey, credential);
-  writeJson(registrationKey, {
-    clientId: credential.clientId,
-    ...(credential.email ? { email: credential.email } : {}),
-  });
+  const registration: Registration = { clientId: credential.clientId };
+  if (credential.email) {
+    registration.email = credential.email;
+  }
+  writeJson(registrationKey, registration);
 }
 
 async function postToken(body: URLSearchParams) {
@@ -102,7 +174,17 @@ async function postToken(body: URLSearchParams) {
     const detail = await response.text().catch(() => "");
     throw new Error(`ChatGPT sign-in failed (${response.status}). ${detail.slice(0, 240)}`);
   }
-  return (await response.json()) as Record<string, unknown>;
+  const data: unknown = await response.json();
+  if (typeof data !== "object" || data === null) {
+    return {};
+  }
+  return {
+    scope: "scope" in data ? data.scope : undefined,
+    id_token: "id_token" in data ? data.id_token : undefined,
+    access_token: "access_token" in data ? data.access_token : undefined,
+    refresh_token: "refresh_token" in data ? data.refresh_token : undefined,
+    expires_in: "expires_in" in data ? data.expires_in : undefined,
+  };
 }
 
 function stringField(value: unknown, name: string) {
@@ -234,14 +316,17 @@ export async function completeChatGPTSignIn(callbackUrl: string) {
     }
     const previous = readRegistration();
     const email = emailFromIdToken(idToken) || previous?.email;
-    saveCredential({
+    const credential: Credential = {
       accessToken,
       refreshToken,
       expiresAt: Date.now() + expiresIn * 1000 - 180_000,
       clientId,
       scopes,
-      ...(email === undefined ? {} : { email }),
-    });
+    };
+    if (email !== undefined) {
+      credential.email = email;
+    }
+    saveCredential(credential);
     localStorage.setItem(authMethodKey, "chatgpt");
     return { connected: true, email: email ?? "" };
   } finally {
@@ -329,11 +414,22 @@ export async function chatGPTModelIds() {
   if (!response.ok) {
     throw new Error(`Couldn't load ChatGPT models (${response.status}).`);
   }
-  const data = (await response.json()) as { models?: Array<{ slug?: unknown; visibility?: unknown }> };
-  const accountModels = new Set(
-    (data.models ?? [])
-      .filter((model) => model.visibility === "list" && typeof model.slug === "string")
-      .map((model) => model.slug as string),
-  );
+  const data: unknown = await response.json();
+  const rawModels = typeof data === "object" && data !== null && "models" in data ? data.models : undefined;
+  const accountModels = new Set<string>();
+  if (isUnknownArray(rawModels)) {
+    for (const model of rawModels) {
+      if (typeof model !== "object" || model === null) {
+        continue;
+      }
+      if (!("visibility" in model) || model.visibility !== "list") {
+        continue;
+      }
+      if (!("slug" in model) || typeof model.slug !== "string") {
+        continue;
+      }
+      accountModels.add(model.slug);
+    }
+  }
   return accountModels;
 }

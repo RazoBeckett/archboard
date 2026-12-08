@@ -122,7 +122,14 @@ describe("MCP complexity limits", () => {
     if (report?.type !== "text") {
       throw new Error("Expected a text repair report.");
     }
-    const { warnings } = JSON.parse(report.text);
+    const parsed: unknown = JSON.parse(report.text);
+    if (typeof parsed !== "object" || parsed === null || !("warnings" in parsed)) {
+      throw new Error("Expected a warnings array in the repair report.");
+    }
+    const warnings = parsed.warnings;
+    if (!Array.isArray(warnings)) {
+      throw new Error("Expected a warnings array in the repair report.");
+    }
     expect(warnings).toHaveLength(501);
     expect(warnings.at(-1)).toMatchObject({ code: "warnings_truncated" });
   });

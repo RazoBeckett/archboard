@@ -1,7 +1,7 @@
 import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 import { marked } from "marked";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, DragEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
 
 import { RichMarkdown } from "../../components/richText";
 
@@ -184,13 +184,26 @@ function partKey(part: ChatPart): string {
   }
 }
 
+type ChatDropEvent = {
+  preventDefault: () => void;
+  dataTransfer: DataTransfer;
+};
+
+const toolLabels = {
+  read_diagram: "Read diagram",
+  edit_diagram: "Edited diagram",
+  look_diagram: "Viewed diagram",
+} as const;
+
 function toolLabel(name: string) {
-  const labels: Record<string, string> = {
-    read_diagram: "Read diagram",
-    edit_diagram: "Edited diagram",
-    look_diagram: "Viewed diagram",
-  };
-  return labels[name] ?? `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
+  switch (name) {
+    case "read_diagram":
+    case "edit_diagram":
+    case "look_diagram":
+      return toolLabels[name];
+    default:
+      return `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
+  }
 }
 
 function MessageParts({ parts }: { parts: Array<ChatPart> }) {
@@ -287,6 +300,13 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
   );
 }
 
+function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+}
+
 const starterPrompts = [
   "Explain this architecture",
   "Find duplicate or disconnected shapes",
@@ -351,14 +371,17 @@ export function AssistantChat({
         continue;
       }
       const textContent = isText ? await file.text() : undefined;
-      next.push({
+      const attachment: ChatAttachment = {
         id: crypto.randomUUID(),
         name: file.name,
         mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
         size: file.size,
         dataUrl,
-        ...(textContent !== undefined ? { textContent } : {}),
-      });
+      };
+      if (textContent !== undefined) {
+        attachment.textContent = textContent;
+      }
+      next.push(attachment);
     }
     if (next.length) {
       onAttachmentsChange([...attachments, ...next]);
@@ -372,7 +395,7 @@ export function AssistantChat({
     }
     event.currentTarget.value = "";
   };
-  const onDrop = (event: DragEvent) => {
+  const onDrop = (event: ChatDropEvent) => {
     event.preventDefault();
     setDragActive(false);
     void handleFiles(event.dataTransfer.files);
@@ -393,10 +416,11 @@ export function AssistantChat({
       }
     };
     const onDropDocument = (event: globalThis.DragEvent) => {
-      if (!event.dataTransfer?.types.includes("Files")) {
+      const dataTransfer = event.dataTransfer;
+      if (!dataTransfer?.types.includes("Files")) {
         return;
       }
-      onDropRef.current(event as unknown as DragEvent);
+      onDropRef.current({ preventDefault: () => event.preventDefault(), dataTransfer });
     };
     document.addEventListener("dragenter", onDragEnter);
     document.addEventListener("dragover", onDragOver);
@@ -413,12 +437,6 @@ export function AssistantChat({
       return;
     }
     onSend(input, attachments);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
   };
 
   const suggestions = messages.length === 0 ? starterPrompts : followUpPrompts;
@@ -518,7 +536,7 @@ export function AssistantChat({
             placeholder="Message the assistant…"
             value={input}
             onChange={(event) => onInputChange(event.target.value)}
-            onKeyDown={onKeyDown}
+            onKeyDown={onComposerKeyDown}
             rows={1}
           />
           <div className="assistant-compose-actions">

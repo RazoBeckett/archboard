@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import type { AssistantProvider } from "./assistantAgent";
 
-type AssistantModule = typeof import("./assistantAgent");
+const loadAssistantAgent = () => import("./assistantAgent");
+type AssistantModule = Awaited<ReturnType<typeof loadAssistantAgent>>;
 type Selection = { provider: AssistantProvider; model: string };
 
 const providers: Array<AssistantProvider> = ["openai"];
@@ -15,6 +16,22 @@ const chatGPTCallbackStatusPath = "/__archboard/chatgpt-callback";
 
 function isLocalHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function originOf(value: string): string | null {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+function stateOf(value: string): string | null {
+  try {
+    return new URL(value).searchParams.get("state");
+  } catch {
+    return null;
+  }
 }
 
 async function callbackHelperAt(url: string) {
@@ -29,15 +46,19 @@ async function callbackHelperAt(url: string) {
     if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) {
       return "";
     }
-    const data = (await response.json()) as { available?: unknown; redirectUri?: unknown };
-    if (data.available !== true || typeof data.redirectUri !== "string") {
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null || !("available" in data) || data.available !== true) {
       return "";
     }
-    const redirect = new URL(data.redirectUri);
+    const redirectUri = "redirectUri" in data ? data.redirectUri : undefined;
+    if (typeof redirectUri !== "string") {
+      return "";
+    }
+    const redirect = new URL(redirectUri);
     if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") {
       return "";
     }
-    return data.redirectUri;
+    return redirectUri;
   } catch {
     return "";
   } finally {
@@ -124,7 +145,7 @@ export function AssistantSettings({
     setError("");
     void (async () => {
       try {
-        const module = await import("./assistantAgent");
+        const module = await loadAssistantAgent();
         if (cancelled) {
           return;
         }
@@ -133,12 +154,11 @@ export function AssistantSettings({
         for (const provider of providers) {
           lists[provider] = module.availableAssistantModels(provider);
         }
-        const defaults = Object.fromEntries(
-          providers.map((provider) => {
-            const stored = module.savedAssistantModel(provider);
-            return [provider, lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider)];
-          }),
-        ) as Record<AssistantProvider, string>;
+        const defaults = emptyDrafts();
+        for (const provider of providers) {
+          const stored = module.savedAssistantModel(provider);
+          defaults[provider] = lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider);
+        }
         const connection = module.chatGPTConnection();
         const method = module.openAIAuthMethod();
         let openAIModels = lists.openai;
@@ -165,13 +185,13 @@ export function AssistantSettings({
           return;
         }
         const nextModels = { ...lists, openai: openAIModels };
+        const nextSavedKeys = emptyKeys();
+        for (const provider of providers) {
+          nextSavedKeys[provider] = Boolean(module.savedAssistantKey(provider));
+        }
         setModels(nextModels);
         setModelByProvider(defaults);
-        setSavedKeys(
-          Object.fromEntries(
-            providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))]),
-          ) as Record<AssistantProvider, boolean>,
-        );
+        setSavedKeys(nextSavedKeys);
         setChatGPTConnected(connection.connected);
         setChatGPTEmail(connection.email);
         setAuthMethod(method);
@@ -312,12 +332,13 @@ export function AssistantSettings({
         if (!response.ok) {
           return;
         }
-        const data = (await response.json()) as { callback?: unknown };
-        const callback = data.callback as { url?: unknown } | null;
-        if (cancelled || !callback || typeof callback.url !== "string") {
+        const data: unknown = await response.json();
+        const callback = typeof data === "object" && data !== null && "callback" in data ? data.callback : undefined;
+        const url = typeof callback === "object" && callback !== null && "url" in callback ? callback.url : undefined;
+        if (cancelled || typeof url !== "string") {
           return;
         }
-        applyCallbackRef.current(callback.url);
+        applyCallbackRef.current(url);
       } catch {
         /* transient polling failures are retried on the next tick */
       }
@@ -338,20 +359,20 @@ export function AssistantSettings({
       if (!target) {
         return;
       }
-      let origin = "";
-      try {
-        origin = new URL(target).origin;
-      } catch {
+      const origin = originOf(target);
+      if (origin === null) {
         return;
       }
       if (event.origin !== origin) {
         return;
       }
-      const data = event.data as { type?: unknown; url?: unknown } | null;
-      if (data?.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") {
+      const data: unknown = event.data;
+      const type = typeof data === "object" && data !== null && "type" in data ? data.type : undefined;
+      const url = typeof data === "object" && data !== null && "url" in data ? data.url : undefined;
+      if (type !== "archboard-chatgpt-callback" || typeof url !== "string") {
         return;
       }
-      applyCallbackRef.current(data.url);
+      applyCallbackRef.current(url);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -372,10 +393,8 @@ export function AssistantSettings({
     if (!pendingStateRef.current) {
       return;
     }
-    let state = "";
-    try {
-      state = new URL(redirectUrl).searchParams.get("state") ?? "";
-    } catch {
+    const state = stateOf(redirectUrl);
+    if (state === null) {
       return;
     }
     if (state !== pendingStateRef.current || redirectUrl === handledCallbackRef.current) {
@@ -387,7 +406,7 @@ export function AssistantSettings({
     setFlowNotice("Finishing sign-in…");
     setWaitingForBrowser(false);
     try {
-      const module = moduleRef.current ?? (await import("./assistantAgent"));
+      const module = moduleRef.current ?? (await loadAssistantAgent());
       moduleRef.current = module;
       const result = await module.completeChatGPTSignIn(redirectUrl);
       popupRef.current?.close();
@@ -433,7 +452,7 @@ export function AssistantSettings({
     setError("");
     setFlowNotice("");
     try {
-      const module = moduleRef.current ?? (await import("./assistantAgent"));
+      const module = moduleRef.current ?? (await loadAssistantAgent());
       moduleRef.current = module;
       const discoveredRedirect = helperRedirectRef.current || (await discoverChatGPTCallbackHelper());
       if (discoveredRedirect && !helperRedirectRef.current) {
@@ -671,8 +690,9 @@ export function AssistantSettings({
                             "If the sign-in window was blocked, approve access and use the redirect URL below as a fallback."
                           ) : (
                             <>
-                              After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't
-                              load. That's expected — copy the full URL from its address bar, then paste it below.
+                              After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that
+                              can&apos;t load. That&apos;s expected — copy the full URL from its address bar, then paste
+                              it below.
                             </>
                           )}
                         </p>

@@ -16,8 +16,9 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
-import type * as React from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from "react";
+import { z } from "zod";
 
 import { layerShapeIcons } from "../diagram/diagramNodes";
 import {
@@ -32,7 +33,7 @@ import { FontPicker } from "./FontPicker";
 import { iconCategories, iconManifest, inferIconCategory } from "./iconStore";
 import type { StoreIcon } from "./iconStore";
 
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   const labelId = useId();
   const control = isValidElement<{ "aria-labelledby"?: string }>(children)
     ? cloneElement(children, { "aria-labelledby": labelId })
@@ -143,7 +144,7 @@ export function ColorPicker({
       // Sampling is cancelled when the browser rejects the picker promise.
     }
   };
-  const setFromPointer = (event: React.PointerEvent<HTMLDivElement>, mode: "sv" | "hue" | "alpha") => {
+  const setFromPointer = (event: ReactPointerEvent<HTMLDivElement>, mode: "sv" | "hue" | "alpha") => {
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     if (mode === "sv") {
@@ -269,7 +270,7 @@ export function ColorPicker({
 type ImageAssetKey = "imageAssetId" | "imageAssetName" | "imageAssetSource";
 const imageAssetKeys: ReadonlyArray<ImageAssetKey> = ["imageAssetId", "imageAssetName", "imageAssetSource"];
 export type NodeUpdate = (
-  patch: Partial<NodeData> & { style?: React.CSSProperties },
+  patch: Partial<NodeData> & { style?: CSSProperties },
   clear?: ReadonlyArray<ImageAssetKey>,
 ) => void;
 export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
@@ -564,6 +565,56 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
     </div>
   );
 }
+const iconSearchSchema = z.object({ icons: z.array(z.string()) });
+
+const iconifyCollectionSchema = z.object({
+  width: z.number().optional(),
+  height: z.number().optional(),
+  icons: z
+    .record(
+      z.string(),
+      z.object({
+        body: z.string(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+        left: z.number().optional(),
+        top: z.number().optional(),
+      }),
+    )
+    .optional(),
+});
+
+type IconifyCollection = z.infer<typeof iconifyCollectionSchema>;
+
+type IconifyCollectionData = {
+  width?: number;
+  height?: number;
+  icons: NonNullable<IconifyCollection["icons"]>;
+};
+
+function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+function iconSearchResult(value: unknown): Array<string> {
+  const parsed = iconSearchSchema.safeParse(value);
+  return parsed.success ? parsed.data.icons : [];
+}
+
+function iconifyCollection(value: unknown): IconifyCollectionData {
+  const parsed = iconifyCollectionSchema.safeParse(value);
+  const collection: IconifyCollectionData = {
+    icons: parsed.success ? (parsed.data.icons ?? {}) : {},
+  };
+  if (parsed.success && parsed.data.width !== undefined) {
+    collection.width = parsed.data.width;
+  }
+  if (parsed.success && parsed.data.height !== undefined) {
+    collection.height = parsed.data.height;
+  }
+  return collection;
+}
+
 export function IconStoreCard({
   icon,
   selected,
@@ -630,11 +681,11 @@ export function IconStoreModal({
           if (!response.ok) {
             throw new Error("Icon search failed");
           }
-          return response.json() as Promise<{ icons?: Array<string> }>;
+          return iconSearchResult(await response.json());
         })
-        .then((result) =>
+        .then((ids) =>
           setRemoteIcons(
-            (result.icons ?? []).map((id) => {
+            ids.map((id) => {
               const separator = id.indexOf(":");
               const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
               const name = separator > 0 ? id.slice(separator + 1) : id;
@@ -652,8 +703,8 @@ export function IconStoreModal({
             }),
           ),
         )
-        .catch((error) => {
-          if (error.name !== "AbortError") {
+        .catch((error: unknown) => {
+          if (!isAbortError(error)) {
             setRemoteIcons([]);
             setRemoteError("Store search is unavailable. Try again or use the curated results.");
           }
@@ -706,15 +757,10 @@ export function IconStoreModal({
         if (!response.ok) {
           throw new Error("Icon collection failed");
         }
-        const data = (await response.json()) as {
-          prefix?: string;
-          width?: number;
-          height?: number;
-          icons?: Record<string, { body: string; width?: number; height?: number; left?: number; top?: number }>;
-        };
+        const data = iconifyCollection(await response.json());
         return icons.map((icon) => {
           const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
-          const item = data.icons?.[name];
+          const item = data.icons[name];
           if (!item) {
             throw new Error(`Missing icon ${name}`);
           }
@@ -1164,19 +1210,20 @@ export function AppearancePanel({
     </div>
   );
 }
+function swatchStyle(theme: Theme): CSSProperties {
+  const style: CSSProperties = { borderColor: theme.border, color: theme.text };
+  if (theme.fill !== "transparent") {
+    style.background = theme.fill;
+  }
+  return style;
+}
+
 export function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
   return (
     <div className="theme-grid">
       {themes.map((t) => (
         <button type="button" className="theme-swatch" key={t.name} onClick={() => apply(t)}>
-          <span
-            className={t.fill === "transparent" ? "is-transparent" : ""}
-            style={{
-              ...(t.fill === "transparent" ? {} : { background: t.fill }),
-              borderColor: t.border,
-              color: t.text,
-            }}
-          />
+          <span className={t.fill === "transparent" ? "is-transparent" : ""} style={swatchStyle(t)} />
           <small>{t.name}</small>
         </button>
       ))}
@@ -1423,6 +1470,13 @@ export function ConnectorPanel({
   );
 }
 
+function cleanLabel(value?: string) {
+  return (value ?? "")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+}
+
 export function LayerView({
   nodes,
   edges,
@@ -1442,11 +1496,6 @@ export function LayerView({
     .filter((node) => !node.parentId)
     .slice()
     .reverse();
-  const cleanLabel = (value?: string) =>
-    (value ?? "")
-      .replaceAll(/<[^>]+>/g, "")
-      .replaceAll(/\s+/g, " ")
-      .trim();
   const nodeName = (id: string) => cleanLabel(nodes.find((node) => node.id === id)?.data.label) || id;
   const visibleOrder = () => {
     const order: Array<string> = [];
@@ -1469,10 +1518,10 @@ export function LayerView({
     }
     return order;
   };
-  const selectRow = (event: Pick<React.MouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
+  const selectRow = (event: Pick<ReactMouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
     select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey, order: visibleOrder() });
   };
-  const renderLayer = (node: Node<NodeData>): React.ReactNode => {
+  const renderLayer = (node: Node<NodeData>): ReactNode => {
     const children = nodes
       .filter((child) => child.parentId === node.id)
       .slice()

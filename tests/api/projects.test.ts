@@ -1,7 +1,11 @@
+import type { DatabaseSync as DatabaseSyncCtor } from "node:sqlite";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as db from "../../api/db.js";
 import handler from "../../api/projects.js";
+
+type NodeSqliteModule = { DatabaseSync: typeof DatabaseSyncCtor };
 
 vi.mock("../../api/env.js", () => ({
   isDev: true,
@@ -12,7 +16,7 @@ vi.mock("../../api/env.js", () => ({
 }));
 
 vi.mock("node:sqlite", async (importOriginal) => {
-  const { DatabaseSync } = await importOriginal<typeof import("node:sqlite")>();
+  const { DatabaseSync } = await importOriginal<NodeSqliteModule>();
   return {
     DatabaseSync: class extends DatabaseSync {
       constructor() {

@@ -164,7 +164,9 @@ function App() {
     const deadline = <T,>(promise: Promise<T>, timeoutMs = 12_000) =>
       Promise.race([
         promise,
-        new Promise<T>((_, reject) => window.setTimeout(() => reject(new Error("Project sync timed out.")), timeoutMs)),
+        new Promise<T>((_, reject) => {
+          window.setTimeout(() => reject(new Error("Project sync timed out.")), timeoutMs);
+        }),
       ]);
     void (async () => {
       try {
