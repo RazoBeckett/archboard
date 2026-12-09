@@ -964,13 +964,24 @@ function embeddedResource(uri: string, mimeType: string, content: { text: string
   return { type: "resource", resource: { uri, mimeType, ...content } };
 }
 
-function exportResources(diagram: Diagram, svg: string): ToolContent[] {
-  return [
+function exportResources(
+  diagram: Diagram,
+  svg: string,
+  raster?: { filename: string; mimeType: string; bytes: Uint8Array },
+): ToolContent[] {
+  const resources: ToolContent[] = [
     embeddedResource("file:///archboard-diagram.svg", "image/svg+xml", { text: svg }),
     embeddedResource("file:///archboard-diagram.json", "application/json", {
       text: `${JSON.stringify(diagram, null, 2)}\n`,
     }),
   ];
+  if (raster)
+    resources.unshift(
+      embeddedResource(`file:///${raster.filename}`, raster.mimeType, {
+        blob: Buffer.from(raster.bytes).toString("base64"),
+      }),
+    );
+  return resources;
 }
 
 function renderText(
@@ -1076,12 +1087,17 @@ export async function renderArchitectureDiagram(
     await ensureBundledFonts();
     const rasterScale = maximumRasterScale(width, height);
     const rasterSvg = rasterScale === 1 ? svg : renderSvg(normalized, items, geometry, canvas, rasterScale);
-    const raster = sharp(Buffer.from(rasterSvg), { limitInputPixels: MAX_RASTER_PIXELS });
-    const bytes = await (format === "jpg"
-      ? raster.jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
-      : raster.png({ compressionLevel: 9, adaptiveFiltering: true })
-    ).toBuffer();
-    const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, bytes) : undefined;
+    const renderRaster = async (source: string): Promise<Buffer> => {
+      const raster = sharp(Buffer.from(source), { limitInputPixels: MAX_RASTER_PIXELS });
+      return (
+        format === "jpg"
+          ? raster.jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
+          : raster.png({ compressionLevel: 9, adaptiveFiltering: true })
+      ).toBuffer();
+    };
+    const previewBytes = await renderRaster(svg);
+    const downloadBytes = rasterScale === 1 ? previewBytes : await renderRaster(rasterSvg);
+    const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, downloadBytes) : undefined;
     const rasterMetadata = {
       ...metadata,
       pixelWidth: Math.floor(width * rasterScale),
@@ -1092,14 +1108,18 @@ export async function renderArchitectureDiagram(
       return { content: [jsonText({ ...rasterMetadata, path })] };
     const image = {
       type: "image" as const,
-      data: bytes.toString("base64"),
+      data: previewBytes.toString("base64"),
       mimeType: format === "jpg" ? "image/jpeg" : "image/png",
     };
     return {
       content: [
         jsonText(path ? { ...rasterMetadata, path } : rasterMetadata),
         image,
-        ...exportResources(normalized, svg),
+        ...exportResources(normalized, svg, {
+          filename: format === "jpg" ? "archboard-diagram.jpg" : "archboard-diagram.png",
+          mimeType: format === "jpg" ? "image/jpeg" : "image/png",
+          bytes: downloadBytes,
+        }),
       ],
     };
   } catch (error) {

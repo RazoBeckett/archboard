@@ -181,13 +181,13 @@ function imageState(content: readonly unknown[]): ViewState {
   if (!downloadInfo) return { status: "error", message: "The tool returned an unsupported image format." };
   try {
     atob(image.data);
+    const assets = resourceAssets(content);
+    if (!assets.some((asset) => asset.mimeType === downloadInfo.mimeType))
+      assets.unshift({ filename: downloadInfo.filename, mimeType: downloadInfo.mimeType, blob: image.data });
     return {
       status: "ready",
       dataUrl: `data:${image.mimeType};base64,${image.data}`,
-      assets: [
-        { filename: downloadInfo.filename, mimeType: downloadInfo.mimeType, blob: image.data },
-        ...resourceAssets(content),
-      ],
+      assets,
     };
   } catch {
     return { status: "error", message: "The tool returned a malformed image payload." };

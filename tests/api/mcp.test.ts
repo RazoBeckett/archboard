@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import handler, { loadCanonicalSkill, renderArchitectureDiagram } from "../../api/mcp.js";
 
@@ -149,9 +150,14 @@ describe("MCP contract and artifacts", () => {
       format: "png",
     });
     const resources = result.content.filter((item) => item.type === "resource");
-    expect(resources).toHaveLength(2);
+    expect(resources).toHaveLength(3);
+    const png = resources.find((item) => item.type === "resource" && item.resource.mimeType === "image/png");
     const svg = resources.find((item) => item.type === "resource" && item.resource.mimeType === "image/svg+xml");
     const json = resources.find((item) => item.type === "resource" && item.resource.mimeType === "application/json");
+    expect(png).toMatchObject({
+      type: "resource",
+      resource: { uri: "file:///archboard-diagram.png", mimeType: "image/png", blob: expect.any(String) },
+    });
     expect(svg).toMatchObject({
       type: "resource",
       resource: {
@@ -166,6 +172,15 @@ describe("MCP contract and artifacts", () => {
     });
     if (json?.type !== "resource" || !("text" in json.resource)) throw new Error("Expected JSON export text.");
     expect(JSON.parse(json.resource.text)).toEqual(validDiagram);
+    if (png?.type !== "resource" || !("blob" in png.resource)) throw new Error("Expected PNG export bytes.");
+    const image = result.content.find((item) => item.type === "image");
+    if (image?.type !== "image") throw new Error("Expected PNG preview.");
+    const [previewMetadata, downloadMetadata] = await Promise.all([
+      sharp(Buffer.from(image.data, "base64")).metadata(),
+      sharp(Buffer.from(png.resource.blob, "base64")).metadata(),
+    ]);
+    expect(previewMetadata).toMatchObject({ width: 816, height: 576 });
+    expect(downloadMetadata).toMatchObject({ width: 3264, height: 2304 });
   });
 
   it("rasterizes bundled-font text into pixels", async () => {
