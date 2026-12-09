@@ -16,8 +16,10 @@ import {
   Waypoints,
   X,
 } from "lucide-react";
-import type * as React from "react";
+import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from "react";
+import { z } from "zod";
+
 import { layerShapeIcons } from "../diagram/diagramNodes";
 import {
   connectionPointCount,
@@ -28,12 +30,13 @@ import {
 } from "../diagram/editorModel";
 import type { EdgeData, NodeData, Theme } from "../diagram/types";
 import { FontPicker } from "./FontPicker";
-import { iconCategories, iconManifest, inferIconCategory, type StoreIcon } from "./iconStore";
+import { iconCategories, iconManifest, inferIconCategory } from "./iconStore";
+import type { StoreIcon } from "./iconStore";
 
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   const labelId = useId();
-  const control = isValidElement(children)
-    ? cloneElement(children as React.ReactElement<{ "aria-labelledby"?: string }>, { "aria-labelledby": labelId })
+  const control = isValidElement<{ "aria-labelledby"?: string }>(children)
+    ? cloneElement(children, { "aria-labelledby": labelId })
     : children;
   return (
     <div className="field">
@@ -44,14 +47,16 @@ export function Field({ label, children }: { label: string; children: React.Reac
 }
 function hexToHsv(value: string | undefined) {
   const hex = (value || "#FFFFFF").replace("#", "").padEnd(6, "0");
-  const r = parseInt(hex.slice(0, 2), 16) / 255;
-  const g = parseInt(hex.slice(2, 4), 16) / 255;
-  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const r = Number.parseInt(hex.slice(0, 2), 16) / 255;
+  const g = Number.parseInt(hex.slice(2, 4), 16) / 255;
+  const b = Number.parseInt(hex.slice(4, 6), 16) / 255;
   const max = Math.max(r, g, b),
     min = Math.min(r, g, b),
     delta = max - min;
   let h = 0;
-  if (delta) h = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  if (delta) {
+    h = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  }
   return { h: (h * 60 + 360) % 360, s: max ? (delta / max) * 100 : 0, v: max * 100 };
 }
 function hsvToHex(h: number, s: number, v: number) {
@@ -80,9 +85,11 @@ function hsvToHex(h: number, s: number, v: number) {
     .toUpperCase()}`;
 }
 function rgba(hex: string | undefined, opacity = 100) {
-  if (hex === "transparent") return "transparent";
+  if (hex === "transparent") {
+    return "transparent";
+  }
   const clean = (hex || "#000000").replace("#", "").padEnd(6, "0");
-  return `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
+  return `rgba(${Number.parseInt(clean.slice(0, 2), 16)}, ${Number.parseInt(clean.slice(2, 4), 16)}, ${Number.parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
 }
 export function ColorPicker({
   value,
@@ -99,15 +106,25 @@ export function ColorPicker({
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
   const [hsv, setHsv] = useState(() => hexToHsv(value === "transparent" ? "#FFFFFF" : value));
   const [alpha, setAlpha] = useState(opacity);
+  const [previousValue, setPreviousValue] = useState(value);
+  const [previousOpacity, setPreviousOpacity] = useState(opacity);
+  if (value !== previousValue) {
+    setPreviousValue(value);
+    setHsv(hexToHsv(value === "transparent" ? "#FFFFFF" : value));
+  }
+  if (opacity !== previousOpacity) {
+    setPreviousOpacity(opacity);
+    setAlpha(opacity);
+  }
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setHsv(hexToHsv(value === "transparent" ? "#FFFFFF" : value));
-    setAlpha(opacity);
-  }, [value, opacity]);
-  useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as unknown as globalThis.Node)) setOpen(false);
+      if (!root.current || !event.composedPath().includes(root.current)) {
+        setOpen(false);
+      }
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
@@ -121,7 +138,9 @@ export function ColorPicker({
   const sampleColor = async () => {
     const EyeDropperApi = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } })
       .EyeDropper;
-    if (!EyeDropperApi) return;
+    if (!EyeDropperApi) {
+      return;
+    }
     try {
       const result = await new EyeDropperApi().open();
       const nextColor = result.sRGBHex.toUpperCase();
@@ -131,13 +150,16 @@ export function ColorPicker({
       // Sampling is cancelled when the browser rejects the picker promise.
     }
   };
-  const setFromPointer = (event: React.PointerEvent<HTMLDivElement>, mode: "sv" | "hue" | "alpha") => {
+  const setFromPointer = (event: ReactPointerEvent<HTMLDivElement>, mode: "sv" | "hue" | "alpha") => {
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    if (mode === "sv")
+    if (mode === "sv") {
       update({ s: ratio * 100, v: 100 - Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * 100 });
-    else if (mode === "hue") update({ h: ratio * 360 });
-    else update({}, ratio * 100);
+    } else if (mode === "hue") {
+      update({ h: ratio * 360 });
+    } else {
+      update({}, ratio * 100);
+    }
   };
   const togglePicker = () => {
     if (!open && root.current) {
@@ -174,7 +196,9 @@ export function ColorPicker({
               setFromPointer(event, "sv");
             }}
             onPointerMove={(event) => {
-              if (event.buttons) setFromPointer(event, "sv");
+              if (event.buttons) {
+                setFromPointer(event, "sv");
+              }
             }}
           >
             <span className="color-picker-handle" style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%` }} />
@@ -196,7 +220,9 @@ export function ColorPicker({
                 setFromPointer(event, "hue");
               }}
               onPointerMove={(event) => {
-                if (event.buttons) setFromPointer(event, "hue");
+                if (event.buttons) {
+                  setFromPointer(event, "hue");
+                }
               }}
             >
               <span className="color-picker-handle" style={{ left: `${hsv.h / 3.6}%` }} />
@@ -209,7 +235,9 @@ export function ColorPicker({
               setFromPointer(event, "alpha");
             }}
             onPointerMove={(event) => {
-              if (event.buttons) setFromPointer(event, "alpha");
+              if (event.buttons) {
+                setFromPointer(event, "alpha");
+              }
             }}
           >
             <span style={{ background: rgba(hsvToHex(hsv.h, hsv.s, hsv.v), alpha) }} />
@@ -246,10 +274,10 @@ export function ColorPicker({
   );
 }
 type ImageAssetKey = "imageAssetId" | "imageAssetName" | "imageAssetSource";
-const imageAssetKeys: readonly ImageAssetKey[] = ["imageAssetId", "imageAssetName", "imageAssetSource"];
+const imageAssetKeys: ReadonlyArray<ImageAssetKey> = ["imageAssetId", "imageAssetName", "imageAssetSource"];
 export type NodeUpdate = (
-  patch: Partial<NodeData> & { style?: React.CSSProperties },
-  clear?: readonly ImageAssetKey[],
+  patch: Partial<NodeData> & { style?: CSSProperties },
+  clear?: ReadonlyArray<ImageAssetKey>,
 ) => void;
 export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
   const [html, setHtml] = useState(data.html);
@@ -292,7 +320,7 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           },
           ["imageAssetSource"],
         );
-      } else
+      } else {
         update(
           {
             imageUrl: result,
@@ -302,6 +330,7 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           },
           ["imageAssetSource"],
         );
+      }
     };
     reader.onerror = () => setUploadError("The image could not be read.");
     reader.readAsDataURL(file);
@@ -315,7 +344,11 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           className={!html ? "active" : ""}
           onClick={() => {
             setHtml(false);
-            update({ html: false, ...(data.kind === "line" ? { lineLabelHtml: false } : {}) });
+            const patch: Partial<NodeData> = { html: false };
+            if (data.kind === "line") {
+              patch.lineLabelHtml = false;
+            }
+            update(patch);
           }}
         >
           Text
@@ -325,7 +358,11 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
           className={html ? "active" : ""}
           onClick={() => {
             setHtml(true);
-            update({ html: true, ...(data.kind === "line" ? { lineLabelHtml: true } : {}) });
+            const patch: Partial<NodeData> = { html: true };
+            if (data.kind === "line") {
+              patch.lineLabelHtml = true;
+            }
+            update(patch);
           }}
         >
           HTML source
@@ -351,7 +388,9 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
                 hidden
                 onChange={(event) => {
                   const file = event.target.files?.[0];
-                  if (file) void uploadImage(file);
+                  if (file) {
+                    void uploadImage(file);
+                  }
                   event.currentTarget.value = "";
                 }}
               />
@@ -392,7 +431,9 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
                 value={data.imagePosition ?? "left"}
                 onChange={(event) => {
                   const imagePosition = event.target.value;
-                  if (isOption(imagePosition, "left", "right", "top", "bottom", "center")) update({ imagePosition });
+                  if (isOption(imagePosition, "left", "right", "top", "bottom", "center")) {
+                    update({ imagePosition });
+                  }
                 }}
               >
                 <option value="left">Left</option>
@@ -407,7 +448,9 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
                 value={data.imageFit ?? "contain"}
                 onChange={(event) => {
                   const imageFit = event.target.value;
-                  if (isOption(imageFit, "contain", "cover", "fill")) update({ imageFit });
+                  if (isOption(imageFit, "contain", "cover", "fill")) {
+                    update({ imageFit });
+                  }
                 }}
               >
                 <option value="contain">Contain</option>
@@ -528,6 +571,56 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
     </div>
   );
 }
+const iconSearchSchema = z.object({ icons: z.array(z.string()) });
+
+const iconifyCollectionSchema = z.object({
+  width: z.number().optional(),
+  height: z.number().optional(),
+  icons: z
+    .record(
+      z.string(),
+      z.object({
+        body: z.string(),
+        width: z.number().optional(),
+        height: z.number().optional(),
+        left: z.number().optional(),
+        top: z.number().optional(),
+      }),
+    )
+    .optional(),
+});
+
+type IconifyCollection = z.infer<typeof iconifyCollectionSchema>;
+
+type IconifyCollectionData = {
+  width?: number;
+  height?: number;
+  icons: NonNullable<IconifyCollection["icons"]>;
+};
+
+function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+function iconSearchResult(value: unknown): Array<string> {
+  const parsed = iconSearchSchema.safeParse(value);
+  return parsed.success ? parsed.data.icons : [];
+}
+
+function iconifyCollection(value: unknown): IconifyCollectionData {
+  const parsed = iconifyCollectionSchema.safeParse(value);
+  const collection: IconifyCollectionData = {
+    icons: parsed.success ? (parsed.data.icons ?? {}) : {},
+  };
+  if (parsed.success && parsed.data.width !== undefined) {
+    collection.width = parsed.data.width;
+  }
+  if (parsed.success && parsed.data.height !== undefined) {
+    collection.height = parsed.data.height;
+  }
+  return collection;
+}
+
 export function IconStoreCard({
   icon,
   selected,
@@ -557,6 +650,8 @@ export function IconStoreCard({
     </button>
   );
 }
+const EMPTY_STORE_ICONS: Array<StoreIcon> = [];
+
 export function IconStoreModal({
   selectedId,
   onClose,
@@ -570,33 +665,38 @@ export function IconStoreModal({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [visibleCount, setVisibleCount] = useState(24);
-  const [remoteIcons, setRemoteIcons] = useState<StoreIcon[]>([]);
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteError, setRemoteError] = useState("");
+  const [remote, setRemote] = useState<{
+    term: string;
+    icons: Array<StoreIcon>;
+    loading: boolean;
+    error: string;
+  }>({ term: "", icons: [], loading: false, error: "" });
   const [assetSvgs, setAssetSvgs] = useState<Record<string, string>>({});
-  const [assetFailures, setAssetFailures] = useState<string[]>([]);
+  const [assetFailures, setAssetFailures] = useState<Array<string>>([]);
   useEffect(() => {
     const term = query.trim();
     if (term.length < 2) {
-      setRemoteIcons([]);
-      setRemoteError("");
-      setRemoteLoading(false);
       return;
     }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      setRemoteLoading(true);
-      setRemoteError("");
+      setRemote((current) => ({ ...current, term, loading: true, error: "" }));
       fetch(`https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`, {
         signal: controller.signal,
       })
         .then(async (response) => {
-          if (!response.ok) throw new Error("Icon search failed");
-          return response.json() as Promise<{ icons?: string[] }>;
+          if (!response.ok) {
+            throw new Error("Icon search failed");
+          }
+          return iconSearchResult(await response.json());
         })
-        .then((result) =>
-          setRemoteIcons(
-            (result.icons ?? []).map((id) => {
+        .then((ids) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setRemote({
+            term,
+            icons: ids.map((id) => {
               const separator = id.indexOf(":");
               const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
               const name = separator > 0 ? id.slice(separator + 1) : id;
@@ -612,16 +712,24 @@ export function IconStoreModal({
                 url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
               };
             }),
-          ),
-        )
-        .catch((error) => {
-          if (error.name !== "AbortError") {
-            setRemoteIcons([]);
-            setRemoteError("Store search is unavailable. Try again or use the curated results.");
+            loading: false,
+            error: "",
+          });
+        })
+        .catch((error: unknown) => {
+          if (!isAbortError(error) && !controller.signal.aborted) {
+            setRemote({
+              term,
+              icons: [],
+              loading: false,
+              error: "Store search is unavailable. Try again or use the curated results.",
+            });
           }
         })
         .finally(() => {
-          if (!controller.signal.aborted) setRemoteLoading(false);
+          if (!controller.signal.aborted) {
+            setRemote((current) => ({ ...current, loading: false }));
+          }
         });
     }, 260);
     return () => {
@@ -629,6 +737,11 @@ export function IconStoreModal({
       controller.abort();
     };
   }, [query]);
+  const currentTerm = query.trim();
+  const remoteMatches = remote.term === currentTerm;
+  const remoteIcons = remoteMatches ? remote.icons : EMPTY_STORE_ICONS;
+  const remoteLoading = remoteMatches && remote.loading;
+  const remoteError = remoteMatches ? remote.error : "";
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const local = iconManifest.filter(
@@ -645,13 +758,17 @@ export function IconStoreModal({
   const visible = filtered.slice(0, visibleCount);
   useEffect(() => {
     const iconifyIcons = visible.filter((icon) => icon.source === "iconify" && !assetSvgs[icon.id]);
-    const groups = new Map<string, StoreIcon[]>();
+    const groups = new Map<string, Array<StoreIcon>>();
     iconifyIcons.forEach((icon) => {
       const parts = icon.id.slice("iconify:".length).split(":");
       const prefix = parts.shift();
-      if (prefix) groups.set(prefix, [...(groups.get(prefix) ?? []), icon]);
+      if (prefix) {
+        groups.set(prefix, [...(groups.get(prefix) ?? []), icon]);
+      }
     });
-    if (!groups.size) return;
+    if (!groups.size) {
+      return;
+    }
     let cancelled = false;
     Promise.all(
       [...groups.entries()].map(async ([prefix, icons]) => {
@@ -659,17 +776,16 @@ export function IconStoreModal({
         const response = await fetch(
           `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${names.sort().map(encodeURIComponent).join(",")}`,
         );
-        if (!response.ok) throw new Error("Icon collection failed");
-        const data = (await response.json()) as {
-          prefix?: string;
-          width?: number;
-          height?: number;
-          icons?: Record<string, { body: string; width?: number; height?: number; left?: number; top?: number }>;
-        };
+        if (!response.ok) {
+          throw new Error("Icon collection failed");
+        }
+        const data = iconifyCollection(await response.json());
         return icons.map((icon) => {
           const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
-          const item = data.icons?.[name];
-          if (!item) throw new Error(`Missing icon ${name}`);
+          const item = data.icons[name];
+          if (!item) {
+            throw new Error(`Missing icon ${name}`);
+          }
           const width = item.width ?? data.width ?? 24,
             height = item.height ?? data.height ?? 24,
             left = item.left ?? 0,
@@ -683,11 +799,14 @@ export function IconStoreModal({
       }),
     )
       .then((collections) => {
-        if (!cancelled) setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) }));
+        if (!cancelled) {
+          setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) }));
+        }
       })
       .catch(() => {
-        if (!cancelled)
+        if (!cancelled) {
           setAssetFailures((current) => [...new Set([...current, ...iconifyIcons.map((icon) => icon.id)])]);
+        }
       });
     return () => {
       cancelled = true;
@@ -797,7 +916,9 @@ export function AppearancePanel({
               value={data.lineArrow ?? "single"}
               onChange={(event) => {
                 const lineArrow = event.target.value;
-                if (isOption(lineArrow, "none", "single", "double")) update({ lineArrow });
+                if (isOption(lineArrow, "none", "single", "double")) {
+                  update({ lineArrow });
+                }
               }}
             >
               <option value="none">Plain</option>
@@ -819,7 +940,9 @@ export function AppearancePanel({
               value={data.lineLabelDirection ?? "horizontal"}
               onChange={(event) => {
                 const lineLabelDirection = event.target.value;
-                if (isOption(lineLabelDirection, "horizontal", "along", "vertical")) update({ lineLabelDirection });
+                if (isOption(lineLabelDirection, "horizontal", "along", "vertical")) {
+                  update({ lineLabelDirection });
+                }
               }}
             >
               <option value="horizontal">Horizontal</option>
@@ -832,7 +955,9 @@ export function AppearancePanel({
               value={data.lineRoute ?? "straight"}
               onChange={(event) => {
                 const lineRoute = event.target.value;
-                if (isOption(lineRoute, "straight", "orthogonal", "free")) update({ lineRoute });
+                if (isOption(lineRoute, "straight", "orthogonal", "free")) {
+                  update({ lineRoute });
+                }
               }}
             >
               <option value="straight">Straight</option>
@@ -941,7 +1066,11 @@ export function AppearancePanel({
         <Field label="Border style">
           <select
             value={data.borderStyle}
-            onChange={(e) => update({ borderStyle: e.target.value as NodeData["borderStyle"] })}
+            onChange={(e) => {
+              if (e.target.value === "solid" || e.target.value === "dashed") {
+                update({ borderStyle: e.target.value });
+              }
+            }}
           >
             <option>solid</option>
             <option>dashed</option>
@@ -1103,19 +1232,20 @@ export function AppearancePanel({
     </div>
   );
 }
+function swatchStyle(theme: Theme): CSSProperties {
+  const style: CSSProperties = { borderColor: theme.border, color: theme.text };
+  if (theme.fill !== "transparent") {
+    style.background = theme.fill;
+  }
+  return style;
+}
+
 export function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
   return (
     <div className="theme-grid">
       {themes.map((t) => (
         <button type="button" className="theme-swatch" key={t.name} onClick={() => apply(t)}>
-          <span
-            className={t.fill === "transparent" ? "is-transparent" : ""}
-            style={{
-              ...(t.fill === "transparent" ? {} : { background: t.fill }),
-              borderColor: t.border,
-              color: t.text,
-            }}
-          />
+          <span className={t.fill === "transparent" ? "is-transparent" : ""} style={swatchStyle(t)} />
           <small>{t.name}</small>
         </button>
       ))}
@@ -1236,7 +1366,9 @@ export function ConnectorPanel({
           value={data.labelAlign ?? "center"}
           onChange={(event) => {
             const labelAlign = event.target.value;
-            if (isOption(labelAlign, "left", "center", "right")) update({ labelAlign });
+            if (isOption(labelAlign, "left", "center", "right")) {
+              update({ labelAlign });
+            }
           }}
         >
           <option value="left">Left</option>
@@ -1360,6 +1492,13 @@ export function ConnectorPanel({
   );
 }
 
+function cleanLabel(value?: string) {
+  return (value ?? "")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+}
+
 export function LayerView({
   nodes,
   edges,
@@ -1367,10 +1506,10 @@ export function LayerView({
   select,
   moveToFrame,
 }: {
-  nodes: Node<NodeData>[];
-  edges: Edge<EdgeData>[];
+  nodes: Array<Node<NodeData>>;
+  edges: Array<Edge<EdgeData>>;
   selectedIds: Set<string>;
-  select: (id: string, options: { toggle: boolean; range: boolean; order: string[] }) => void;
+  select: (id: string, options: { toggle: boolean; range: boolean; order: Array<string> }) => void;
   moveToFrame: (nodeId: string, frameId?: string) => void;
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -1379,34 +1518,32 @@ export function LayerView({
     .filter((node) => !node.parentId)
     .slice()
     .reverse();
-  const cleanLabel = (value?: string) =>
-    (value ?? "")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
   const nodeName = (id: string) => cleanLabel(nodes.find((node) => node.id === id)?.data.label) || id;
   const visibleOrder = () => {
-    const order: string[] = [];
+    const order: Array<string> = [];
     const walk = (node: Node<NodeData>) => {
       order.push(node.id);
       const children = nodes
         .filter((child) => child.parentId === node.id)
         .slice()
         .reverse();
-      if (children.length && expanded[node.id] !== false) children.forEach(walk);
+      if (children.length && expanded[node.id] !== false) {
+        children.forEach(walk);
+      }
     };
-    if (canvasExpanded)
+    if (canvasExpanded) {
       nodes
         .filter((node) => !node.parentId)
         .slice()
         .reverse()
         .forEach(walk);
+    }
     return order;
   };
-  const selectRow = (event: Pick<React.MouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
+  const selectRow = (event: Pick<ReactMouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
     select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey, order: visibleOrder() });
   };
-  const renderLayer = (node: Node<NodeData>): React.ReactNode => {
+  const renderLayer = (node: Node<NodeData>): ReactNode => {
     const children = nodes
       .filter((child) => child.parentId === node.id)
       .slice()
@@ -1441,7 +1578,9 @@ export function LayerView({
             event.stopPropagation();
             const nodeId =
               event.dataTransfer.getData("application/archboard-layer") || event.dataTransfer.getData("text/plain");
-            if (nodeId && nodeId !== node.id && node.data.kind === "container") moveToFrame(nodeId, node.id);
+            if (nodeId && nodeId !== node.id && node.data.kind === "container") {
+              moveToFrame(nodeId, node.id);
+            }
           }}
           onClick={(event) => selectRow(event, node.id)}
           onKeyDown={(event) => {
@@ -1493,7 +1632,9 @@ export function LayerView({
         onDrop={(event) => {
           event.preventDefault();
           const nodeId = event.dataTransfer.getData("application/archboard-layer");
-          if (nodeId) moveToFrame(nodeId);
+          if (nodeId) {
+            moveToFrame(nodeId);
+          }
         }}
       >
         <span className={`layer-caret${roots.length ? "" : " empty"}`}>

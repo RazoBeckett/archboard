@@ -1,8 +1,10 @@
 node_modules/
 dist/
 dev.db
+data/
 .env
 .env.*
+!.env.example
 *.local
 .DS_Store
 .branding/

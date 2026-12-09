@@ -3,9 +3,11 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+
+import env from "../api/env";
 import { createArchboardMcpHandler } from "../api/mcp";
 
-const port = Number(process.env.PORT ?? 3000);
+const port = env.PORT;
 let scratchDirectory: Promise<string> | undefined;
 const handler = createArchboardMcpHandler(async (filename, bytes) => {
   scratchDirectory ??= mkdtemp(join(tmpdir(), "archboard-mcp-"));
@@ -17,19 +19,19 @@ const handler = createArchboardMcpHandler(async (filename, bytes) => {
 createServer((request, response) => {
   if (request.url?.startsWith("/api/mcp")) {
     const { headers, method, url } = request;
-    void handler(
+    const requestInit = Object.assign(
       {
         headers,
         url,
-        ...(method === undefined ? {} : { method }),
         [Symbol.asyncIterator]: () => request[Symbol.asyncIterator](),
       },
-      response,
+      method === undefined ? {} : { method },
     );
+    void handler(requestInit, response);
     return;
   }
   response.statusCode = 404;
   response.end("Archboard MCP server: use /api/mcp");
 }).listen(port, "127.0.0.1", () => {
-  console.log(`Archboard MCP listening at http://127.0.0.1:${port}/api/mcp`);
+  process.stdout.write(`Archboard MCP listening at http://127.0.0.1:${port}/api/mcp\n`);
 });

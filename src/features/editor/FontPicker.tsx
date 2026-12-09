@@ -1,12 +1,8 @@
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  BUILT_IN_FONTS,
-  type GoogleFont,
-  loadGoogleFontCatalog,
-  loadGoogleFontStylesheets,
-  visibleGoogleFonts,
-} from "./googleFonts";
+
+import { BUILT_IN_FONTS, loadGoogleFontCatalog, loadGoogleFontStylesheets, visibleGoogleFonts } from "./googleFonts";
+import type { GoogleFont } from "./googleFonts";
 
 type FontPickerProps = {
   value: string;
@@ -15,6 +11,12 @@ type FontPickerProps = {
 };
 
 type FontCategory = "all" | "sans-serif" | "serif" | "monospace" | "display" | "handwriting";
+
+const FONT_CATEGORIES = new Set(["all", "sans-serif", "serif", "monospace", "display", "handwriting"]);
+
+function isFontCategory(value: string): value is FontCategory {
+  return FONT_CATEGORIES.has(value);
+}
 
 const POPOVER_WIDTH = 360;
 const POPOVER_HEIGHT = 540;
@@ -33,17 +35,24 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FontCategory>("all");
-  const [fonts, setFonts] = useState<GoogleFont[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [catalog, setCatalog] = useState<{ fonts: Array<GoogleFont>; loading: boolean; error: string }>({
+    fonts: [],
+    loading: true,
+    error: "",
+  });
+  const { fonts, loading, error: loadError } = catalog;
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
   const root = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current || !event.composedPath().includes(root.current)) {
+        setOpen(false);
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -52,7 +61,9 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
       }
     };
     const reposition = () => {
-      if (root.current) setPopoverPosition(getPopoverPosition(root.current));
+      if (root.current) {
+        setPopoverPosition(getPopoverPosition(root.current));
+      }
     };
     document.addEventListener("mousedown", close);
     window.addEventListener("keydown", onKeyDown);
@@ -67,19 +78,20 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
   }, [open]);
 
   useEffect(() => {
-    if (!open || fonts.length) return;
+    if (!open || fonts.length) {
+      return;
+    }
     let active = true;
-    setLoading(true);
-    setLoadError("");
     void loadGoogleFontCatalog()
-      .then((catalog) => {
-        if (active) setFonts(catalog);
+      .then((loaded) => {
+        if (active) {
+          setCatalog({ fonts: loaded, loading: false, error: "" });
+        }
       })
       .catch(() => {
-        if (active) setLoadError("Google Fonts could not be loaded. Try again.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setCatalog({ fonts: [], loading: false, error: "Google Fonts could not be loaded. Try again." });
+        }
       });
     return () => {
       active = false;
@@ -102,18 +114,24 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
     loadGoogleFontStylesheets([selectedGoogleFamily]);
   }, [selectedGoogleFamily]);
   useEffect(() => {
-    if (open) loadGoogleFontStylesheets(previewFamilies);
+    if (open) {
+      loadGoogleFontStylesheets(previewFamilies);
+    }
   }, [open, previewFamilies]);
 
   const openPicker = () => {
-    if (!root.current) return;
+    if (!root.current) {
+      return;
+    }
     setPopoverPosition(getPopoverPosition(root.current));
     setOpen(true);
     window.setTimeout(() => searchInput.current?.focus(), 0);
   };
 
   const selectFont = (family: string, isGoogleFont: boolean) => {
-    if (isGoogleFont) loadGoogleFontStylesheets([family]);
+    if (isGoogleFont) {
+      loadGoogleFontStylesheets([family]);
+    }
     onChange(family);
     setOpen(false);
     setQuery("");
@@ -172,7 +190,14 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
           <div className="font-picker-filter-row">
             <label className="font-picker-category">
               <span className="sr-only">Font source</span>
-              <select value={category} onChange={(event) => setCategory(event.target.value as FontCategory)}>
+              <select
+                value={category}
+                onChange={(event) => {
+                  if (isFontCategory(event.target.value)) {
+                    setCategory(event.target.value);
+                  }
+                }}
+              >
                 <option value="all">Google fonts</option>
                 <option value="sans-serif">Sans serif</option>
                 <option value="serif">Serif</option>
@@ -187,7 +212,11 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
             </span>
           </div>
           {loadError && (
-            <button type="button" className="font-picker-error" onClick={() => setFonts([])}>
+            <button
+              type="button"
+              className="font-picker-error"
+              onClick={() => setCatalog((current) => ({ ...current, fonts: [] }))}
+            >
               {loadError}
             </button>
           )}

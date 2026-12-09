@@ -1,15 +1,19 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { isDev } from "./env.js";
+import type { DatabaseSync } from "node:sqlite";
+
+import { connect } from "@tursodatabase/serverless";
+
+import env from "./env.js";
 import { ensureSchema } from "./schema.js";
 
-type Row = Record<string, unknown>;
-type InArgs = unknown[];
+type SqlValue = string | number | bigint | Uint8Array | null;
+export type Row = Record<string, SqlValue>;
+type InArgs = Array<unknown>;
 
 interface DbResult {
-  rows: Row[];
-  columns: string[];
-  columnTypes: string[];
+  rows: Array<Row>;
+  columns: Array<string>;
+  columnTypes: Array<string>;
   rowsAffected: number;
   rowsRead: number;
   rowsWritten: number;
@@ -17,81 +21,52 @@ interface DbResult {
 }
 
 interface TursoLike {
-  batch(statements: { sql: string; args?: InArgs }[], options?: { mode?: string }): Promise<DbResult[]>;
-}
-
-interface SqliteLike {
-  exec(sql: string): void;
-  prepare(sql: string): {
-    all(...args: unknown[]): Row[];
-    run(...args: unknown[]): { changes?: number };
-  };
+  batch(
+    statements: Array<string | { sql: string; args?: InArgs }>,
+    options?: { mode?: string },
+  ): Promise<Array<DbResult>>;
 }
 
 let tursoClient: TursoLike | undefined;
-let sqliteDb: SqliteLike | undefined;
+let sqliteDb: DatabaseSync | undefined;
 let schemaPromise: Promise<void> | undefined;
-let localEnvLoaded = false;
-
-function loadLocalEnvFallback() {
-  if (localEnvLoaded) return;
-  localEnvLoaded = true;
-
-  try {
-    const envFile = readFileSync(resolve(process.cwd(), ".env"), "utf8");
-    for (const line of envFile.split(/\r?\n/)) {
-      const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-      const key = match?.[1];
-      let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) continue;
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-      process.env[key] = value;
-    }
-  } catch {
-    // Local dotenv files are optional; hosting platforms provide process.env.
-  }
-}
-
-function requiredEnv(name: string) {
-  loadLocalEnvFallback();
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is not configured.`);
-  return value;
-}
-
 // ---- Turso (production) ----
-import { type Connection, connect } from "@tursodatabase/serverless";
-
 async function getTursoDb() {
   if (!tursoClient) {
     tursoClient = connect({
-      url: requiredEnv("TURSO_DATABASE_URL"),
-      authToken: requiredEnv("TURSO_AUTH_TOKEN"),
-    }) as unknown as TursoLike;
+      url: env.TURSO_DATABASE_URL,
+      authToken: env.TURSO_AUTH_TOKEN,
+    });
   }
-  schemaPromise ??= ensureSchema(tursoClient as unknown as Connection).catch((error) => {
+  const client = tursoClient;
+  schemaPromise ??= ensureSchema(client).catch((error: unknown) => {
     schemaPromise = undefined;
     throw error;
   });
   await schemaPromise;
-  return tursoClient;
+  return client;
 }
 
 // ---- SQLite (development) ----
 async function getSqliteDb() {
   if (!sqliteDb) {
     const sqlite = await import("node:sqlite");
-    const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
+    const databasePath = env.ARCHBOARD_DEV_DB_PATH;
     const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
-    await ensureSqliteSchema(db as unknown as SqliteLike);
-    sqliteDb = db as unknown as SqliteLike;
+    await ensureSqliteSchema(db);
+    sqliteDb = db;
   }
   return sqliteDb;
 }
 
-async function ensureSqliteSchema(db: SqliteLike) {
+function toSqlValue(value: unknown): SqlValue {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "bigint") {
+    return value;
+  }
+  throw new Error("Unsupported SQL parameter type.");
+}
+
+async function ensureSqliteSchema(db: DatabaseSync) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -147,15 +122,17 @@ async function ensureSqliteSchema(db: SqliteLike) {
 }
 
 export async function getDb() {
-  if (isDev) return getSqliteDb();
+  if (env.isDev) {
+    return getSqliteDb();
+  }
   return getTursoDb();
 }
 
 export async function execute(sql: string, args: InArgs = []): Promise<DbResult> {
-  if (isDev) {
+  if (env.isDev) {
     const db = await getSqliteDb();
     const stmt = db.prepare(sql);
-    const normalizedArgs = args.map((value) => value as string | number | bigint | Uint8Array | null);
+    const normalizedArgs = args.map(toSqlValue);
     const isWrite = /^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim());
     const writeResult = isWrite ? stmt.run(...normalizedArgs) : undefined;
     const rows = isWrite ? [] : stmt.all(...normalizedArgs);
@@ -163,20 +140,23 @@ export async function execute(sql: string, args: InArgs = []): Promise<DbResult>
       rows,
       columns: [],
       columnTypes: [],
-      rowsAffected: writeResult?.changes ?? rows.length,
+      rowsAffected: writeResult ? Number(writeResult.changes) : rows.length,
       rowsRead: rows.length,
       rowsWritten: 0,
       queryDurationMs: 0,
     };
   }
   const [result] = await (await getTursoDb()).batch([{ sql, args }]);
-  return result as DbResult;
+  if (!result) {
+    throw new Error("Turso batch did not return a result.");
+  }
+  return result;
 }
 
-export function row<T extends Record<string, unknown>>(value: Row | undefined): T | undefined {
-  return value as T | undefined;
+export function row<T extends Row>(value: Row | undefined, isRow: (value: Row) => value is T): T | undefined {
+  return value !== undefined && isRow(value) ? value : undefined;
 }
 
-export function rows<T extends Record<string, unknown>>(values: Row[]): T[] {
-  return values as unknown as T[];
+export function rows<T extends Row>(values: Array<Row>, isRow: (value: Row) => value is T): Array<T> {
+  return values.filter(isRow);
 }

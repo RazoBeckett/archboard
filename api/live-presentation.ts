@@ -1,25 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+
 import { inflateSync, strFromU8 } from "fflate";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+
 import { execute, row } from "./db.js";
-import { devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import type { Row } from "./db.js";
+import env from "./env.js";
+import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
-type HeaderValue = string | string[] | undefined;
+type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = {
-  method?: string;
+  method: string;
   url?: string;
   headers: Record<string, HeaderValue>;
   body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | Array<string> | undefined>;
 };
 type ApiResponse = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;
   end: (body?: string | Buffer) => void;
 };
+type LiveAuth = { userId: string };
 
 const indexFile = resolve(process.cwd(), "dist/index.html");
 let jwksCache: {
@@ -30,25 +35,31 @@ let jwksCache: {
 } | null = null;
 
 async function workosJwks() {
-  const clientId = workosClientId;
-  const hostname = new URL(workosApiBaseUrl).hostname;
-  if (!clientId) return null;
+  const clientId = env.workosClientId;
+  const hostname = new URL(env.workosApiBaseUrl).hostname;
+  if (!clientId) {
+    return null;
+  }
   if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.hostname !== hostname) {
     let issuer = `https://${hostname}/`;
     let jwksUrl = `https://${hostname}/sso/jwks/${clientId}`;
     try {
       const discovery = await fetch(`https://${hostname}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
-        if (metadata.issuer) issuer = metadata.issuer;
-        if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
+        const metadata = workosMetadata(await discovery.json());
+        if (metadata.issuer) {
+          issuer = metadata.issuer;
+        }
+        if (metadata.jwks_uri) {
+          jwksUrl = metadata.jwks_uri;
+        }
       }
     } catch {
       /* Fallback to the environment API origin and legacy JWKS URL. */
     }
     jwksCache = { clientId, hostname, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
-  return { clientId, baseUrl: workosApiBaseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
+  return { clientId, baseUrl: env.workosApiBaseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
 }
 
 function header(req: ApiRequest, name: string) {
@@ -75,20 +86,34 @@ function sendHtml(res: ApiResponse, status: number, html: string) {
 }
 
 async function readBody(req: ApiRequest): Promise<Buffer> {
-  if (Buffer.isBuffer(req.body)) return req.body;
-  if (typeof req.body === "string") return Buffer.from(req.body);
-  if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body));
-  const chunks: Buffer[] = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>)
+  if (Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === "string") {
+    return Buffer.from(req.body);
+  }
+  if (req.body && typeof req.body === "object") {
+    return Buffer.from(JSON.stringify(req.body));
+  }
+  const chunks: Array<Buffer> = [];
+  if (!isAsyncIterable(req)) {
+    throw new Error("Request body is not readable.");
+  }
+  for await (const chunk of req) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
   return Buffer.concat(chunks);
 }
 
 async function authenticate(req: ApiRequest) {
   const config = await workosJwks();
-  if (!config) throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
+  if (!config) {
+    throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
+  }
   const accessToken = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!accessToken) throw Object.assign(new Error("Authentication required."), { status: 401 });
+  if (!accessToken) {
+    throw Object.assign(new Error("Authentication required."), { status: 401 });
+  }
   const verified = await jwtVerify(accessToken, config.jwks);
   const tokenAudience = Array.isArray(verified.payload.aud)
     ? verified.payload.aud.find((value): value is string => typeof value === "string")
@@ -105,9 +130,13 @@ async function authenticate(req: ApiRequest) {
     throw Object.assign(new Error("Access token was issued for a different WorkOS application."), { status: 401 });
   }
   const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
-  if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
+  if (!userId) {
+    throw Object.assign(new Error("Access token has no subject."), { status: 401 });
+  }
   let email = typeof verified.payload.email === "string" ? verified.payload.email : null;
-  if (!email) email = await resolveWorkOSUserEmail(config.baseUrl, userId);
+  if (!email) {
+    email = await resolveWorkOSUserEmail(config.baseUrl, userId);
+  }
   const now = Date.now();
   await execute(
     `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`,
@@ -140,6 +169,25 @@ function publicSharePath(shareId: string) {
   return `/live/presentation/${shareId}`;
 }
 
+function isLiveShareRow(value: Row): value is { share_id: string; enabled: number; tools: number } {
+  return typeof value.share_id === "string" && typeof value.enabled === "number" && typeof value.tools === "number";
+}
+
+function isShareIdRow(value: Row): value is { share_id: string } {
+  return typeof value.share_id === "string";
+}
+
+function isPublicShareRow(
+  value: Row,
+): value is { enabled: number; tools: number; name: string; compression_data: string } {
+  return (
+    typeof value.enabled === "number" &&
+    typeof value.tools === "number" &&
+    typeof value.name === "string" &&
+    typeof value.compression_data === "string"
+  );
+}
+
 function settingsPayload(row: { share_id: string; enabled: number; tools: number } | undefined) {
   const enabled = row?.enabled === 1;
   return {
@@ -151,80 +199,91 @@ function settingsPayload(row: { share_id: string; enabled: number; tools: number
 }
 
 async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: string) {
-  let auth: { userId: string };
-  if (isDev) {
-    auth = { userId: devUserId };
+  let auth: LiveAuth;
+  if (env.isDev) {
+    auth = { userId: env.devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
       });
     }
   }
-  const share = row<{ share_id: string; enabled: number; tools: number }>(
+  const share = row(
     (
       await execute("SELECT share_id, enabled, tools FROM project_live_shares WHERE project_id = ? AND user_id = ?", [
         projectId,
         auth.userId,
       ])
     ).rows[0],
+    isLiveShareRow,
   );
   return sendJson(res, 200, settingsPayload(share));
 }
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
-  let auth: { userId: string };
-  if (isDev) {
-    auth = { userId: devUserId };
+  let auth: LiveAuth;
+  if (env.isDev) {
+    auth = { userId: env.devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
         error: error instanceof Error ? error.message : "Authentication failed.",
       });
     }
   }
 
-  let body: { projectId?: unknown; enabled?: unknown; tools?: unknown };
+  let parsed: unknown;
   try {
     const raw = await readBody(req);
-    if (raw.length > 64 * 1024) return sendJson(res, 413, { ok: false, error: "Settings payload is too large." });
-    body = JSON.parse(raw.toString("utf8")) as typeof body;
+    if (raw.length > 64 * 1024) {
+      return sendJson(res, 413, { ok: false, error: "Settings payload is too large." });
+    }
+    parsed = JSON.parse(raw.toString("utf8"));
   } catch {
     return sendJson(res, 400, { ok: false, error: "Invalid settings body." });
   }
-  const projectId = typeof body.projectId === "string" ? body.projectId : "";
-  if (!projectId || typeof body.enabled !== "boolean" || typeof body.tools !== "boolean") {
+  if (!isJsonObject(parsed)) {
+    return sendJson(res, 400, { ok: false, error: "Invalid settings body." });
+  }
+  const projectId = typeof parsed.projectId === "string" ? parsed.projectId : "";
+  const enabled = parsed.enabled;
+  const tools = parsed.tools;
+  if (!projectId || typeof enabled !== "boolean" || typeof tools !== "boolean") {
     return sendJson(res, 400, { ok: false, error: "projectId, enabled, and tools are required." });
   }
   const project = (await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [projectId, auth.userId]))
     .rows[0];
-  if (!project) return sendJson(res, 404, { ok: false, error: "Project not found." });
+  if (!project) {
+    return sendJson(res, 404, { ok: false, error: "Project not found." });
+  }
 
-  const existing = row<{ share_id: string }>(
+  const existing = row(
     (await execute("SELECT share_id FROM project_live_shares WHERE project_id = ?", [projectId])).rows[0],
+    isShareIdRow,
   );
   const shareId = existing?.share_id ?? randomUUID();
   await execute(
     `INSERT INTO project_live_shares(project_id, user_id, share_id, enabled, tools, updated_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, tools = excluded.tools, updated_at = excluded.updated_at`,
-    [projectId, auth.userId, shareId, body.enabled ? 1 : 0, body.tools ? 1 : 0, Date.now()],
+    [projectId, auth.userId, shareId, enabled ? 1 : 0, tools ? 1 : 0, Date.now()],
   );
   return sendJson(res, 200, {
     ok: true as const,
-    enabled: body.enabled,
-    tools: body.tools,
-    sharePath: body.enabled ? publicSharePath(shareId) : "",
+    enabled,
+    tools,
+    sharePath: enabled ? publicSharePath(shareId) : "",
   });
 }
 
 async function handlePublicPresentation(res: ApiResponse, shareId: string) {
-  const share = row<{ enabled: number; tools: number; name: string; compression_data: string }>(
+  const share = row(
     (
       await execute(
         `SELECT s.enabled, s.tools, p.name, p.compression_data
@@ -232,23 +291,26 @@ async function handlePublicPresentation(res: ApiResponse, shareId: string) {
         [shareId],
       )
     ).rows[0],
+    isPublicShareRow,
   );
-  if (share?.enabled !== 1) return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
-  let diagram: { nodes?: unknown; edges?: unknown };
+  if (share?.enabled !== 1) {
+    return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
+  }
+  let parsed: unknown;
   try {
-    diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))) as typeof diagram;
+    parsed = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64"))));
   } catch {
     return sendJson(res, 500, { ok: false, error: "The shared diagram could not be read." });
   }
-  if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) {
+  if (!isJsonObject(parsed) || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
     return sendJson(res, 500, { ok: false, error: "The shared diagram is invalid." });
   }
   return sendJson(res, 200, {
     ok: true,
     name: share.name,
     presentation: share.tools === 1,
-    nodes: diagram.nodes,
-    edges: diagram.edges,
+    nodes: parsed.nodes,
+    edges: parsed.edges,
   });
 }
 
@@ -279,13 +341,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     if (req.method === "GET") {
       const projectId = requestUrl(req).searchParams.get("projectId");
-      if (projectId) return await handleSettingsGet(req, res, projectId);
+      if (projectId) {
+        return await handleSettingsGet(req, res, projectId);
+      }
       const shareId = shareIdFromRequest(req);
-      if (!shareId) return sendJson(res, 400, { ok: false, error: "A share id is required." });
-      if (wantsJson(req)) return await handlePublicPresentation(res, shareId);
+      if (!shareId) {
+        return sendJson(res, 400, { ok: false, error: "A share id is required." });
+      }
+      if (wantsJson(req)) {
+        return await handlePublicPresentation(res, shareId);
+      }
       return await handleHtml(res);
     }
-    if (req.method === "POST") return await handleSettingsPost(req, res);
+    if (req.method === "POST") {
+      return await handleSettingsPost(req, res);
+    }
     res.setHeader("Allow", "GET, POST, OPTIONS");
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
   } catch (error) {

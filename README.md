@@ -5,6 +5,7 @@ Archboard is a local-first system architecture diagram editor for dense, technic
 ## Run locally
 
 ```bash
+cp .env.example .env
 npm install
 npm run dev
 ```
@@ -13,7 +14,9 @@ Open the local URL printed by Vite.
 
 ## Development and testing
 
-Run `npm run verify` before handing off changes. It runs Biome checks, the project-wide TypeScript check, Vitest, and the Vite production build. Run `npm run typecheck` on its own to check the app (including tests), API handlers, Vite and Vitest configs, and TypeScript scripts.
+Run `npm run verify` before handing off changes. It runs Oxlint, the Oxfmt format check, the project-wide TypeScript check, Vitest, and the Vite production build. Run `npm run typecheck` on its own to check the app (including tests), API handlers, Vite and Vitest configs, and TypeScript scripts.
+
+`vite build` runs in production mode by default, so `npm run build` and `npm run verify` need the production credentials from `.env`. For a local check without them, run `NODE_ENV=development npm run verify`. CI sets `NODE_ENV=development`.
 
 `npm test` runs the Vitest characterization tests for diagram normalization, JSON Patch handling, deflate, and legacy Huffman compression. Use `npm run test:watch` while editing. The [CI workflow](.github/workflows/ci.yml) runs `npm ci` and `npm run verify` on pushes and pull requests.
 
@@ -21,42 +24,45 @@ The app-level [ErrorBoundary](src/components/AppErrorBoundary.tsx) shows a reloa
 
 ## Authentication and persistent storage
 
-Configure these values in `.env`:
+Configure these values in `.env` (start from [.env.example](.env.example)):
 
 ```text
-ENVIRONMENT=dev
+NODE_ENV=development
 STAGE_WORKOS_CLIENT_ID=client_...
 STAGE_WORKOS_API_KEY=sk_test_...
 PROD_TEST_WORKOS_CLIENT_ID=client_...
 PROD_TEST_WORKOS_API_KEY=sk_test_...
 TURSO_DATABASE_URL=libsql://your-database.turso.io
 TURSO_AUTH_TOKEN=your-turso-auth-token
+ARCHBOARD_DEV_DB_PATH=dev.db
 ```
 
-`ENVIRONMENT` is the only application-mode switch:
+[api/env.ts](api/env.ts) loads `.env` with dotenv and validates every variable with zod, so a missing or malformed value fails at startup with a per-key message instead of a stack trace. `NODE_ENV` is the only application-mode switch:
 
-- `dev`: `npm run dev` uses the local SQLite database and anonymous local auth. WorkOS and Turso are not used.
-- `prod`: `npm run dev` uses `PROD_TEST_WORKOS_CLIENT_ID` / `PROD_TEST_WORKOS_API_KEY` and the Turso database. This is the Production-Testing mode used on Vercel.
+- `development` (the default): `npm run dev` uses the local SQLite database and anonymous local auth. WorkOS and Turso are not used. Tests run in this mode too.
+- `production`: `npm run dev` uses `PROD_TEST_WORKOS_CLIENT_ID` / `PROD_TEST_WORKOS_API_KEY` and the Turso database, and those four variables plus `TURSO_*` are required. This is the Production-Testing mode used on Vercel.
 
-The selected WorkOS credentials are environment-specific: `dev` selects the Staging `STAGE_*` values and `prod` selects the Production-Testing `PROD_TEST_*` values. Development does not call WorkOS even though the staging credentials may be present for configuration completeness.
+The selected WorkOS credentials are mode-specific: development selects the Staging `STAGE_*` values and production selects the Production-Testing `PROD_TEST_*` values. Development does not call WorkOS even though the staging credentials may be present for configuration completeness.
 
-For local production-testing, set `ENVIRONMENT=prod` and run `npm run dev`. Configure the Production-Testing WorkOS application to allow `http://localhost:5173/callback` as a redirect URI for this test.
+For local production-testing, set `NODE_ENV=production` and run `npm run dev`. Configure the Production-Testing WorkOS application to allow `http://localhost:5173/callback` as a redirect URI for this test.
 
 In the WorkOS dashboard configure the relevant callback and origin:
 
 Local development:
+
 - Configure CORS / Allowed web origin: `http://localhost:5173`
 - Redirect URI: `http://localhost:5173/callback`
 - Initiate login URI: `http://localhost:5173/login`
 - Sign-out redirect: `http://localhost:5173`
 
 Production-Testing environment:
+
 - Redirect URI: `https://archboard-iota.vercel.app/callback`
 - Initiate login URI: `https://archboard-iota.vercel.app/login`
 - Sign-out redirect: `https://archboard-iota.vercel.app/`
 - Allowed web origin: `https://archboard-iota.vercel.app`
 
-On Vercel, set `ENVIRONMENT=prod`, `PROD_TEST_WORKOS_CLIENT_ID`, `PROD_TEST_WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
+On Vercel, set `NODE_ENV=production`, `PROD_TEST_WORKOS_CLIENT_ID`, `PROD_TEST_WORKOS_API_KEY`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. Do not commit `.env` or database credentials.
 
 Authenticated projects are stored in Turso and cached in browser localStorage for offline/UI resilience. Each WorkOS user can create and retain 25 projects on the free tier. The API stores the existing compressed project JSON blob.
 

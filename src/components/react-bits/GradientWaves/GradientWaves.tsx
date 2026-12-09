@@ -1,6 +1,8 @@
 "use client";
 
-import { type CSSProperties, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import type { CSSProperties } from "react";
+
 import "./GradientWaves.css";
 
 export interface GradientWavesProps {
@@ -54,6 +56,10 @@ interface View {
 }
 
 const ROOT = "gradient-waves-container";
+function isClosestTarget(target: EventTarget | null): target is Element {
+  return typeof target === "object" && target !== null && "closest" in target && typeof target.closest === "function";
+}
+
 const CANVAS = "gradient-waves-canvas";
 
 const MAX_SWELLS = 4;
@@ -228,30 +234,43 @@ const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 
 let probe: CanvasRenderingContext2D | null = null;
 
 const parseColor = (value: string, fallback: RGB | null): RGB | null => {
-  if (value === "transparent") return null;
-  if (typeof document === "undefined") return fallback;
-  if (!probe) probe = document.createElement("canvas").getContext("2d");
-  if (!probe) return fallback;
+  if (value === "transparent") {
+    return null;
+  }
+  if (typeof document === "undefined") {
+    return fallback;
+  }
+  if (!probe) {
+    probe = document.createElement("canvas").getContext("2d");
+  }
+  if (!probe) {
+    return fallback;
+  }
   probe.fillStyle = "#000000";
   probe.fillStyle = value;
   const text = probe.fillStyle;
   if (text.startsWith("#")) {
-    const hex = parseInt(text.slice(1), 16);
+    const hex = Number.parseInt(text.slice(1), 16);
     return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
   }
   const match = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(text);
-  if (!match) return fallback;
-  if (match[4] !== undefined && Number(match[4]) === 0) return null;
+  if (!match) {
+    return fallback;
+  }
+  if (match[4] !== undefined && Number(match[4]) === 0) {
+    return null;
+  }
   return [Number(match[1]) / 255, Number(match[2]) / 255, Number(match[3]) / 255];
 };
 
 const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   const shader = gl.createShader(type);
-  if (!shader) return null;
+  if (!shader) {
+    return null;
+  }
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    console.error(gl.getShaderInfoLog(shader));
     gl.deleteShader(shader);
     return null;
   }
@@ -280,7 +299,9 @@ const rayAt = (point: Vec2, aspect: number, s: View, look: Vec2) => {
 
 const groundAt = (point: Vec2, aspect: number, s: View, look: Vec2): Vec2 | null => {
   const dir = rayAt(point, aspect, s, look);
-  if (dir[2] > -0.02) return null;
+  if (dir[2] > -0.02) {
+    return null;
+  }
   const travel = (CAMERA_HEIGHT - s.height) / -dir[2];
   return [dir[0] * travel, dir[1] * travel];
 };
@@ -327,51 +348,118 @@ export default function GradientWaves({
   const crest = useMemo((): RGB => parseColor(crestColor, [1, 1, 1]) ?? [1, 1, 1], [crestColor]);
   const paper = useMemo(() => parseColor(backgroundColor, null), [backgroundColor]);
 
-  const settings = {
+  const settings = useMemo(
+    () => ({
+      horizon,
+      wave,
+      crest,
+      paper,
+      lightMode,
+      speed,
+      amplitude: Math.max(0, amplitude),
+      waveScale: Math.max(0.01, waveScale),
+      waveRatio: Math.max(0.01, waveRatio),
+      swell,
+      turbulence,
+      tilt: (clamp(tilt, 10, 85) * Math.PI) / 180,
+      zoom: Math.max(0.05, zoom),
+      height,
+      fogDepth: Math.max(0.5, fogDepth),
+      relief: clamp(relief, 0, 1),
+      lightAngle: (lightAngle * Math.PI) / 180,
+      sheen: Math.max(0, sheen),
+      brightness: Math.max(0, brightness),
+      opacity: clamp(opacity, 0, 1),
+      grain: typeof grain === "number" ? Math.max(0, grain) : grain ? 0.05 : 0,
+      steps: QUALITY[quality] ?? QUALITY.medium,
+      intro,
+      mouseInteraction,
+      parallaxStrength: Math.max(0, parallaxStrength),
+      mouseStrength: clamp(mouseStrength, 0, 1),
+      swellOnClick,
+      paused,
+      dpr: Math.max(0.5, dpr),
+    }),
+    [
+      horizon,
+      wave,
+      crest,
+      paper,
+      lightMode,
+      speed,
+      amplitude,
+      waveScale,
+      waveRatio,
+      swell,
+      turbulence,
+      tilt,
+      zoom,
+      height,
+      fogDepth,
+      relief,
+      lightAngle,
+      sheen,
+      brightness,
+      opacity,
+      grain,
+      quality,
+      intro,
+      mouseInteraction,
+      parallaxStrength,
+      mouseStrength,
+      swellOnClick,
+      paused,
+      dpr,
+    ],
+  );
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+  const wakeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    wakeRef.current?.();
+  }, [
     horizon,
     wave,
     crest,
     paper,
     lightMode,
     speed,
-    amplitude: Math.max(0, amplitude),
-    waveScale: Math.max(0.01, waveScale),
-    waveRatio: Math.max(0.01, waveRatio),
+    amplitude,
+    waveScale,
+    waveRatio,
     swell,
     turbulence,
-    tilt: (clamp(tilt, 10, 85) * Math.PI) / 180,
-    zoom: Math.max(0.05, zoom),
+    tilt,
+    zoom,
     height,
-    fogDepth: Math.max(0.5, fogDepth),
-    relief: clamp(relief, 0, 1),
-    lightAngle: (lightAngle * Math.PI) / 180,
-    sheen: Math.max(0, sheen),
-    brightness: Math.max(0, brightness),
-    opacity: clamp(opacity, 0, 1),
-    grain: typeof grain === "number" ? Math.max(0, grain) : grain ? 0.05 : 0,
-    steps: QUALITY[quality] ?? QUALITY.medium,
+    fogDepth,
+    relief,
+    lightAngle,
+    sheen,
+    brightness,
+    opacity,
+    grain,
+    quality,
     intro,
     mouseInteraction,
-    parallaxStrength: Math.max(0, parallaxStrength),
-    mouseStrength: clamp(mouseStrength, 0, 1),
+    parallaxStrength,
+    mouseStrength,
     swellOnClick,
     paused,
-    dpr: Math.max(0.5, dpr),
-  };
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const wakeRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    wakeRef.current?.();
-  });
+    dpr,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return undefined;
+    if (!container) {
+      return undefined;
+    }
     const canvas = document.createElement("canvas");
     canvas.className = CANVAS;
-    container.appendChild(canvas);
+    container.append(canvas);
     const gl = canvas.getContext("webgl2", {
       alpha: true,
       antialias: false,
@@ -462,7 +550,7 @@ export default function GradientWaves({
       inside: false,
       look: [0, 0] satisfies Vec2,
       steer: [0, 0] satisfies Vec2,
-      swells: [] as Swell[],
+      swells: [] as Array<Swell>,
       quiet: 0,
       seen: null as typeof settings | null,
     };
@@ -472,7 +560,9 @@ export default function GradientWaves({
       const ratio = Math.min(window.devicePixelRatio || 1, s.dpr);
       const width = Math.max(1, Math.round(state.cssWidth * ratio));
       const height = Math.max(1, Math.round(state.cssHeight * ratio));
-      if (width === state.width && height === state.height) return;
+      if (width === state.width && height === state.height) {
+        return;
+      }
       state.quiet = 0;
       state.width = width;
       state.height = height;
@@ -488,7 +578,9 @@ export default function GradientWaves({
     };
 
     const introProgress = (s: typeof settings, reduced: boolean) => {
-      if (!s.intro || reduced || state.introAt < 0) return 1;
+      if (!s.intro || reduced || state.introAt < 0) {
+        return 1;
+      }
       return clamp((state.clock - state.introAt) / INTRO_SECONDS, 0, 1);
     };
 
@@ -559,14 +651,20 @@ export default function GradientWaves({
 
     const tick = (now: number) => {
       state.raf = 0;
-      if (!state.visible || document.hidden) return;
+      if (!state.visible || document.hidden) {
+        return;
+      }
       const s = settingsRef.current;
       const dt = state.last ? Math.min((now - state.last) / 1000, 0.1) : 0;
       state.last = now;
       const reduced = prefersReduced();
       state.clock += dt;
-      if (state.introAt < 0) state.introAt = state.clock;
-      if (!s.paused && !reduced) state.time += dt * s.speed;
+      if (state.introAt < 0) {
+        state.introAt = state.clock;
+      }
+      if (!s.paused && !reduced) {
+        state.time += dt * s.speed;
+      }
 
       const steering = s.mouseInteraction && state.inside && !reduced;
       const target: Vec2 = steering ? state.pointer : [0.5, 0.5];
@@ -587,10 +685,15 @@ export default function GradientWaves({
 
       const still = s.paused || reduced;
       const transient = moving || turning || state.swells.length > 0 || introProgress(s, reduced) < 1;
-      if (state.seen !== s || transient || !still) state.quiet = 0;
-      else state.quiet += 1;
+      if (state.seen !== s || transient || !still) {
+        state.quiet = 0;
+      } else {
+        state.quiet += 1;
+      }
       state.seen = s;
-      if (state.quiet > 3) return;
+      if (state.quiet > 3) {
+        return;
+      }
 
       state.raf = requestAnimationFrame(tick);
       fit();
@@ -598,7 +701,9 @@ export default function GradientWaves({
     };
 
     const wake = () => {
-      if (state.raf || !state.visible || document.hidden) return;
+      if (state.raf || !state.visible || document.hidden) {
+        return;
+      }
       state.last = 0;
       state.raf = requestAnimationFrame(tick);
     };
@@ -621,8 +726,12 @@ export default function GradientWaves({
       const point = local(event);
       const was = state.inside;
       state.inside = point.inside;
-      if (point.inside) state.pointer = [point.x, point.y];
-      if ((point.inside || was) && settingsRef.current.mouseInteraction) wake();
+      if (point.inside) {
+        state.pointer = [point.x, point.y];
+      }
+      if ((point.inside || was) && settingsRef.current.mouseInteraction) {
+        wake();
+      }
     };
 
     const onLeave = () => {
@@ -632,18 +741,27 @@ export default function GradientWaves({
 
     const onDown = (event: PointerEvent) => {
       const s = settingsRef.current;
-      if (!s.swellOnClick || event.button !== 0 || prefersReduced()) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('a, button, input, textarea, select, label, [role="button"]')
-      )
+      if (!s.swellOnClick || event.button !== 0 || prefersReduced()) {
         return;
+      }
+      if (
+        isClosestTarget(event.target) &&
+        event.target.closest('a, button, input, textarea, select, label, [role="button"]')
+      ) {
+        return;
+      }
       const point = local(event);
-      if (!point.inside) return;
+      if (!point.inside) {
+        return;
+      }
       const ground = groundAt([point.x, point.y], state.width / Math.max(state.height, 1), s, state.look);
-      if (!ground) return;
+      if (!ground) {
+        return;
+      }
       state.swells.push({ x: ground[0], y: ground[1], at: state.clock });
-      if (state.swells.length > MAX_SWELLS) state.swells.shift();
+      if (state.swells.length > MAX_SWELLS) {
+        state.swells.shift();
+      }
       wake();
     };
 

@@ -1,5 +1,9 @@
-type HeaderValue = string | string[] | undefined;
-type ApiRequest = { method?: string; headers: Record<string, HeaderValue> };
+import env from "./env.js";
+import { isJsonObject } from "./http.js";
+import type { JsonObject } from "./http.js";
+
+type HeaderValue = string | Array<string> | undefined;
+type ApiRequest = { method: string; headers: Record<string, HeaderValue> };
 type ApiResponse = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;
@@ -15,22 +19,22 @@ type FontAxis = {
 export type FontCatalogItem = {
   family: string;
   category: string;
-  variants: string[];
-  subsets: string[];
+  variants: Array<string>;
+  subsets: Array<string>;
   popularity: number | null;
-  axes: FontAxis[];
+  axes: Array<FontAxis>;
 };
 
-type RecordValue = Record<string, unknown>;
+type RecordValue = JsonObject;
 
 const GOOGLE_FONTS_API = "https://www.googleapis.com/webfonts/v1/webfonts";
 const GOOGLE_FONTS_METADATA = "https://fonts.google.com/metadata/fonts";
 const CACHE_MAX_AGE = 60 * 60;
 
-let catalogPromise: Promise<FontCatalogItem[]> | null = null;
+let catalogPromise: Promise<Array<FontCatalogItem>> | null = null;
 
 function asRecord(value: unknown): RecordValue | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as RecordValue) : null;
+  return isJsonObject(value) ? value : null;
 }
 
 function asString(value: unknown) {
@@ -46,11 +50,13 @@ function asNumber(value: unknown): number | null {
 }
 
 function normalizeCategory(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, "-");
+  return value.trim().toLowerCase().replaceAll(/\s+/g, "-");
 }
 
-function normalizeAxes(value: unknown): FontAxis[] {
-  if (!Array.isArray(value)) return [];
+function normalizeAxes(value: unknown): Array<FontAxis> {
+  if (!Array.isArray(value)) {
+    return [];
+  }
   return value.flatMap((axis) => {
     const source = asRecord(axis);
     const tag = asString(source?.tag);
@@ -63,7 +69,9 @@ function normalizeAxes(value: unknown): FontAxis[] {
 function normalizeDeveloperFont(value: unknown): FontCatalogItem | null {
   const source = asRecord(value);
   const family = asString(source?.family).trim();
-  if (!family) return null;
+  if (!family) {
+    return null;
+  }
   const variants = asStringArray(source?.variants);
   return {
     family,
@@ -78,7 +86,9 @@ function normalizeDeveloperFont(value: unknown): FontCatalogItem | null {
 function normalizeMetadataFont(value: unknown): FontCatalogItem | null {
   const source = asRecord(value);
   const family = asString(source?.family).trim();
-  if (!family) return null;
+  if (!family) {
+    return null;
+  }
   const fontMap = asRecord(source?.fonts);
   const variants = fontMap ? Object.keys(fontMap) : [];
   return {
@@ -92,8 +102,10 @@ function normalizeMetadataFont(value: unknown): FontCatalogItem | null {
 }
 
 async function readJson(response: Response) {
-  if (!response.ok) throw new Error(`Google Fonts returned ${response.status}.`);
-  return (await response.json()) as unknown;
+  if (!response.ok) {
+    throw new Error(`Google Fonts returned ${response.status}.`);
+  }
+  return await response.json();
 }
 
 async function fetchDeveloperCatalog(apiKey: string) {
@@ -102,26 +114,32 @@ async function fetchDeveloperCatalog(apiKey: string) {
   url.searchParams.set("capability", "WOFF2");
   url.searchParams.set("sort", "popularity");
   const payload = asRecord(await readJson(await fetch(url)));
-  const items = Array.isArray(payload?.items) ? payload.items.map(normalizeDeveloperFont).filter(Boolean) : [];
-  if (!items.length) throw new Error("Google Fonts returned an empty catalog.");
-  return items as FontCatalogItem[];
+  const items = Array.isArray(payload?.items)
+    ? payload.items.map(normalizeDeveloperFont).filter((item): item is FontCatalogItem => item !== null)
+    : [];
+  if (!items.length) {
+    throw new Error("Google Fonts returned an empty catalog.");
+  }
+  return items;
 }
 
 async function fetchPublicCatalog() {
   const payload = asRecord(await readJson(await fetch(GOOGLE_FONTS_METADATA)));
   const items = Array.isArray(payload?.familyMetadataList)
-    ? payload.familyMetadataList.map(normalizeMetadataFont).filter(Boolean)
+    ? payload.familyMetadataList.map(normalizeMetadataFont).filter((item): item is FontCatalogItem => item !== null)
     : [];
-  if (!items.length) throw new Error("Google Fonts metadata returned an empty catalog.");
-  return items as FontCatalogItem[];
+  if (!items.length) {
+    throw new Error("Google Fonts metadata returned an empty catalog.");
+  }
+  return items;
 }
 
 function loadCatalog() {
   if (!catalogPromise) {
-    const apiKey = process.env.GOOGLE_FONTS_API_KEY?.trim();
+    const apiKey = env.GOOGLE_FONTS_API_KEY;
     catalogPromise = (
       apiKey ? fetchDeveloperCatalog(apiKey).catch(() => fetchPublicCatalog()) : fetchPublicCatalog()
-    ).catch((error) => {
+    ).catch((error: unknown) => {
       catalogPromise = null;
       throw error;
     });

@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
-import { Fragment, type ReactNode, useMemo } from "react";
+import { Fragment, useMemo } from "react";
+import type { ReactNode } from "react";
 
 const SAFE_LINK = /^(?:https?:|mailto:|tel:)/i;
 const SAFE_IMAGE = /^(?:https?:|data:image\/(?:png|jpe?g|gif|webp|svg\+xml)[;,]|blob:)/i;
@@ -46,14 +47,24 @@ const fullHtmlAttributes = [
 
 type Tag = (typeof markdownTags)[number];
 
-function childrenOf(element: Element, tags: readonly string[], key: string): ReactNode[] {
+function isElement(node: ChildNode): node is Element {
+  return node.nodeType === Node.ELEMENT_NODE;
+}
+
+function isTag(value: string): value is Tag {
+  return (markdownTags as ReadonlyArray<string>).includes(value);
+}
+
+function childrenOf(element: Element, tags: ReadonlyArray<string>, key: string): Array<ReactNode> {
   return Array.from(element.childNodes).map((node, index) => renderNode(node, tags, `${key}-${index}`));
 }
 
-function linkOf(element: Element, tags: readonly string[], key: string): ReactNode {
+function linkOf(element: Element, tags: ReadonlyArray<string>, key: string): ReactNode {
   const children = childrenOf(element, tags, key);
   const href = element.getAttribute("href") ?? "";
-  if (!SAFE_LINK.test(href)) return <Fragment key={key}>{children}</Fragment>;
+  if (!SAFE_LINK.test(href)) {
+    return <Fragment key={key}>{children}</Fragment>;
+  }
   return (
     <a key={key} href={href} target="_blank" rel="noreferrer noopener">
       {children}
@@ -63,18 +74,26 @@ function linkOf(element: Element, tags: readonly string[], key: string): ReactNo
 
 function imageOf(element: Element, key: string): ReactNode {
   const src = element.getAttribute("src") ?? "";
-  if (!SAFE_IMAGE.test(src)) return null;
+  if (!SAFE_IMAGE.test(src)) {
+    return null;
+  }
   return <img key={key} src={src} alt={element.getAttribute("alt") ?? ""} loading="lazy" />;
 }
 
-function renderNode(node: ChildNode, tags: readonly string[], key: string): ReactNode {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent;
-  if (node.nodeType !== Node.ELEMENT_NODE) return null;
-  const element = node as Element;
+function renderNode(node: ChildNode, tags: ReadonlyArray<string>, key: string): ReactNode {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent;
+  }
+  if (!isElement(node)) {
+    return null;
+  }
+  const element = node;
   const tag = element.tagName.toLowerCase();
-  if (!tags.includes(tag)) return element.textContent;
+  if (!tags.includes(tag) || !isTag(tag)) {
+    return element.textContent;
+  }
   const children = childrenOf(element, tags, key);
-  switch (tag as Tag) {
+  switch (tag) {
     case "a":
       return linkOf(element, tags, key);
     case "img":
@@ -139,8 +158,10 @@ function renderNode(node: ChildNode, tags: readonly string[], key: string): Reac
   }
 }
 
-function renderHtml(html: string, tags: readonly string[]): ReactNode[] {
-  if (typeof DOMParser === "undefined") return [];
+function renderHtml(html: string, tags: ReadonlyArray<string>): Array<ReactNode> {
+  if (typeof DOMParser === "undefined") {
+    return [];
+  }
   const sanitized = DOMPurify.sanitize(html, { ALLOWED_TAGS: [...tags], ALLOWED_ATTR: allowedAttributes });
   const parsed = new DOMParser().parseFromString(sanitized, "text/html");
   return Array.from(parsed.body.childNodes).map((node, index) => renderNode(node, tags, `rich-${index}`));
@@ -162,11 +183,15 @@ function sanitizeFullHtml(html: string) {
     ADD_ATTR: fullHtmlAttributes,
     FORBID_TAGS: ["style"],
   });
-  if (typeof DOMParser === "undefined") return sanitized;
+  if (typeof DOMParser === "undefined") {
+    return sanitized;
+  }
 
   const parsed = new DOMParser().parseFromString(sanitized, "text/html");
   for (const iframe of parsed.querySelectorAll("iframe")) {
-    if (!isSafeEmbed(iframe.getAttribute("src") ?? "")) iframe.remove();
+    if (!isSafeEmbed(iframe.getAttribute("src") ?? "")) {
+      iframe.remove();
+    }
   }
   return parsed.body.innerHTML;
 }
@@ -176,10 +201,13 @@ function FullHtmlLabel({ html }: { html: string }) {
   return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
-export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
-  if (fullHtml) return <FullHtmlLabel html={html} />;
+function RichNodes({ html }: { html: string }) {
   const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
   return <>{nodes}</>;
+}
+
+export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
+  return fullHtml ? <FullHtmlLabel html={html} /> : <RichNodes html={html} />;
 }
 
 export function RichMarkdown({ html }: { html: string }) {

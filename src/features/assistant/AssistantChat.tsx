@@ -1,16 +1,8 @@
 import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 import { marked } from "marked";
-import {
-  type ChangeEvent,
-  type DragEvent,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent, ReactNode } from "react";
+
 import { RichMarkdown } from "../../components/richText";
 
 export type ChatAttachment = {
@@ -30,7 +22,7 @@ export type ChatPart =
       id: string;
       name: string;
       args: unknown;
-      result?: ChatPart[];
+      result?: Array<ChatPart>;
       status?: "running" | "done" | "error";
     }
   | { type: "image"; data: string; mimeType: string; alt?: string }
@@ -39,19 +31,19 @@ export type ChatPart =
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
-  parts: ChatPart[];
+  parts: Array<ChatPart>;
   status?: string;
 };
 
 type AssistantChatProps = {
-  messages: ChatMessage[];
+  messages: Array<ChatMessage>;
   busy: boolean;
   input: string;
-  attachments: ChatAttachment[];
+  attachments: Array<ChatAttachment>;
   error: string;
   onInputChange: (value: string) => void;
-  onAttachmentsChange: (attachments: ChatAttachment[]) => void;
-  onSend: (text: string, attachments: ChatAttachment[]) => void;
+  onAttachmentsChange: (attachments: Array<ChatAttachment>) => void;
+  onSend: (text: string, attachments: Array<ChatAttachment>) => void;
   onStop: () => void;
 };
 
@@ -70,24 +62,33 @@ function TooltipIconButton({
   className?: string;
   type?: "button" | "submit";
 }) {
-  return (
-    <button
-      type={type}
-      className={`assistant-tooltip-button ${className}`}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-    >
+  const inner = (
+    <>
       {children}
       <span className="assistant-tooltip" role="tooltip">
         {label}
       </span>
+    </>
+  );
+  const shared = {
+    className: `assistant-tooltip-button ${className}`,
+    "aria-label": label,
+    onClick,
+    disabled,
+  };
+  return type === "submit" ? (
+    <button type="submit" {...shared}>
+      {inner}
+    </button>
+  ) : (
+    <button type="button" {...shared}>
+      {inner}
     </button>
   );
 }
 
 function AssistantMarkdown({ text }: { text: string }) {
-  const html = useMemo(() => marked.parse(text, { async: false }) as string, [text]);
+  const html = useMemo(() => marked.parse(text, { async: false }), [text]);
   return (
     <div className="assistant-markdown">
       <RichMarkdown html={html} />
@@ -120,8 +121,12 @@ function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachmen
 }
 
 function formatBytes(bytes = 0) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(0)} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -179,29 +184,47 @@ function partKey(part: ChatPart): string {
   }
 }
 
+type ChatDropEvent = {
+  preventDefault: () => void;
+  dataTransfer: DataTransfer;
+};
+
+const toolLabels = {
+  read_diagram: "Read diagram",
+  edit_diagram: "Edited diagram",
+  look_diagram: "Viewed diagram",
+} as const;
+
 function toolLabel(name: string) {
-  const labels: Record<string, string> = {
-    read_diagram: "Read diagram",
-    edit_diagram: "Edited diagram",
-    look_diagram: "Viewed diagram",
-  };
-  return labels[name] ?? `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
+  switch (name) {
+    case "read_diagram":
+    case "edit_diagram":
+    case "look_diagram":
+      return toolLabels[name];
+    default:
+      return `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
+  }
 }
 
-function MessageParts({ parts }: { parts: ChatPart[] }) {
+function MessageParts({ parts }: { parts: Array<ChatPart> }) {
   type ToolCall = Extract<ChatPart, { type: "tool-call" }>;
-  const groups: Array<{ type: "part"; part: ChatPart } | { type: "tools"; parts: [ToolCall, ...ToolCall[]] }> = [];
+  const groups: Array<{ type: "part"; part: ChatPart } | { type: "tools"; parts: [ToolCall, ...Array<ToolCall>] }> = [];
   for (const part of parts) {
     if (part.type === "tool-call") {
       const last = groups.at(-1);
-      if (last?.type === "tools") last.parts.push(part);
-      else groups.push({ type: "tools", parts: [part] });
-    } else groups.push({ type: "part", part });
+      if (last?.type === "tools") {
+        last.parts.push(part);
+      } else {
+        groups.push({ type: "tools", parts: [part] });
+      }
+    } else {
+      groups.push({ type: "part", part });
+    }
   }
   return (
     <div className="assistant-message-parts">
       {groups.map((group) => {
-        if (group.type === "tools")
+        if (group.type === "tools") {
           return (
             <details className="assistant-tool-group" key={`tools-${group.parts[0].id}`}>
               <summary>
@@ -218,9 +241,12 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
               </div>
             </details>
           );
+        }
         const { part } = group;
-        if (part.type === "text") return <AssistantMarkdown key={partKey(part)} text={part.text} />;
-        if (part.type === "reasoning")
+        if (part.type === "text") {
+          return <AssistantMarkdown key={partKey(part)} text={part.text} />;
+        }
+        if (part.type === "reasoning") {
           return (
             <details className="assistant-reasoning" key={partKey(part)}>
               <summary>
@@ -232,7 +258,8 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
               </div>
             </details>
           );
-        if (part.type === "image")
+        }
+        if (part.type === "image") {
           return (
             <PartImage
               key={partKey(part)}
@@ -241,7 +268,8 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
               {...(part.alt === undefined ? {} : { alt: part.alt })}
             />
           );
-        if (part.type === "file")
+        }
+        if (part.type === "file") {
           return part.dataUrl ? (
             <a className="assistant-message-file" href={part.dataUrl} download={part.name} key={partKey(part)}>
               <FileText size={15} />
@@ -265,10 +293,18 @@ function MessageParts({ parts }: { parts: ChatPart[] }) {
               </span>
             </div>
           );
+        }
         return null;
       })}
     </div>
   );
+}
+
+function onComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
 }
 
 const starterPrompts = [
@@ -300,71 +336,99 @@ export function AssistantChat({
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport) return;
-    if (wasAtBottom.current) viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+    if (!viewport) {
+      return;
+    }
+    if (wasAtBottom.current) {
+      viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
+    }
   }, []);
 
-  const handleFiles = async (files: FileList | File[]) => {
-    const next: ChatAttachment[] = [];
-    const rejected: string[] = [];
-    for (const file of Array.from(files)) {
-      const isImage = file.type.startsWith("image/");
-      const isText =
-        file.type.startsWith("text/") ||
-        /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
-      if (!isImage && !isText) {
-        rejected.push(`${file.name}: unsupported file type`);
-        continue;
+  const handleFiles = useCallback(
+    async (files: FileList | Array<File>) => {
+      const next: Array<ChatAttachment> = [];
+      const rejected: Array<string> = [];
+      for (const file of Array.from(files)) {
+        const isImage = file.type.startsWith("image/");
+        const isText =
+          file.type.startsWith("text/") ||
+          /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
+        if (!isImage && !isText) {
+          rejected.push(`${file.name}: unsupported file type`);
+          continue;
+        }
+        const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
+        if (file.size > sizeLimit) {
+          rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
+          continue;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        }).catch(() => "");
+        if (!dataUrl) {
+          continue;
+        }
+        const textContent = isText ? await file.text() : undefined;
+        const attachment: ChatAttachment = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
+          size: file.size,
+          dataUrl,
+        };
+        if (textContent !== undefined) {
+          attachment.textContent = textContent;
+        }
+        next.push(attachment);
       }
-      const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
-      if (file.size > sizeLimit) {
-        rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
-        continue;
+      if (next.length) {
+        onAttachmentsChange([...attachments, ...next]);
       }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      }).catch(() => "");
-      if (!dataUrl) continue;
-      const textContent = isText ? await file.text() : undefined;
-      next.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
-        size: file.size,
-        dataUrl,
-        ...(textContent !== undefined ? { textContent } : {}),
-      });
-    }
-    if (next.length) onAttachmentsChange([...attachments, ...next]);
-    setAttachmentError(rejected.join(". "));
-  };
+      setAttachmentError(rejected.join(". "));
+    },
+    [attachments, onAttachmentsChange],
+  );
 
   const onFileInput = (event: ChangeEvent<HTMLInputElement>) => {
-    if (event.currentTarget.files) void handleFiles(event.currentTarget.files);
+    if (event.currentTarget.files) {
+      void handleFiles(event.currentTarget.files);
+    }
     event.currentTarget.value = "";
   };
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setDragActive(false);
-    void handleFiles(event.dataTransfer.files);
-  };
+  const onDrop = useCallback(
+    (event: ChatDropEvent) => {
+      event.preventDefault();
+      setDragActive(false);
+      void handleFiles(event.dataTransfer.files);
+    },
+    [handleFiles],
+  );
   const onDropRef = useRef(onDrop);
-  onDropRef.current = onDrop;
+  useEffect(() => {
+    onDropRef.current = onDrop;
+  }, [onDrop]);
   useEffect(() => {
     const onDragEnter = (event: globalThis.DragEvent) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (!event.dataTransfer?.types.includes("Files")) {
+        return;
+      }
       event.preventDefault();
       setDragActive(true);
     };
     const onDragOver = (event: globalThis.DragEvent) => {
-      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      if (event.dataTransfer?.types.includes("Files")) {
+        event.preventDefault();
+      }
     };
     const onDropDocument = (event: globalThis.DragEvent) => {
-      if (!event.dataTransfer?.types.includes("Files")) return;
-      onDropRef.current(event as unknown as DragEvent);
+      const dataTransfer = event.dataTransfer;
+      if (!dataTransfer?.types.includes("Files")) {
+        return;
+      }
+      onDropRef.current({ preventDefault: () => event.preventDefault(), dataTransfer });
     };
     document.addEventListener("dragenter", onDragEnter);
     document.addEventListener("dragover", onDragOver);
@@ -377,14 +441,10 @@ export function AssistantChat({
   }, []);
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || (!input.trim() && attachments.length === 0)) return;
-    onSend(input, attachments);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
+    if (busy || (!input.trim() && attachments.length === 0)) {
+      return;
     }
+    onSend(input, attachments);
   };
 
   const suggestions = messages.length === 0 ? starterPrompts : followUpPrompts;
@@ -484,7 +544,7 @@ export function AssistantChat({
             placeholder="Message the assistant…"
             value={input}
             onChange={(event) => onInputChange(event.target.value)}
-            onKeyDown={onKeyDown}
+            onKeyDown={onComposerKeyDown}
             rows={1}
           />
           <div className="assistant-compose-actions">

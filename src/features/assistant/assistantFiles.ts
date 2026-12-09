@@ -17,7 +17,7 @@ import { err, FileError, ok } from "@earendil-works/pi-durable/env";
 
 const MAX_CHUNKS = 64;
 const now = () => Date.now();
-const concat = (parts: Uint8Array[]) => {
+const concat = (parts: Array<Uint8Array>) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) {
@@ -31,9 +31,14 @@ const bytes = (content: string | Uint8Array) =>
 const norm = (path: string) => {
   const out = [];
   for (const part of String(path).split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") out.pop();
-    else out.push(part);
+    if (!part || part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      out.pop();
+    } else {
+      out.push(part);
+    }
   }
   return `/${out.join("/")}`;
 };
@@ -45,7 +50,7 @@ type Change = {
   chunks: Array<{ path: string; n: number; data: Uint8Array }>;
   drop: Array<{ path: string; from: number }>;
 };
-type LoadedFile = { kind: "file" | "directory"; mtimeMs: number; chunks: Uint8Array[]; count?: number };
+type LoadedFile = { kind: "file" | "directory"; mtimeMs: number; chunks: Array<Uint8Array>; count?: number };
 type Volume = {
   claim(): Promise<void>;
   load(): Promise<Map<string, LoadedFile>>;
@@ -54,6 +59,43 @@ type Volume = {
 };
 const fileOk = <T>(value: T): Result<T, FileError> => ok<T, FileError>(value);
 const fileErr = <T = never>(error: FileError): Result<T, FileError> => err<T, FileError>(error);
+
+const done = (tx: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () =>
+      reject(tx.error ?? new FileError("permission_denied", "The assistant was opened in another tab"));
+  });
+const all = <T>(req: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+
+function isFileMeta(value: unknown): value is FileMeta {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    (value.kind === "file" || value.kind === "directory") &&
+    "mtimeMs" in value &&
+    typeof value.mtimeMs === "number" &&
+    "chunks" in value &&
+    typeof value.chunks === "number"
+  );
+}
+
+function isChunkKey(value: unknown): value is [string, number] {
+  return Array.isArray(value) && typeof value[0] === "string" && typeof value[1] === "number";
+}
+
+function asUnknownArray(value: unknown): Array<unknown> {
+  return Array.isArray(value) ? value : [];
+}
+
+function isUint8Array(value: unknown): value is Uint8Array {
+  return Object.prototype.toString.call(value) === "[object Uint8Array]";
+}
 
 // ---- volumes: where the files are kept --------------------------------------------------------------
 // load() -> Map path -> { kind, mtimeMs, chunks: [Uint8Array] }
@@ -102,17 +144,6 @@ export async function idbVolume(
   const token =
     crypto.randomUUID?.() ??
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const done = (tx: IDBTransaction) =>
-    new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () =>
-        reject(tx.error ?? new FileError("permission_denied", "The assistant was opened in another tab"));
-    });
-  const all = <T>(req: IDBRequest<T>) =>
-    new Promise<T>((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
   return {
     async claim() {
       const tx = db.transaction("meta", "readwrite");
@@ -121,26 +152,41 @@ export async function idbVolume(
     },
     async load(): Promise<Map<string, LoadedFile>> {
       const tx = db.transaction(["files", "chunks"], "readonly");
-      const [paths, metas, keys, datas] = await Promise.all([
-        all<string[]>(tx.objectStore("files").getAllKeys() as IDBRequest<string[]>),
-        all<FileMeta[]>(tx.objectStore("files").getAll()),
-        all<Array<[string, number]>>(
-          tx.objectStore("chunks").getAllKeys() as unknown as IDBRequest<Array<[string, number]>>,
-        ),
-        all<Uint8Array[]>(tx.objectStore("chunks").getAll()),
+      const [rawPaths, rawMetas, rawKeys, rawDatas]: [unknown, unknown, unknown, unknown] = await Promise.all([
+        all(tx.objectStore("files").getAllKeys()),
+        all(tx.objectStore("files").getAll()),
+        all(tx.objectStore("chunks").getAllKeys()),
+        all(tx.objectStore("chunks").getAll()),
       ]);
+      const paths = asUnknownArray(rawPaths);
+      const metas = asUnknownArray(rawMetas);
+      const keys = asUnknownArray(rawKeys);
+      const datas = asUnknownArray(rawDatas);
       const files = new Map<string, LoadedFile>();
       paths.forEach((path, index) => {
+        if (typeof path !== "string") {
+          return;
+        }
         const meta = metas[index];
-        if (meta) files.set(path, { kind: meta.kind, mtimeMs: meta.mtimeMs, chunks: [], count: meta.chunks });
+        if (isFileMeta(meta)) {
+          files.set(path, { kind: meta.kind, mtimeMs: meta.mtimeMs, chunks: [], count: meta.chunks });
+        }
       });
       // keys come sorted by [path, n]
-      keys.forEach(([p, n], i) => {
+      keys.forEach((key, i) => {
+        if (!isChunkKey(key)) {
+          return;
+        }
+        const [p, n] = key;
         const f = files.get(p);
         const data = datas[i];
-        if (f && data && n < (f.count ?? 0)) f.chunks.push(data);
+        if (f && isUint8Array(data) && n < (f.count ?? 0)) {
+          f.chunks.push(data);
+        }
       });
-      for (const f of files.values()) delete f.count;
+      for (const f of files.values()) {
+        delete f.count;
+      }
       return files;
     },
     async write(change: Change) {
@@ -154,11 +200,19 @@ export async function idbVolume(
         }
         const files = tx.objectStore("files"),
           chunks = tx.objectStore("chunks");
-        for (const { path, from } of change.drop) chunks.delete(IDBKeyRange.bound([path, from], [path, Infinity]));
-        for (const { path, n, data } of change.chunks) chunks.put(data, [path, n]);
-        for (const [path, meta] of change.files)
-          if (meta) files.put(meta, path);
-          else files.delete(path);
+        for (const { path, from } of change.drop) {
+          chunks.delete(IDBKeyRange.bound([path, from], [path, Infinity]));
+        }
+        for (const { path, n, data } of change.chunks) {
+          chunks.put(data, [path, n]);
+        }
+        for (const [path, meta] of change.files) {
+          if (meta) {
+            files.put(meta, path);
+          } else {
+            files.delete(path);
+          }
+        }
       };
       return result;
     },
@@ -184,7 +238,7 @@ export async function idbVolume(
 export function memoryStore() {
   const files = new Map<string, FileMeta>(),
     chunks = new Map<string, Uint8Array>();
-  let owner: object | null = null;
+  let owner: symbol | null = null;
   return {
     files,
     volume: () =>
@@ -201,37 +255,50 @@ export function memoryStore() {
 function memoryVolume(
   files: Map<string, Omit<FileMeta, "chunks"> & { chunks: number }>,
   chunks: Map<string, Uint8Array>,
-  getOwner: () => object | null,
-  setOwner: (owner: object) => void,
+  getOwner: () => symbol | null,
+  setOwner: (owner: symbol) => void,
 ): Volume {
-  const token = {};
+  const token = Symbol("owner");
   return {
     async claim() {
       setOwner(token);
     },
     async load() {
       const out = new Map<string, LoadedFile>();
-      for (const [path, meta] of files)
+      for (const [path, meta] of files) {
         out.set(path, {
           kind: meta.kind,
           mtimeMs: meta.mtimeMs,
-          chunks: [...Array(meta.chunks).keys()]
-            .map((n) => chunks.get(`${path}\0${n}`))
-            .filter((chunk): chunk is Uint8Array => chunk !== undefined),
+          chunks: [...Array(meta.chunks).keys()].flatMap((n) => {
+            const chunk = chunks.get(`${path}\0${n}`);
+            return chunk ? [chunk] : [];
+          }),
         });
+      }
       return out;
     },
     async write(change) {
-      if (getOwner() !== token) throw new FileError("permission_denied", "The assistant was opened in another tab");
-      for (const { path, from } of change.drop)
-        for (const k of [...chunks.keys()]) {
+      if (getOwner() !== token) {
+        throw new FileError("permission_denied", "The assistant was opened in another tab");
+      }
+      for (const { path, from } of change.drop) {
+        for (const k of chunks.keys()) {
           const [p, n] = k.split("\0");
-          if (p === path && n !== undefined && Number(n) >= from) chunks.delete(k);
+          if (p === path && n !== undefined && Number(n) >= from) {
+            chunks.delete(k);
+          }
         }
-      for (const { path, n, data } of change.chunks) chunks.set(`${path}\0${n}`, data);
-      for (const [path, meta] of change.files)
-        if (meta) files.set(path, meta);
-        else files.delete(path);
+      }
+      for (const { path, n, data } of change.chunks) {
+        chunks.set(`${path}\0${n}`, data);
+      }
+      for (const [path, meta] of change.files) {
+        if (meta) {
+          files.set(path, meta);
+        } else {
+          files.delete(path);
+        }
+      }
     },
   };
 }
@@ -240,8 +307,10 @@ function memoryVolume(
 export async function openFiles(volume: Awaited<ReturnType<typeof idbVolume>>): Promise<FileSystem> {
   await volume.claim();
   const files = await volume.load();
-  if (!files.has("/")) files.set("/", { kind: "directory", mtimeMs: now(), chunks: [] });
-  return new VolumeFs(volume, files) as FileSystem;
+  if (!files.has("/")) {
+    files.set("/", { kind: "directory", mtimeMs: now(), chunks: [] });
+  }
+  return new VolumeFs(volume, files);
 }
 
 class VolumeFs implements FileSystem {
@@ -261,15 +330,21 @@ class VolumeFs implements FileSystem {
       const change: Change = { files: new Map(), chunks: [], drop: [] },
         apply: Array<() => void> = [];
       const failure = build(change, apply);
-      if (failure) return fileErr(failure);
+      if (failure) {
+        return fileErr(failure);
+      }
       try {
         await this.#volume.write(change);
-      } catch (e) {
+      } catch (error) {
         return fileErr(
-          e instanceof FileError ? e : new FileError("unknown", e instanceof Error ? e.message : String(e)),
+          error instanceof FileError
+            ? error
+            : new FileError("unknown", error instanceof Error ? error.message : String(error)),
         );
       }
-      for (const f of apply) f();
+      for (const f of apply) {
+        f();
+      }
       return fileOk(undefined);
     });
     this.#queue = run.catch(() => {});
@@ -287,19 +362,29 @@ class VolumeFs implements FileSystem {
   #put(change: Change, apply: Array<() => void>, path: string, data: Uint8Array, kind: "file" | "directory" = "file") {
     const f = { kind, mtimeMs: now(), chunks: data.length ? [data] : [] };
     change.drop.push({ path, from: 0 });
-    if (data.length) change.chunks.push({ path, n: 0, data });
+    if (data.length) {
+      change.chunks.push({ path, n: 0, data });
+    }
     change.files.set(path, this.#meta(f));
     apply.push(() => this.#files.set(path, f));
   }
   #parentMissing(path: string) {
     const p = this.#files.get(parentOf(path));
-    if (!p) return new FileError("not_found", `No such directory: ${parentOf(path)}`, path);
-    if (p.kind !== "directory") return new FileError("not_directory", `Not a directory: ${parentOf(path)}`, path);
+    if (!p) {
+      return new FileError("not_found", `No such directory: ${parentOf(path)}`, path);
+    }
+    if (p.kind !== "directory") {
+      return new FileError("not_directory", `Not a directory: ${parentOf(path)}`, path);
+    }
   }
   #file(path: string) {
     const f = this.#files.get(norm(path));
-    if (!f) return fileErr(new FileError("not_found", `No such file: ${path}`, path));
-    if (f.kind !== "file") return fileErr(new FileError("is_directory", `Is a directory: ${path}`, path));
+    if (!f) {
+      return fileErr(new FileError("not_found", `No such file: ${path}`, path));
+    }
+    if (f.kind !== "file") {
+      return fileErr(new FileError("is_directory", `Is a directory: ${path}`, path));
+    }
     return fileOk(f);
   }
 
@@ -309,7 +394,7 @@ class VolumeFs implements FileSystem {
   async canonicalPath(path: string, context: Context) {
     return this.absolutePath(path, context);
   }
-  async joinPath(parts: string[], _context: Context) {
+  async joinPath(parts: Array<string>, _context: Context) {
     return fileOk(norm(parts.join("/")));
   }
   async exists(path: string, _context: Context) {
@@ -319,31 +404,42 @@ class VolumeFs implements FileSystem {
   async fileInfo(path: string, _context: Context) {
     const p = norm(path),
       f = this.#files.get(p);
-    if (!f) return fileErr(new FileError("not_found", `No such file: ${path}`, path));
+    if (!f) {
+      return fileErr(new FileError("not_found", `No such file: ${path}`, path));
+    }
     return fileOk({ name: nameOf(p), path: p, kind: f.kind, size: this.#meta(f).size, mtimeMs: f.mtimeMs });
   }
   async listDir(path: string, _context: Context) {
     const dir = norm(path),
       d = this.#files.get(dir);
-    if (!d) return fileErr(new FileError("not_found", `No such directory: ${path}`, path));
-    if (d.kind !== "directory") return fileErr(new FileError("not_directory", `Not a directory: ${path}`, path));
-    const out: FileInfo[] = [];
-    for (const [p, f] of this.#files)
-      if (p !== "/" && parentOf(p) === dir)
+    if (!d) {
+      return fileErr(new FileError("not_found", `No such directory: ${path}`, path));
+    }
+    if (d.kind !== "directory") {
+      return fileErr(new FileError("not_directory", `Not a directory: ${path}`, path));
+    }
+    const out: Array<FileInfo> = [];
+    for (const [p, f] of this.#files) {
+      if (p !== "/" && parentOf(p) === dir) {
         out.push({ name: nameOf(p), path: p, kind: f.kind, size: this.#meta(f).size, mtimeMs: f.mtimeMs });
+      }
+    }
     return fileOk(out);
   }
 
   async readBinaryFile(path: string, _context: Context) {
     const f = this.#file(path);
-    if (!f.ok) return f;
+    if (!f.ok) {
+      return f;
+    }
     const data = concat(f.value.chunks);
     // read at start: a file that grew from many appends is stored again as one piece
-    if (f.value.chunks.length > 1)
+    if (f.value.chunks.length > 1) {
       await this.#change((change, apply) => {
         this.#put(change, apply, norm(path), data);
         return undefined;
       });
+    }
     return fileOk(data);
   }
   async readTextFile(path: string, context: Context) {
@@ -352,7 +448,9 @@ class VolumeFs implements FileSystem {
   }
   async readTextLines(path: string, options: { maxLines?: number } | undefined, context: Context) {
     const r = await this.readTextFile(path, context);
-    if (!r.ok) return r;
+    if (!r.ok) {
+      return r;
+    }
     const lines = r.value.split("\n");
     return fileOk(options?.maxLines ? lines.slice(0, options.maxLines) : lines);
   }
@@ -361,10 +459,13 @@ class VolumeFs implements FileSystem {
     const p = norm(path),
       data = bytes(content);
     return this.#change((change, apply) => {
-      if (this.#files.get(p)?.kind === "directory")
+      if (this.#files.get(p)?.kind === "directory") {
         return new FileError("is_directory", `Is a directory: ${path}`, path);
+      }
       const missing = this.#parentMissing(p);
-      if (missing) return missing;
+      if (missing) {
+        return missing;
+      }
       this.#put(change, apply, p, data);
       return undefined;
     });
@@ -376,12 +477,18 @@ class VolumeFs implements FileSystem {
       const f = this.#files.get(p);
       if (!f) {
         const missing = this.#parentMissing(p);
-        if (missing) return missing;
+        if (missing) {
+          return missing;
+        }
         this.#put(change, apply, p, data);
         return undefined;
       }
-      if (f.kind !== "file") return new FileError("is_directory", `Is a directory: ${path}`, path);
-      if (!data.length) return undefined;
+      if (f.kind !== "file") {
+        return new FileError("is_directory", `Is a directory: ${path}`, path);
+      }
+      if (!data.length) {
+        return undefined;
+      }
       if (f.chunks.length + 1 >= MAX_CHUNKS) {
         this.#put(change, apply, p, concat([...f.chunks, data]));
         return undefined;
@@ -397,8 +504,12 @@ class VolumeFs implements FileSystem {
     const p = norm(path);
     return this.#change((change, apply) => {
       const f = this.#files.get(p);
-      if (!f) return new FileError("not_found", `No such file: ${path}`, path);
-      if (f.kind !== "file") return new FileError("is_directory", `Is a directory: ${path}`, path);
+      if (!f) {
+        return new FileError("not_found", `No such file: ${path}`, path);
+      }
+      if (f.kind !== "file") {
+        return new FileError("is_directory", `Is a directory: ${path}`, path);
+      }
       const data = concat(f.chunks),
         out = new Uint8Array(size);
       out.set(data.subarray(0, Math.min(size, data.length)));
@@ -418,10 +529,16 @@ class VolumeFs implements FileSystem {
       b = norm(to);
     return this.#change((change, apply) => {
       const f = this.#files.get(a);
-      if (!f) return new FileError("not_found", `No such file: ${from}`, from);
-      if (f.kind !== "file") return new FileError("not_supported", "Only files can be renamed", from);
+      if (!f) {
+        return new FileError("not_found", `No such file: ${from}`, from);
+      }
+      if (f.kind !== "file") {
+        return new FileError("not_supported", "Only files can be renamed", from);
+      }
       const missing = this.#parentMissing(b);
-      if (missing) return missing;
+      if (missing) {
+        return missing;
+      }
       change.drop.push({ path: a, from: 0 });
       change.files.set(a, null);
       this.#put(change, apply, b, concat(f.chunks));
@@ -433,13 +550,20 @@ class VolumeFs implements FileSystem {
     const p = norm(path);
     return this.#change((change, apply) => {
       const chain = [];
-      for (let q = p; q !== "/"; q = parentOf(q)) chain.unshift(q);
+      for (let q = p; q !== "/"; q = parentOf(q)) {
+        chain.unshift(q);
+      }
       for (const [i, q] of chain.entries()) {
         const f = this.#files.get(q);
-        if (f?.kind === "directory") continue;
-        if (f) return new FileError("not_directory", `Not a directory: ${q}`, q);
-        if (i < chain.length - 1 && !options?.recursive)
+        if (f?.kind === "directory") {
+          continue;
+        }
+        if (f) {
+          return new FileError("not_directory", `Not a directory: ${q}`, q);
+        }
+        if (i < chain.length - 1 && !options?.recursive) {
           return new FileError("not_found", `No such directory: ${parentOf(p)}`, path);
+        }
         this.#put(change, apply, q, new Uint8Array(0), "directory");
       }
       return undefined;
@@ -449,9 +573,13 @@ class VolumeFs implements FileSystem {
     const p = norm(path);
     return this.#change((change, apply) => {
       const f = this.#files.get(p);
-      if (!f) return options?.force ? undefined : new FileError("not_found", `No such file: ${path}`, path);
+      if (!f) {
+        return options?.force ? undefined : new FileError("not_found", `No such file: ${path}`, path);
+      }
       const below = [...this.#files.keys()].filter((q) => q.startsWith(p === "/" ? "/" : `${p}/`) && q !== p);
-      if (below.length && !options?.recursive) return new FileError("invalid", `Directory not empty: ${path}`, path);
+      if (below.length && !options?.recursive) {
+        return new FileError("invalid", `Directory not empty: ${path}`, path);
+      }
       for (const q of [p, ...below]) {
         change.drop.push({ path: q, from: 0 });
         change.files.set(q, null);

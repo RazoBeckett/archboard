@@ -1,16 +1,13 @@
 import {
   BaseEdge,
-  type Edge,
   EdgeLabelRenderer,
-  type EdgeProps,
   Handle,
-  type Node,
-  type NodeProps,
   NodeResizer,
   Position,
   useReactFlow,
   useUpdateNodeInternals,
 } from "@xyflow/react";
+import type { Edge, EdgeProps, Node, NodeProps } from "@xyflow/react";
 import {
   Box,
   Circle,
@@ -25,20 +22,91 @@ import {
   Type,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
+
 import { RichLabel } from "../../components/richText";
 import { useDiagram } from "../projects/projectStorage";
 import { connectionPointCount, connectionPointStyle, connectionPointsFor, connectionSidePosition } from "./editorModel";
 import type { EdgeData, NodeData, ShapeKind } from "./types";
 
 function rgba(hex: string | undefined, opacity = 100) {
-  if (hex === "transparent") return "transparent";
+  if (hex === "transparent") {
+    return "transparent";
+  }
   const clean = (hex || "#000000").replace("#", "").padEnd(6, "0");
-  return `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
+  return `rgba(${Number.parseInt(clean.slice(0, 2), 16)}, ${Number.parseInt(clean.slice(2, 4), 16)}, ${Number.parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
 }
 
 function required<T>(value: T | null | undefined, message: string): NonNullable<T> {
-  if (value === null || value === undefined) throw new Error(message);
+  if (value === null || value === undefined) {
+    throw new Error(message);
+  }
   return value;
+}
+
+function outward(position?: Position) {
+  return position === Position.Top
+    ? { x: 0, y: -1 }
+    : position === Position.Bottom
+      ? { x: 0, y: 1 }
+      : position === Position.Left
+        ? { x: -1, y: 0 }
+        : { x: 1, y: 0 };
+}
+
+function LabelEditor({
+  value,
+  label,
+  className,
+  style,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  label: string;
+  className: string;
+  style?: React.CSSProperties | undefined;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const cancelled = useRef(false);
+
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  return (
+    <textarea
+      ref={input}
+      className={`${className} label-editor-input nodrag nopan nowheel`}
+      style={style}
+      aria-label={label}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onBlur={() => {
+        if (!cancelled.current) {
+          onCommit(draft);
+        }
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) {
+          return;
+        }
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          onCancel();
+        } else if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          onCommit(draft);
+        }
+      }}
+    />
+  );
 }
 
 export function NodeLabelEditor({
@@ -60,18 +128,6 @@ export function NodeLabelEditor({
   onCommit: (value: string) => void;
   onCancel: () => void;
 }) {
-  const [draft, setDraft] = useState(value);
-  const input = useRef<HTMLTextAreaElement>(null);
-  const cancelled = useRef(false);
-
-  useEffect(() => {
-    if (!editing) return;
-    cancelled.current = false;
-    setDraft(value);
-    input.current?.focus();
-    input.current?.select();
-  }, [editing, value]);
-
   if (!editing) {
     return (
       <div className={`${className} label-editor-display`} style={style}>
@@ -79,31 +135,14 @@ export function NodeLabelEditor({
       </div>
     );
   }
-
   return (
-    <textarea
-      ref={input}
-      className={`${className} label-editor-input nodrag nopan nowheel`}
+    <LabelEditor
+      value={value}
+      label={label}
+      className={className}
       style={style}
-      aria-label={label}
-      value={draft}
-      onChange={(event) => setDraft(event.target.value)}
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      onBlur={() => {
-        if (!cancelled.current) onCommit(draft);
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === "Escape") {
-          cancelled.current = true;
-          onCancel();
-        } else if (event.key === "Enter" && !event.shiftKey) {
-          event.preventDefault();
-          onCommit(draft);
-        }
-      }}
+      onCommit={onCommit}
+      onCancel={onCancel}
     />
   );
 }
@@ -120,7 +159,9 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const connectionLayout = `${data.kind}:${connectionPointCount(data.connectionPoints)}`;
   const previousConnectionLayout = useRef(connectionLayout);
   useEffect(() => {
-    if (previousConnectionLayout.current === connectionLayout) return;
+    if (previousConnectionLayout.current === connectionLayout) {
+      return;
+    }
     previousConnectionLayout.current = connectionLayout;
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
@@ -146,6 +187,20 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     lineEnd = data.lineArrow === "none" ? lineWidth - 4 : lineWidth - lineArrowSize;
   const textAlignItems = data.vertical === "top" ? "flex-start" : data.vertical === "bottom" ? "flex-end" : "center";
   const textJustifyContent = data.align === "left" ? "flex-start" : data.align === "right" ? "flex-end" : "center";
+  const labelEditorStyle: React.CSSProperties = {
+    whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
+    overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
+    lineHeight: data.lineHeight ?? 1.35,
+  };
+  if (data.kind === "image") {
+    labelEditorStyle.display = "flex";
+    labelEditorStyle.flex = "1 1 auto";
+    labelEditorStyle.width = "auto";
+    labelEditorStyle.minWidth = 0;
+    labelEditorStyle.minHeight = 0;
+    labelEditorStyle.alignItems = textAlignItems;
+    labelEditorStyle.justifyContent = textJustifyContent;
+  }
   return (
     <div
       className={`diagram-node ${data.kind} ${data.kind === "image" ? "image-node" : ""} ${selected ? "is-selected" : ""}`}
@@ -306,7 +361,9 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           lineStyle={{ borderStyle: "dashed" }}
           onResizeEnd={(_, params) => {
             const node = nodes.find((item) => item.id === id);
-            if (!node) return;
+            if (!node) {
+              return;
+            }
             const width =
               node.data.kind === "diamond"
                 ? Math.max(
@@ -361,22 +418,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           editing={editing}
           label={`Label for ${data.kind}`}
           className="node-copy"
-          style={{
-            whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
-            overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
-            lineHeight: data.lineHeight ?? 1.35,
-            ...(data.kind === "image"
-              ? {
-                  display: "flex",
-                  flex: "1 1 auto",
-                  width: "auto",
-                  minWidth: 0,
-                  minHeight: 0,
-                  alignItems: textAlignItems,
-                  justifyContent: textJustifyContent,
-                }
-              : {}),
-          }}
+          style={labelEditorStyle}
           onCommit={(value) => {
             snapshot();
             updateLabel(value);
@@ -402,14 +444,6 @@ export function SmartEdge({
   const update = useDiagram((s) => s.setDiagram),
     nodes = useDiagram((s) => s.nodes),
     edges = useDiagram((s) => s.edges);
-  const outward = (position?: Position) =>
-    position === Position.Top
-      ? { x: 0, y: -1 }
-      : position === Position.Bottom
-        ? { x: 0, y: 1 }
-        : position === Position.Left
-          ? { x: -1, y: 0 }
-          : { x: 1, y: 0 };
   const sourceOutward = outward(sourcePosition),
     targetOutward = outward(targetPosition),
     arrowTipGap = 0;
@@ -473,7 +507,9 @@ export function SmartEdge({
   let labelSegment = lastSegment;
   for (const segment of segments) {
     labelSegment = segment;
-    if (!(remaining > segment.length) || segment === lastSegment) break;
+    if (!(remaining > segment.length) || segment === lastSegment) {
+      break;
+    }
     remaining -= segment.length;
   }
   const segmentLength = labelSegment?.length || 1,
@@ -551,13 +587,14 @@ export function SmartEdge({
             }}
             onDoubleClick={() => {
               const label = prompt("Connector label", data.label);
-              if (label !== null)
+              if (label !== null) {
                 update(
                   nodes,
                   edges.map((e) =>
                     e.id === id ? { ...e, data: { ...required(e.data, "Missing edge data"), label } } : e,
                   ),
                 );
+              }
             }}
           >
             <span
@@ -578,7 +615,7 @@ export function SmartEdge({
   );
 }
 
-export const shapeOptions: [ShapeKind, string, typeof Square][] = [
+export const shapeOptions: Array<[ShapeKind, string, typeof Square]> = [
   ["rectangle", "Rectangle", Square],
   ["rounded", "Rounded rectangle", Box],
   ["ellipse", "Ellipse", Circle],

@@ -4,6 +4,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
+
 import diagramSkill from "../../../SKILL.md?raw";
 import { idbVolume, openFiles } from "./assistantFiles";
 import {
@@ -20,10 +21,25 @@ import {
 
 export type AssistantProvider = "openai";
 export type AssistantToolName = "read_diagram" | "edit_diagram" | "look_diagram";
-export type AssistantToolAction = (
-  name: AssistantToolName,
-  args: Record<string, unknown>,
-) => Promise<Record<string, unknown>>;
+export type AssistantPatchOperation =
+  | { op: "add"; path: string; value?: unknown }
+  | { op: "remove"; path: string }
+  | { op: "replace"; path: string; value?: unknown }
+  | { op: "move"; path: string; from: string }
+  | { op: "copy"; path: string; from: string }
+  | { op: "test"; path: string; value?: unknown };
+export type AssistantToolArgs = {
+  patch?: ReadonlyArray<AssistantPatchOperation>;
+  showIds?: boolean;
+  region?: { x?: number; y?: number; width?: number; height?: number };
+  width?: number;
+  height?: number;
+  scale?: number;
+  originX?: number;
+  originY?: number;
+  showReference?: boolean;
+};
+export type AssistantToolAction = (name: AssistantToolName, args: AssistantToolArgs) => Promise<object>;
 export type AssistantView = {
   entries: ReadonlyArray<{
     id: number;
@@ -63,7 +79,7 @@ function buildModels() {
   return models;
 }
 
-const textResult = (value: Record<string, unknown>) => ({
+const textResult = (value: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(value) }],
 });
 
@@ -114,8 +130,7 @@ The following diagram skill is part of your instructions. Apply its layout, sche
 ${diagramSkill.trim()}`;
 
 function createDiagramExtension(projectName: string, dispatch: AssistantToolAction) {
-  const invoke = (name: AssistantToolName) => async (args: Record<string, unknown>) =>
-    textResult(await dispatch(name, args));
+  const invoke = (name: AssistantToolName) => async (args: AssistantToolArgs) => textResult(await dispatch(name, args));
   const tools = [
     defineTool({
       name: "read_diagram",
@@ -123,7 +138,7 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
         "Read the current diagram JSON exactly as stored: { nodes, edges }, with transient measured, selected, and dragging fields removed. Node positions are relative to parentId, and root nodes use absolute coordinates. Size lives in both style.width/height and data.width/height. Parents appear before their children in the nodes array.",
       replay: "safe",
       parameters: Type.Object({}),
-      execute: async (args, _api, _context) => invoke("read_diagram")(args as Record<string, unknown>),
+      execute: async (args, _api, _context) => invoke("read_diagram")(args),
     }),
     defineTool({
       name: "edit_diagram",
@@ -167,9 +182,10 @@ Example patch: {"patch":[{"op":"add","path":"/nodes/-","value":{"id":"cache","ty
       }),
       execute: async (args, _api, _context) => {
         const result = await dispatch("look_diagram", args);
-        const image = typeof result.image === "string" ? result.image : "";
-        if (!image.startsWith("data:image/png;base64,"))
+        const image = "image" in result && typeof result.image === "string" ? result.image : "";
+        if (!image.startsWith("data:image/png;base64,")) {
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }], isError: true };
+        }
         return {
           content: [
             { type: "text" as const, text: JSON.stringify({ ...result, image: undefined }) },
@@ -191,7 +207,7 @@ type AssistantInstance = {
     content: string | Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>,
     provider: AssistantProvider,
     modelId: string,
-  ): Promise<unknown>;
+  ): Promise<void>;
   reset(): Promise<void>;
   spendToDate(): Promise<number>;
   forget(): Promise<void>;
@@ -227,7 +243,9 @@ export async function openArchboardAssistant(options: {
   onView: (view: AssistantView) => void;
 }): Promise<AssistantInstance> {
   const existing = instances.get(options.projectId);
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
   const storageName = `${assistantStoragePrefix}${encodeURIComponent(options.projectId)}`;
   const lockName = `${storageName}-lock`;
   let releaseLock: (() => void) | undefined;
@@ -236,7 +254,9 @@ export async function openArchboardAssistant(options: {
     acquireLock = resolve;
   });
   const lockRequest = navigator.locks.request(lockName, { ifAvailable: true }, async (lock) => {
-    if (!lock) throw new Error("The Archboard assistant is open in another tab. Close it there, then try again.");
+    if (!lock) {
+      throw new Error("The Archboard assistant is open in another tab. Close it there, then try again.");
+    }
     acquireLock?.();
     await new Promise<void>((resolve) => {
       releaseLock = resolve;
@@ -269,7 +289,6 @@ export async function openArchboardAssistant(options: {
           retry: { maxRetries: 0 },
           stream: { timeoutMs: 120_000 },
         },
-        onReport: (error) => console.warn("Archboard assistant:", error),
       },
       BACKGROUND_CONTEXT,
     );
@@ -278,7 +297,9 @@ export async function openArchboardAssistant(options: {
     const view = await conversation.viewState(BACKGROUND_CONTEXT);
     let queued = false;
     const unsubscribeView = view.subscribe((next) => {
-      if (queued) return;
+      if (queued) {
+        return;
+      }
       queued = true;
       queueMicrotask(() => {
         queued = false;
@@ -292,22 +313,28 @@ export async function openArchboardAssistant(options: {
       models,
       async send(content: string, provider: AssistantProvider, modelId: string) {
         const model = models.getModel(provider, modelId);
-        if (!model) throw new Error(`Model ${provider}/${modelId} is unavailable.`);
+        if (!model) {
+          throw new Error(`Model ${provider}/${modelId} is unavailable.`);
+        }
         const key =
           provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
-        if (!key) throw new Error(`Add a ${provider} API key in assistant settings.`);
+        if (!key) {
+          throw new Error(`Add a ${provider} API key in assistant settings.`);
+        }
         await conversation.configure({ model: { provider, modelId }, thinkingLevel: "low" }, BACKGROUND_CONTEXT);
         const submission = await conversation.submit(
           { type: "input", content, whenBusy: "followUp" },
           BACKGROUND_CONTEXT,
         );
-        return submission.wait(BACKGROUND_CONTEXT);
+        await submission.wait(BACKGROUND_CONTEXT);
       },
       async reset() {
         await conversation.reset(undefined, BACKGROUND_CONTEXT);
       },
       async spendToDate() {
-        if (!harness) throw new Error("Assistant harness is not available.");
+        if (!harness) {
+          throw new Error("Assistant harness is not available.");
+        }
         const usage = await harness.usage(BACKGROUND_CONTEXT);
         return Object.values(usage.models).reduce((total, item) => {
           const cost = (item as { cost?: { total?: number } }).cost?.total;
@@ -324,7 +351,9 @@ export async function openArchboardAssistant(options: {
         volume?.close();
         releaseLock?.();
         await lockRequest;
-        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
+        if (instances.get(options.projectId) === opened) {
+          instances.delete(options.projectId);
+        }
       },
       async forget() {
         unsubscribeView();
@@ -334,7 +363,9 @@ export async function openArchboardAssistant(options: {
         await volume?.destroy();
         releaseLock?.();
         await lockRequest;
-        if (instances.get(options.projectId) === opened) instances.delete(options.projectId);
+        if (instances.get(options.projectId) === opened) {
+          instances.delete(options.projectId);
+        }
       },
     };
     instances.set(options.projectId, opened);
@@ -351,8 +382,11 @@ export function savedAssistantKey(provider: AssistantProvider) {
 }
 export function saveAssistantKey(provider: AssistantProvider, key: string) {
   try {
-    if (key.trim()) localStorage.setItem(keys[provider], key.trim());
-    else localStorage.removeItem(keys[provider]);
+    if (key.trim()) {
+      localStorage.setItem(keys[provider], key.trim());
+    } else {
+      localStorage.removeItem(keys[provider]);
+    }
     return true;
   } catch {
     return false;

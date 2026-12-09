@@ -1,13 +1,5 @@
-import {
-  Background,
-  type EdgeTypes,
-  MiniMap,
-  type Node,
-  type NodeTypes,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-} from "@xyflow/react";
+import { Background, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import type { Edge, EdgeTypes, Node, NodeTypes } from "@xyflow/react";
 import {
   ChevronDown,
   ChevronUp,
@@ -17,8 +9,9 @@ import {
   Presentation as PresentationIcon,
   X,
 } from "lucide-react";
-import type * as React from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+
 import type { CanvasFlow, ConnectionPoint, NodeData, Project, ShapeKind } from "../diagram/types";
 import { fetchLivePresentation } from "../projects/project-api";
 
@@ -33,7 +26,7 @@ export type PresentationDependencies = {
   nodeTypes: NodeTypes;
   edgeTypes: EdgeTypes;
   useCanvasWheelNavigation: UseCanvasWheelNavigation;
-  connectionPointsFor: (kind: ShapeKind, value?: number) => ConnectionPoint[];
+  connectionPointsFor: (kind: ShapeKind, value?: number) => Array<ConnectionPoint>;
 };
 
 type LivePresentationProps = PresentationDependencies & {
@@ -42,6 +35,10 @@ type LivePresentationProps = PresentationDependencies & {
 };
 
 type PresentationTool = "laser" | "pencil" | "highlighter" | "eraser";
+
+function isTextControl(target: EventTarget | null) {
+  return target !== null && "tagName" in target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+}
 export function PresentationView({
   project,
   showExit = true,
@@ -80,7 +77,9 @@ export function PresentationView({
     const absolutePositions = new Map<string, { x: number; y: number }>();
     const getAbsolutePosition = (node: Node<NodeData>, visiting = new Set<string>()): { x: number; y: number } => {
       const cached = absolutePositions.get(node.id);
-      if (cached) return cached;
+      if (cached) {
+        return cached;
+      }
       if (!node.parentId || visiting.has(node.id)) {
         absolutePositions.set(node.id, node.position);
         return node.position;
@@ -126,31 +125,48 @@ export function PresentationView({
   const edges = useMemo(() => {
     const nodesById = new Map(nodes.map((node) => [node.id, node]));
     const isValidHandle = (nodeId: string, handle: string | null | undefined, type: "source" | "target") => {
-      if (!handle) return true;
+      if (!handle) {
+        return true;
+      }
       const node = nodesById.get(nodeId);
-      if (!node) return false;
-      if (node.data.kind === "line") return type === "source" ? handle === "end" : handle === "start";
+      if (!node) {
+        return false;
+      }
+      if (node.data.kind === "line") {
+        return type === "source" ? handle === "end" : handle === "start";
+      }
       const points = connectionPointsFor(node.data.kind, node.data.connectionPoints);
       return points.some((point) => (type === "source" ? point.id === handle : `${point.id}-target` === handle));
     };
     return project.edges
       .filter((edge) => nodesById.has(edge.source) && nodesById.has(edge.target))
-      .map(({ sourceHandle, targetHandle, ...edge }) => ({
-        ...edge,
-        ...(sourceHandle !== undefined && isValidHandle(edge.source, sourceHandle, "source") ? { sourceHandle } : {}),
-        ...(targetHandle !== undefined && isValidHandle(edge.target, targetHandle, "target") ? { targetHandle } : {}),
-        selectable: false,
-        deletable: false,
-        focusable: false,
-        selected: false,
-      }));
+      .map(({ sourceHandle, targetHandle, ...edge }) => {
+        const next: Edge = {
+          ...edge,
+          selectable: false,
+          deletable: false,
+          focusable: false,
+          selected: false,
+        };
+        if (sourceHandle !== undefined && isValidHandle(edge.source, sourceHandle, "source")) {
+          next.sourceHandle = sourceHandle;
+        }
+        if (targetHandle !== undefined && isValidHandle(edge.target, targetHandle, "target")) {
+          next.targetHandle = targetHandle;
+        }
+        return next;
+      });
   }, [nodes, project.edges, connectionPointsFor]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "Space") setSpaceHeld(true);
+      if (event.code === "Space") {
+        setSpaceHeld(true);
+      }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "Space") setSpaceHeld(false);
+      if (event.code === "Space") {
+        setSpaceHeld(false);
+      }
     };
     const onBlur = () => setSpaceHeld(false);
     window.addEventListener("keydown", onKeyDown);
@@ -163,23 +179,28 @@ export function PresentationView({
     };
   }, []);
   useEffect(() => {
-    if (!showToolbar) return;
+    if (!showToolbar) {
+      return;
+    }
     const onShortcut = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      )
+      if (isTextControl(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
         return;
-      if (event.key.toLowerCase() === "l") setTool("laser");
-      else if (event.key.toLowerCase() === "p") setTool("pencil");
-      else if (event.key.toLowerCase() === "h") setTool("highlighter");
-      else if (event.key.toLowerCase() === "e") setTool("eraser");
-      else if (event.key === "[") setInkSize((size) => Math.max(1, size - 1));
-      else if (event.key === "]") setInkSize((size) => Math.min(16, size + 1));
-      else return;
+      }
+      if (event.key.toLowerCase() === "l") {
+        setTool("laser");
+      } else if (event.key.toLowerCase() === "p") {
+        setTool("pencil");
+      } else if (event.key.toLowerCase() === "h") {
+        setTool("highlighter");
+      } else if (event.key.toLowerCase() === "e") {
+        setTool("eraser");
+      } else if (event.key === "[") {
+        setInkSize((size) => Math.max(1, size - 1));
+      } else if (event.key === "]") {
+        setInkSize((size) => Math.min(16, size + 1));
+      } else {
+        return;
+      }
       event.preventDefault();
     };
     window.addEventListener("keydown", onShortcut);
@@ -189,7 +210,9 @@ export function PresentationView({
     const canvas = drawing.current;
     const trail = laserTrail.current;
     const host = surface.current;
-    if (!canvas || !trail || !host) return;
+    if (!canvas || !trail || !host) {
+      return;
+    }
     const resize = () => {
       const rect = host.getBoundingClientRect(),
         ratio = window.devicePixelRatio || 1;
@@ -218,17 +241,23 @@ export function PresentationView({
     };
   }, []);
   useEffect(() => {
-    if (!showToolbar) return;
+    if (!showToolbar) {
+      return;
+    }
     const clearTrail = (animate = false) => {
       const trail = laserTrail.current;
-      if (!trail) return;
+      if (!trail) {
+        return;
+      }
       if (!animate && laserWipeTimeout.current !== null) {
         window.clearTimeout(laserWipeTimeout.current);
         laserWipeTimeout.current = null;
       }
       if (animate) {
         trail.style.opacity = "0";
-        if (laserWipeTimeout.current !== null) window.clearTimeout(laserWipeTimeout.current);
+        if (laserWipeTimeout.current !== null) {
+          window.clearTimeout(laserWipeTimeout.current);
+        }
         laserWipeTimeout.current = window.setTimeout(() => {
           const currentTrail = laserTrail.current;
           const context = currentTrail?.getContext("2d");
@@ -245,9 +274,15 @@ export function PresentationView({
       laserLastPoint.current = null;
     };
     if (tool !== "laser" || spaceHeld) {
-      if (laser.current) laser.current.style.opacity = "0";
-      if (laserTimeout.current !== null) window.clearTimeout(laserTimeout.current);
-      if (laserTrailTimeout.current !== null) window.clearTimeout(laserTrailTimeout.current);
+      if (laser.current) {
+        laser.current.style.opacity = "0";
+      }
+      if (laserTimeout.current !== null) {
+        window.clearTimeout(laserTimeout.current);
+      }
+      if (laserTrailTimeout.current !== null) {
+        window.clearTimeout(laserTrailTimeout.current);
+      }
       clearTrail();
       return;
     }
@@ -260,7 +295,9 @@ export function PresentationView({
         event.clientY < rect.top ||
         event.clientY > rect.bottom
       ) {
-        if (laser.current) laser.current.style.opacity = "0";
+        if (laser.current) {
+          laser.current.style.opacity = "0";
+        }
         return;
       }
       const currentPoint = { x: event.clientX - rect.left, y: event.clientY - rect.top },
@@ -281,22 +318,32 @@ export function PresentationView({
           context.lineTo(currentPoint.x, currentPoint.y);
           context.stroke();
           context.restore();
-          if (laserTrail.current) laserTrail.current.style.opacity = "1";
+          if (laserTrail.current) {
+            laserTrail.current.style.opacity = "1";
+          }
         }
         laserLastPoint.current = currentPoint;
-      } else laserLastPoint.current = null;
+      } else {
+        laserLastPoint.current = null;
+      }
       if (laser.current) {
         laser.current.style.left = `${event.clientX - laserMarkerSize / 2}px`;
         laser.current.style.top = `${event.clientY - laserMarkerSize / 2}px`;
         laser.current.style.opacity = "1";
       }
-      if (laserTimeout.current !== null) window.clearTimeout(laserTimeout.current);
+      if (laserTimeout.current !== null) {
+        window.clearTimeout(laserTimeout.current);
+      }
       laserTimeout.current = window.setTimeout(() => {
-        if (laser.current) laser.current.style.opacity = "0";
+        if (laser.current) {
+          laser.current.style.opacity = "0";
+        }
         laserTimeout.current = null;
       }, 1000);
       if (isDrawing) {
-        if (laserTrailTimeout.current !== null) window.clearTimeout(laserTrailTimeout.current);
+        if (laserTrailTimeout.current !== null) {
+          window.clearTimeout(laserTrailTimeout.current);
+        }
         laserTrailTimeout.current = window.setTimeout(() => {
           clearTrail(true);
           laserTrailTimeout.current = null;
@@ -306,9 +353,15 @@ export function PresentationView({
     window.addEventListener("pointermove", move);
     return () => {
       window.removeEventListener("pointermove", move);
-      if (laserTimeout.current !== null) window.clearTimeout(laserTimeout.current);
-      if (laserTrailTimeout.current !== null) window.clearTimeout(laserTrailTimeout.current);
-      if (laserWipeTimeout.current !== null) window.clearTimeout(laserWipeTimeout.current);
+      if (laserTimeout.current !== null) {
+        window.clearTimeout(laserTimeout.current);
+      }
+      if (laserTrailTimeout.current !== null) {
+        window.clearTimeout(laserTrailTimeout.current);
+      }
+      if (laserWipeTimeout.current !== null) {
+        window.clearTimeout(laserWipeTimeout.current);
+      }
       clearTrail();
     };
   }, [inkSize, laserMarkerSize, showToolbar, spaceHeld, tool]);
@@ -317,7 +370,9 @@ export function PresentationView({
     const point = pendingPoint.current,
       previous = lastPoint.current,
       context = drawing.current?.getContext("2d");
-    if (!point || !previous || !context) return;
+    if (!point || !previous || !context) {
+      return;
+    }
     context.save();
     context.strokeStyle =
       tool === "highlighter" ? `${highlighterColor}5c` : tool === "eraser" ? "rgba(0,0,0,1)" : pencilColor;
@@ -333,18 +388,22 @@ export function PresentationView({
     lastPoint.current = point;
     pendingPoint.current = null;
   };
-  const pointFromEvent = (event: React.PointerEvent) => {
+  const pointFromEvent = (event: ReactPointerEvent) => {
     const rect = surface.current?.getBoundingClientRect();
     return rect ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null;
   };
-  const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (tool === "laser") return;
+  const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (tool === "laser") {
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     lastPoint.current = pointFromEvent(event);
   };
-  const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const point = pointFromEvent(event);
-    if (!point) return;
+    if (!point) {
+      return;
+    }
     if (tool === "laser") {
       if (laser.current) {
         laser.current.style.left = `${event.clientX - laserMarkerSize / 2}px`;
@@ -353,9 +412,13 @@ export function PresentationView({
       }
       return;
     }
-    if (!lastPoint.current) return;
+    if (!lastPoint.current) {
+      return;
+    }
     pendingPoint.current = point;
-    if (frame.current === null) frame.current = requestAnimationFrame(drawPending);
+    if (frame.current === null) {
+      frame.current = requestAnimationFrame(drawPending);
+    }
   };
   const endStroke = () => {
     lastPoint.current = null;
@@ -367,10 +430,13 @@ export function PresentationView({
   };
   const clearAnnotations = () => {
     const context = drawing.current?.getContext("2d");
-    if (context && drawing.current) context.clearRect(0, 0, drawing.current.width, drawing.current.height);
+    if (context && drawing.current) {
+      context.clearRect(0, 0, drawing.current.width, drawing.current.height);
+    }
     const trailContext = laserTrail.current?.getContext("2d");
-    if (trailContext && laserTrail.current)
+    if (trailContext && laserTrail.current) {
       trailContext.clearRect(0, 0, laserTrail.current.width, laserTrail.current.height);
+    }
   };
   const presentationNodes = nodes;
   return (
@@ -470,7 +536,9 @@ export function PresentationView({
         ref={surface}
         onPointerMove={showToolbar && tool === "laser" ? onPointerMove : undefined}
         onPointerLeave={() => {
-          if (laser.current) laser.current.style.opacity = "0";
+          if (laser.current) {
+            laser.current.style.opacity = "0";
+          }
         }}
       >
         <ReactFlow
@@ -497,7 +565,7 @@ export function PresentationView({
             className="presentation-minimap"
             pannable
             zoomable
-            nodeColor={(node) => (node.data as NodeData).fill}
+            nodeColor={(node) => (typeof node.data.fill === "string" ? node.data.fill : "#e2e2e2")}
             maskColor="rgba(248,250,252,.78)"
           />
         </ReactFlow>
@@ -522,8 +590,12 @@ export function PresentationView({
               onPointerUp={endStroke}
               onPointerCancel={endStroke}
               onPointerLeave={() => {
-                if (laser.current) laser.current.style.opacity = "0";
-                if (tool !== "laser") endStroke();
+                if (laser.current) {
+                  laser.current.style.opacity = "0";
+                }
+                if (tool !== "laser") {
+                  endStroke();
+                }
               }}
             />
             <canvas
@@ -547,13 +619,19 @@ export function PresentationView({
 export function LivePresentationView({ shareId, projectFromViewPayload, ...dependencies }: LivePresentationProps) {
   const [project, setProject] = useState<Project | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading");
-  useEffect(() => {
-    let active = true;
+  const [previousShareId, setPreviousShareId] = useState(shareId);
+  if (shareId !== previousShareId) {
+    setPreviousShareId(shareId);
     setStatus("loading");
     setProject(null);
+  }
+  useEffect(() => {
+    let active = true;
     void fetchLivePresentation(shareId)
       .then((payload) => {
-        if (!active) return;
+        if (!active) {
+          return;
+        }
         const next = projectFromViewPayload(payload, `live-${shareId}`);
         if (!next) {
           setStatus("missing");
@@ -563,20 +641,24 @@ export function LivePresentationView({ shareId, projectFromViewPayload, ...depen
         setStatus("ready");
       })
       .catch(() => {
-        if (active) setStatus("missing");
+        if (active) {
+          setStatus("missing");
+        }
       });
     return () => {
       active = false;
     };
   }, [shareId, projectFromViewPayload]);
-  if (status === "loading")
+  if (status === "loading") {
     return (
       <div className="auth-loading">
         <span>Loading presentation…</span>
       </div>
     );
-  if (status === "missing" || !project)
+  }
+  if (status === "missing" || !project) {
     return <div className="presentation-missing">This presentation link is not available.</div>;
+  }
   return (
     <ReactFlowProvider>
       <PresentationView
