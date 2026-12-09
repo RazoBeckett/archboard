@@ -38,7 +38,13 @@ type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
 type FlatNode = { node: DiagramNode; position: Point; width: number; height: number; box: Box };
 type LocalArtifactWriter = (filename: string, bytes: Uint8Array) => Promise<string>;
-type ToolContent = { type: "text"; text: string } | { type: "image"; mimeType: string; data: string };
+type ToolContent =
+  | { type: "text"; text: string }
+  | { type: "image"; mimeType: string; data: string }
+  | {
+      type: "resource";
+      resource: { uri: string; mimeType: string; text: string } | { uri: string; mimeType: string; blob: string };
+    };
 
 const MAX_NODES = 200;
 const MAX_EDGES = 400;
@@ -53,6 +59,7 @@ const MAX_COORDINATE = 1_000_000;
 const MAX_NODE_DIMENSION = 1_000_000;
 const MAX_WARNINGS = 500;
 const MAX_FILENAME_LENGTH = 128;
+const MAX_RASTER_SCALE = 4;
 const MCP_APP_RESOURCE_URI = "ui://archboard/diagram.html";
 const finiteNumber = z.number().finite();
 const coordinateNumber = finiteNumber.min(-MAX_COORDINATE).max(MAX_COORDINATE);
@@ -844,6 +851,7 @@ function renderSvg(
   items: FlatNode[],
   geometry: ReturnType<typeof analyzeDiagram>["geometry"],
   { width, height, tx, ty }: ReturnType<typeof canvasBounds>,
+  scale = 1,
 ) {
   const defs = `<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="context-stroke"/></marker></defs>`;
   const edgeSvg = geometry.edges
@@ -941,7 +949,28 @@ function renderSvg(
       return `${shape}${image}${renderText(label, labelX, labelY, anchor, font, textColor, numberValue(data.textOpacity, 100) / 100, numberValue(data.fontSize, 14) * 1.2, "node-label")}`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
+  const outputWidth = Math.floor(width * scale);
+  const outputHeight = Math.floor(height * scale);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="scale(${scale}) translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
+}
+
+function maximumRasterScale(width: number, height: number): number {
+  const axisScale = Math.min(MAX_RASTER_AXIS / width, MAX_RASTER_AXIS / height);
+  const pixelScale = Math.sqrt(MAX_RASTER_PIXELS / (width * height));
+  return Math.max(1, Math.min(MAX_RASTER_SCALE, axisScale, pixelScale));
+}
+
+function embeddedResource(uri: string, mimeType: string, content: { text: string } | { blob: string }): ToolContent {
+  return { type: "resource", resource: { uri, mimeType, ...content } };
+}
+
+function exportResources(diagram: Diagram, svg: string): ToolContent[] {
+  return [
+    embeddedResource("file:///archboard-diagram.svg", "image/svg+xml", { text: svg }),
+    embeddedResource("file:///archboard-diagram.json", "application/json", {
+      text: `${JSON.stringify(diagram, null, 2)}\n`,
+    }),
+  ];
 }
 
 function renderText(
@@ -1041,20 +1070,38 @@ export async function renderArchitectureDiagram(
         const path = await writeLocalArtifact(filename, Buffer.from(svg));
         return { content: [jsonText({ ...metadata, path })] };
       }
-      return { content: [{ type: "text", text: svg }, jsonText(metadata)] };
+      return { content: [{ type: "text", text: svg }, jsonText(metadata), ...exportResources(normalized, svg)] };
     }
 
     await ensureBundledFonts();
-    const raster = sharp(Buffer.from(svg), { limitInputPixels: MAX_RASTER_PIXELS });
-    const bytes = await (format === "jpg" ? raster.jpeg({ quality: 92 }) : raster.png()).toBuffer();
+    const rasterScale = maximumRasterScale(width, height);
+    const rasterSvg = rasterScale === 1 ? svg : renderSvg(normalized, items, geometry, canvas, rasterScale);
+    const raster = sharp(Buffer.from(rasterSvg), { limitInputPixels: MAX_RASTER_PIXELS });
+    const bytes = await (format === "jpg"
+      ? raster.jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
+      : raster.png({ compressionLevel: 9, adaptiveFiltering: true })
+    ).toBuffer();
     const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, bytes) : undefined;
-    if (path && (format !== "png" || png_bytes !== "base64")) return { content: [jsonText({ ...metadata, path })] };
+    const rasterMetadata = {
+      ...metadata,
+      pixelWidth: Math.floor(width * rasterScale),
+      pixelHeight: Math.floor(height * rasterScale),
+      rasterScale,
+    };
+    if (path && (format !== "png" || png_bytes !== "base64"))
+      return { content: [jsonText({ ...rasterMetadata, path })] };
     const image = {
       type: "image" as const,
       data: bytes.toString("base64"),
       mimeType: format === "jpg" ? "image/jpeg" : "image/png",
     };
-    return { content: [jsonText(path ? { ...metadata, path } : metadata), image] };
+    return {
+      content: [
+        jsonText(path ? { ...rasterMetadata, path } : rasterMetadata),
+        image,
+        ...exportResources(normalized, svg),
+      ],
+    };
   } catch (error) {
     if (error instanceof DiagramValidationError) {
       return {

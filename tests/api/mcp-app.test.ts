@@ -155,6 +155,10 @@ describe("MCP Apps diagram resource", () => {
   it("bundles the bridge-powered download UI without a remote script", async () => {
     const html = await readFile("api/mcp-app.html", "utf8");
     expect(html).toContain("Download PNG");
+    expect(html).toContain("Download SVG");
+    expect(html).toContain("Download JSON");
+    expect(html).toContain("downloadFile");
+    expect(html).toContain("maximum detail");
     expect(html).toContain("ontoolresult");
     expect(html).toContain("@modelcontextprotocol/ext-apps");
     expect(html).not.toMatch(/https?:\/\/[^"' ]+\.js/);

@@ -20,8 +20,8 @@ const html = `<!doctype html>
 <style>
 :root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:12px;background:transparent;color:CanvasText}
 #app{display:grid;gap:10px;justify-items:start}img{display:block;max-width:100%;height:auto;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 50%/16px 16px;border-radius:6px}
-button{font:inherit;padding:6px 10px;border:1px solid ButtonBorder;border-radius:6px;background:ButtonFace;color:ButtonText;cursor:pointer}
-button:focus-visible{outline:2px solid Highlight;outline-offset:2px}.error{color:#b42318;margin:0}
+.downloads{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;padding:7px 12px;border:1px solid ButtonBorder;border-radius:6px;background:ButtonFace;color:ButtonText;cursor:pointer}
+button:hover{filter:brightness(1.08)}button:focus-visible{outline:2px solid Highlight;outline-offset:2px}.download-note,.download-status{margin:0;color:GrayText;font-size:12px}.error{color:#b42318;margin:0}
 </style></head>
 <body><main id="app" aria-live="polite"></main><script>${script}</script></body></html>`;
 await mkdir(resolve(root, "api"), { recursive: true });

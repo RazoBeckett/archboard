@@ -142,6 +142,32 @@ describe("MCP contract and artifacts", () => {
       expect(Buffer.from(image.data, "base64").subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
   });
 
+  it("returns downloadable SVG and JSON resources with raster output", async () => {
+    const result = await renderArchitectureDiagram({
+      ...input,
+      diagram: validDiagram,
+      format: "png",
+    });
+    const resources = result.content.filter((item) => item.type === "resource");
+    expect(resources).toHaveLength(2);
+    const svg = resources.find((item) => item.type === "resource" && item.resource.mimeType === "image/svg+xml");
+    const json = resources.find((item) => item.type === "resource" && item.resource.mimeType === "application/json");
+    expect(svg).toMatchObject({
+      type: "resource",
+      resource: {
+        uri: "file:///archboard-diagram.svg",
+        mimeType: "image/svg+xml",
+        text: expect.stringMatching(/^<svg/),
+      },
+    });
+    expect(json).toMatchObject({
+      type: "resource",
+      resource: { uri: "file:///archboard-diagram.json", mimeType: "application/json" },
+    });
+    if (json?.type !== "resource" || !("text" in json.resource)) throw new Error("Expected JSON export text.");
+    expect(JSON.parse(json.resource.text)).toEqual(validDiagram);
+  });
+
   it("rasterizes bundled-font text into pixels", async () => {
     const withText = await renderArchitectureDiagram({ ...input, diagram: validDiagram, format: "png" });
     const withoutText = await renderArchitectureDiagram({

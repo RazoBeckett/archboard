@@ -4,8 +4,8 @@
 <style>
 :root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:12px;background:transparent;color:CanvasText}
 #app{display:grid;gap:10px;justify-items:start}img{display:block;max-width:100%;height:auto;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 50%/16px 16px;border-radius:6px}
-button{font:inherit;padding:6px 10px;border:1px solid ButtonBorder;border-radius:6px;background:ButtonFace;color:ButtonText;cursor:pointer}
-button:focus-visible{outline:2px solid Highlight;outline-offset:2px}.error{color:#b42318;margin:0}
+.downloads{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;padding:7px 12px;border:1px solid ButtonBorder;border-radius:6px;background:ButtonFace;color:ButtonText;cursor:pointer}
+button:hover{filter:brightness(1.08)}button:focus-visible{outline:2px solid Highlight;outline-offset:2px}.download-note,.download-status{margin:0;color:GrayText;font-size:12px}.error{color:#b42318;margin:0}
 </style></head>
 <body><main id="app" aria-live="polite"></main><script>(() => {
   var __defProp = Object.defineProperty;
@@ -30176,6 +30176,9 @@ container holding the app. Specify either width or maxWidth, and either height o
   // scripts/mcp-diagram-app.ts
   var app = new l({ name: "Archboard diagram", version: "1.0.0" }, {});
   var root = document.querySelector("#app");
+  function isRecord(value) {
+    return typeof value === "object" && value !== null;
+  }
   function setView(state) {
     if (!root) return;
     root.replaceChildren();
@@ -30195,35 +30198,109 @@ container holding the app. Specify either width or maxWidth, and either height o
     const image = document.createElement("img");
     image.alt = "Generated architecture diagram";
     image.src = state.dataUrl;
-    const download = document.createElement("button");
-    download.type = "button";
-    download.textContent = state.downloadLabel;
-    download.addEventListener("click", () => {
-      const url2 = URL.createObjectURL(new Blob([state.bytes], { type: state.mimeType }));
-      const link = document.createElement("a");
-      link.href = url2;
-      link.download = state.filename;
-      link.click();
-      URL.revokeObjectURL(url2);
-    });
-    root.append(image, download);
+    const downloads = document.createElement("div");
+    downloads.className = "downloads";
+    const status = document.createElement("p");
+    status.className = "download-status";
+    status.setAttribute("aria-live", "polite");
+    for (const asset of state.assets) {
+      const download = document.createElement("button");
+      download.type = "button";
+      download.textContent = downloadLabel(asset);
+      download.addEventListener("click", () => {
+        void downloadAsset(asset, status);
+      });
+      downloads.append(download);
+    }
+    const note = document.createElement("p");
+    note.className = "download-note";
+    note.textContent = "PNG is lossless. SVG preserves maximum detail at any size.";
+    root.append(image, downloads, note, status);
   }
   function isImageContent(value) {
-    if (!value || typeof value !== "object") return false;
-    const item = value;
-    return item.type === "image" && typeof item.mimeType === "string" && typeof item.data === "string";
+    if (!isRecord(value)) return false;
+    return value.type === "image" && typeof value.mimeType === "string" && typeof value.data === "string";
+  }
+  function isResourceContent(value) {
+    if (!isRecord(value) || value.type !== "resource" || !isRecord(value.resource)) return false;
+    const resource = value.resource;
+    return typeof resource.uri === "string" && typeof resource.mimeType === "string" && (typeof resource.text === "string" || typeof resource.blob === "string");
   }
   function isBase64(value) {
     return value.length > 0 && value.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(value);
   }
   function imageDownloadInfo(mimeType) {
     if (mimeType === "image/png") {
-      return { mimeType, filename: "archboard-diagram.png", downloadLabel: "Download PNG" };
+      return { mimeType, filename: "archboard-diagram.png" };
     }
     if (mimeType === "image/jpeg") {
-      return { mimeType, filename: "archboard-diagram.jpg", downloadLabel: "Download JPEG" };
+      return { mimeType, filename: "archboard-diagram.jpg" };
     }
     return null;
+  }
+  function resourceFilename(uri2, fallback) {
+    const raw = uri2.slice(uri2.lastIndexOf("/") + 1);
+    if (!raw) return fallback;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  function resourceAssets(content) {
+    return content.filter(isResourceContent).map(({ resource }) => {
+      const asset = {
+        filename: resourceFilename(resource.uri, "archboard-export"),
+        mimeType: resource.mimeType
+      };
+      if (resource.text !== void 0) return { ...asset, text: resource.text };
+      return { ...asset, blob: resource.blob ?? "" };
+    });
+  }
+  function downloadLabel(asset) {
+    if (asset.mimeType === "image/png") return "Download PNG";
+    if (asset.mimeType === "image/svg+xml") return "Download SVG";
+    if (asset.mimeType === "application/json") return "Download JSON";
+    if (asset.mimeType === "image/jpeg") return "Download JPEG";
+    return `Download ${asset.filename}`;
+  }
+  function directDownload(asset) {
+    const bytes = asset.blob ? Uint8Array.from(atob(asset.blob), (character) => character.charCodeAt(0)) : new TextEncoder().encode(asset.text ?? "");
+    const url2 = URL.createObjectURL(new Blob([bytes], { type: asset.mimeType }));
+    const link = document.createElement("a");
+    link.href = url2;
+    link.download = asset.filename;
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url2), 1e3);
+  }
+  async function downloadAsset(asset, status) {
+    status.textContent = `Preparing ${asset.filename}\u2026`;
+    const resource = asset.blob ? {
+      type: "resource",
+      resource: { uri: `file:///${asset.filename}`, mimeType: asset.mimeType, blob: asset.blob }
+    } : {
+      type: "resource",
+      resource: { uri: `file:///${asset.filename}`, mimeType: asset.mimeType, text: asset.text ?? "" }
+    };
+    try {
+      if (app.getHostCapabilities()?.downloadFile) {
+        const result = await app.downloadFile({ contents: [resource] });
+        if (!result.isError) {
+          status.textContent = `${asset.filename} downloaded.`;
+          return;
+        }
+      }
+      directDownload(asset);
+      status.textContent = `${asset.filename} download started.`;
+    } catch {
+      try {
+        directDownload(asset);
+        status.textContent = `${asset.filename} download started.`;
+      } catch {
+        status.textContent = `Could not download ${asset.filename}.`;
+      }
+    }
   }
   function imageState(content) {
     const image = content.find(isImageContent);
@@ -30232,10 +30309,15 @@ container holding the app. Specify either width or maxWidth, and either height o
     const downloadInfo = imageDownloadInfo(image.mimeType);
     if (!downloadInfo) return { status: "error", message: "The tool returned an unsupported image format." };
     try {
-      const decoded = atob(image.data);
-      const bytes = new ArrayBuffer(decoded.length);
-      new Uint8Array(bytes).set(Uint8Array.from(decoded, (character) => character.charCodeAt(0)));
-      return { status: "ready", dataUrl: `data:${image.mimeType};base64,${image.data}`, bytes, ...downloadInfo };
+      atob(image.data);
+      return {
+        status: "ready",
+        dataUrl: `data:${image.mimeType};base64,${image.data}`,
+        assets: [
+          { filename: downloadInfo.filename, mimeType: downloadInfo.mimeType, blob: image.data },
+          ...resourceAssets(content)
+        ]
+      };
     } catch {
       return { status: "error", message: "The tool returned a malformed image payload." };
     }
