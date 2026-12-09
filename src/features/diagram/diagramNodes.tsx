@@ -530,6 +530,7 @@ export function SmartEdge({
           <button
             type="button"
             className="edge-label nodrag nopan"
+            data-edge-id={id}
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px) rotate(${labelAngle}deg)`,
               color: data?.labelColor ?? "#42606b",

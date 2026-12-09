@@ -31,6 +31,26 @@ export function absoluteNodePosition(node: Node<NodeData>, allNodes: Node<NodeDa
     : { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
 }
 
+type NodeHierarchyItem = { readonly id: string; readonly parentId?: string };
+
+export function collectDescendantNodeIds(
+  nodes: readonly NodeHierarchyItem[],
+  selectedIds: readonly string[],
+): Set<string> {
+  const included = new Set(selectedIds);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (node.parentId && included.has(node.parentId) && !included.has(node.id)) {
+        included.add(node.id);
+        changed = true;
+      }
+    }
+  }
+  return included;
+}
+
 export function findContainingFrame(
   nodes: Node<NodeData>[],
   position: { x: number; y: number },
