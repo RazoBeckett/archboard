@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { isValidAuthToken } from "./auth-tokens.js";
-import { isDev } from "./env.js";
+import env from "./env.js";
 import { isAsyncIterable, isJsonObject } from "./http.js";
 
 type HeaderValue = string | Array<string> | undefined;
@@ -227,7 +227,7 @@ async function handlePut(req: ApiRequest, res: ApiResponse) {
     return sendJson(res, 401, { ok: false, error: "Missing auth_token." });
   }
 
-  if (!isDev) {
+  if (!env.isDev) {
     try {
       if (!(await isValidAuthToken(token))) {
         return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });

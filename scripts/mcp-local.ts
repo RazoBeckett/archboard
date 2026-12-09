@@ -4,9 +4,10 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 
+import env from "../api/env";
 import { createArchboardMcpHandler } from "../api/mcp";
 
-const port = Number(process.env.PORT ?? 3000);
+const port = env.PORT;
 let scratchDirectory: Promise<string> | undefined;
 const handler = createArchboardMcpHandler(async (filename, bytes) => {
   scratchDirectory ??= mkdtemp(join(tmpdir(), "archboard-mcp-"));

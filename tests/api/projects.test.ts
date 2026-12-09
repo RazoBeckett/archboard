@@ -13,11 +13,21 @@ async function loadDatabase() {
 }
 
 vi.mock("../../api/env.js", () => ({
-  isDev: true,
-  devUserId: "current-account",
-  devUserEmail: "current@example.test",
-  workosClientId: "",
-  workosApiBaseUrl: "https://example.test",
+  default: {
+    NODE_ENV: "test",
+    isDev: true,
+    isProduction: false,
+    workosClientId: "",
+    workosApiKey: "",
+    workosApiBaseUrl: "https://example.test",
+    devUserId: "current-account",
+    devUserEmail: "current@example.test",
+    devProfileHash: "098f6bcd4621d373cade4e832627b4f6",
+    TURSO_DATABASE_URL: "",
+    TURSO_AUTH_TOKEN: "",
+    ARCHBOARD_DEV_DB_PATH: "archboard-test.db",
+    PORT: 3000,
+  },
 }));
 
 vi.mock("node:sqlite", async (importOriginal) => {

@@ -5,7 +5,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
 import { execute } from "./db.js";
 import type { Row } from "./db.js";
-import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import env from "./env.js";
 import { errorStatus, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -18,7 +18,7 @@ type ApiResponse = {
 };
 
 const FREE_PROJECT_LIMIT = 25;
-const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
+const projectLimit = env.isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 function header(req: ApiRequest, name: string) {
   const value = req.headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -70,41 +70,41 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
   }
 
-  if (isDev) {
+  if (env.isDev) {
     const now = Date.now();
     await execute(
       `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
-      [devUserId, devUserEmail, now, now],
+      [env.devUserId, env.devUserEmail, now, now],
     );
-    const authToken = await getOrCreateAuthToken(devUserId, devUserEmail);
+    const authToken = await getOrCreateAuthToken(env.devUserId, env.devUserEmail);
     const projectCount = countOf(
-      (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [devUserId])).rows[0],
+      (await execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [env.devUserId])).rows[0],
     );
 
     if (req.method === "POST") {
       return sendJson(res, 200, { ok: true, authToken });
     }
     if (req.method === "DELETE") {
-      const result = await execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [devUserId]);
+      const result = await execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [env.devUserId]);
       return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
     }
     return sendJson(res, 200, {
       ok: true,
       profile: {
-        id: devUserId,
+        id: env.devUserId,
         name: "dev",
-        email: devUserEmail,
+        email: env.devUserEmail,
         authToken,
         projectCount,
         projectLimit,
-        profileUrl: `/${devProfileHash}`,
-        profileApiUrl: `/${devProfileHash}/profile`,
+        profileUrl: `/${env.devProfileHash}`,
+        profileApiUrl: `/${env.devProfileHash}/profile`,
       },
     });
   }
 
-  const clientId = workosClientId;
-  const baseUrl = workosApiBaseUrl;
+  const clientId = env.workosClientId;
+  const baseUrl = env.workosApiBaseUrl;
   if (!clientId) {
     return sendJson(res, 500, { ok: false, error: "WorkOS client is not configured." });
   }

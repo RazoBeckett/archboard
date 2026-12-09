@@ -4,6 +4,7 @@ dev.db
 data/
 .env
 .env.*
+!.env.example
 *.local
 .DS_Store
 .branding/

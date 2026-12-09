@@ -1,8 +1,8 @@
-import { workosApiKey } from "./env.js";
+import env from "./env.js";
 import { optionalStringField } from "./http.js";
 
 export async function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
-  const apiKey = workosApiKey;
+  const apiKey = env.workosApiKey;
   if (!apiKey) {
     return null;
   }

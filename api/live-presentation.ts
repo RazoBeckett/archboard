@@ -7,7 +7,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row } from "./db.js";
 import type { Row } from "./db.js";
-import { devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import env from "./env.js";
 import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -35,8 +35,8 @@ let jwksCache: {
 } | null = null;
 
 async function workosJwks() {
-  const clientId = workosClientId;
-  const hostname = new URL(workosApiBaseUrl).hostname;
+  const clientId = env.workosClientId;
+  const hostname = new URL(env.workosApiBaseUrl).hostname;
   if (!clientId) {
     return null;
   }
@@ -59,7 +59,7 @@ async function workosJwks() {
     }
     jwksCache = { clientId, hostname, issuer, jwks: createRemoteJWKSet(new URL(jwksUrl)) };
   }
-  return { clientId, baseUrl: workosApiBaseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
+  return { clientId, baseUrl: env.workosApiBaseUrl, issuer: jwksCache.issuer, jwks: jwksCache.jwks };
 }
 
 function header(req: ApiRequest, name: string) {
@@ -200,8 +200,8 @@ function settingsPayload(row: { share_id: string; enabled: number; tools: number
 
 async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: string) {
   let auth: LiveAuth;
-  if (isDev) {
-    auth = { userId: devUserId };
+  if (env.isDev) {
+    auth = { userId: env.devUserId };
   } else {
     try {
       auth = await authenticate(req);
@@ -226,8 +226,8 @@ async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: s
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   let auth: LiveAuth;
-  if (isDev) {
-    auth = { userId: devUserId };
+  if (env.isDev) {
+    auth = { userId: env.devUserId };
   } else {
     try {
       auth = await authenticate(req);

@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import { connect } from "@tursodatabase/serverless";
 
-import { isDev } from "./env.js";
+import env from "./env.js";
 import { ensureSchema } from "./schema.js";
 
 type SqlValue = string | number | bigint | Uint8Array | null;
@@ -31,48 +30,12 @@ interface TursoLike {
 let tursoClient: TursoLike | undefined;
 let sqliteDb: DatabaseSync | undefined;
 let schemaPromise: Promise<void> | undefined;
-let localEnvLoaded = false;
-
-function loadLocalEnvFallback() {
-  if (localEnvLoaded) {
-    return;
-  }
-  localEnvLoaded = true;
-
-  try {
-    const envFile = readFileSync(resolve(process.cwd(), ".env"), "utf8");
-    for (const line of envFile.split(/\r?\n/)) {
-      const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-      const key = match?.[1];
-      let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) {
-        continue;
-      }
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-      process.env[key] = value;
-    }
-  } catch {
-    // Local dotenv files are optional; hosting platforms provide process.env.
-  }
-}
-
-function requiredEnv(name: string) {
-  loadLocalEnvFallback();
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(`${name} is not configured.`);
-  }
-  return value;
-}
-
 // ---- Turso (production) ----
 async function getTursoDb() {
   if (!tursoClient) {
     tursoClient = connect({
-      url: requiredEnv("TURSO_DATABASE_URL"),
-      authToken: requiredEnv("TURSO_AUTH_TOKEN"),
+      url: env.TURSO_DATABASE_URL,
+      authToken: env.TURSO_AUTH_TOKEN,
     });
   }
   const client = tursoClient;
@@ -88,7 +51,7 @@ async function getTursoDb() {
 async function getSqliteDb() {
   if (!sqliteDb) {
     const sqlite = await import("node:sqlite");
-    const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
+    const databasePath = env.ARCHBOARD_DEV_DB_PATH;
     const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
     await ensureSqliteSchema(db);
     sqliteDb = db;
@@ -159,14 +122,14 @@ async function ensureSqliteSchema(db: DatabaseSync) {
 }
 
 export async function getDb() {
-  if (isDev) {
+  if (env.isDev) {
     return getSqliteDb();
   }
   return getTursoDb();
 }
 
 export async function execute(sql: string, args: InArgs = []): Promise<DbResult> {
-  if (isDev) {
+  if (env.isDev) {
     const db = await getSqliteDb();
     const stmt = db.prepare(sql);
     const normalizedArgs = args.map(toSqlValue);

@@ -1,3 +1,4 @@
+import env from "./env.js";
 import { isJsonObject } from "./http.js";
 import type { JsonObject } from "./http.js";
 
@@ -135,7 +136,7 @@ async function fetchPublicCatalog() {
 
 function loadCatalog() {
   if (!catalogPromise) {
-    const apiKey = process.env.GOOGLE_FONTS_API_KEY?.trim();
+    const apiKey = env.GOOGLE_FONTS_API_KEY;
     catalogPromise = (
       apiKey ? fetchDeveloperCatalog(apiKey).catch(() => fetchPublicCatalog()) : fetchPublicCatalog()
     ).catch((error: unknown) => {

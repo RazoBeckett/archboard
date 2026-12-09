@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import type { Plugin, ViteDevServer } from "vite";
 
-import { environment, workosClientId } from "./api/env.js";
+import env from "./api/env.js";
 import fontsApi from "./api/fonts";
 import livePresentationApi from "./api/live-presentation";
 import profileApi from "./api/profile";
@@ -212,16 +212,16 @@ function chatgptCallbackDevServer(): Plugin {
 }
 
 type AppDefine = {
-  "import.meta.env.ENVIRONMENT": string;
+  "import.meta.env.NODE_ENV": string;
   "import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"?: string;
 };
 
 export default defineConfig(() => {
   const define: AppDefine = {
-    "import.meta.env.ENVIRONMENT": JSON.stringify(environment),
+    "import.meta.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
   };
-  if (workosClientId) {
-    define["import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"] = JSON.stringify(workosClientId);
+  if (env.workosClientId) {
+    define["import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"] = JSON.stringify(env.workosClientId);
   }
   return {
     define,

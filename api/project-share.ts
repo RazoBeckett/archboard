@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row, rows } from "./db.js";
 import type { Row } from "./db.js";
-import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import env from "./env.js";
 import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -51,15 +51,15 @@ async function body(req: ApiRequest) {
   }
   return Buffer.concat(chunks).toString("utf8");
 }
-function env() {
+function workosConfig() {
   return {
-    clientId: workosClientId,
-    baseUrl: workosApiBaseUrl,
+    clientId: env.workosClientId,
+    baseUrl: env.workosApiBaseUrl,
   };
 }
 let jwks: { id: string; baseUrl: string; issuer: string; keys: ReturnType<typeof createRemoteJWKSet> } | null = null;
 async function authenticate(req: ApiRequest) {
-  const config = env();
+  const config = workosConfig();
   if (!config.clientId) {
     throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
   }
@@ -260,8 +260,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
   }
   let auth: ShareAuth;
-  if (isDev) {
-    auth = { userId: devUserId, email: devUserEmail, profileHash: devProfileHash };
+  if (env.isDev) {
+    auth = { userId: env.devUserId, email: env.devUserEmail, profileHash: env.devProfileHash };
   } else {
     try {
       auth = await authenticate(req);

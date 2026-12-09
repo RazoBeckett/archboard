@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { execute, row, rows } from "./db.js";
 import type { Row } from "./db.js";
-import { devUserEmail, devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import env from "./env.js";
 import { errorStatus, isAsyncIterable, isJsonObject, workosMetadata } from "./http.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
@@ -45,7 +45,7 @@ type ProjectRecord = {
 type AuthContext = { userId: string; email: string | null };
 
 const FREE_PROJECT_LIMIT = 25;
-const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
+const projectLimit = env.isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 const PROJECT_NOT_FOUND = { ok: false, error: "Project not found." };
 let jwksCache: {
   clientId: string;
@@ -55,7 +55,7 @@ let jwksCache: {
 } | null = null;
 
 function workosConfig() {
-  return { clientId: workosClientId, baseUrl: workosApiBaseUrl };
+  return { clientId: env.workosClientId, baseUrl: env.workosApiBaseUrl };
 }
 
 async function workosJwks() {
@@ -254,8 +254,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   let auth: AuthContext;
-  if (isDev) {
-    auth = { userId: devUserId, email: devUserEmail };
+  if (env.isDev) {
+    auth = { userId: env.devUserId, email: env.devUserEmail };
   } else {
     try {
       auth = await authenticate(req);

@@ -7,9 +7,8 @@ import "../styles/styles.css";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
 import App from "./App";
 
-const environmentValue: unknown = import.meta.env.ENVIRONMENT;
-const environment =
-  typeof environmentValue === "string" && environmentValue.trim().toLowerCase() === "dev" ? "dev" : "prod";
+const nodeEnvValue: unknown = import.meta.env.NODE_ENV;
+const isProductionMode = typeof nodeEnvValue === "string" && nodeEnvValue.trim().toLowerCase() === "production";
 const clientIdValue: unknown = import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID;
 const clientId = typeof clientIdValue === "string" ? clientIdValue : "";
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
@@ -28,11 +27,7 @@ const root = createRoot(rootElement, {
 
 root.render(
   <ErrorBoundary>
-    {environment === "dev" ? (
-      <DevAuthProvider>
-        <App />
-      </DevAuthProvider>
-    ) : (
+    {isProductionMode ? (
       <AuthKitProvider
         clientId={clientId}
         redirectUri={redirectUri}
@@ -63,6 +58,10 @@ root.render(
           <App />
         </ProdAuthBridge>
       </AuthKitProvider>
+    ) : (
+      <DevAuthProvider>
+        <App />
+      </DevAuthProvider>
     )}
   </ErrorBoundary>,
 );
