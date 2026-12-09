@@ -951,7 +951,7 @@ function renderSvg(
     .join("");
   const outputWidth = Math.floor(width * scale);
   const outputHeight = Math.floor(height * scale);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="scale(${scale}) translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
 }
 
 function maximumRasterScale(width: number, height: number): number {
