@@ -83,16 +83,38 @@ describe("MCP Apps diagram resource", () => {
       },
     });
     expect(tool?.description).toContain("FIRST read the archboard://skill resource");
+    expect(tool?.description).toContain("FIRST call read_archboard_skill instead");
+    expect(tool?.description).toContain("Do not call this tool until one of those reads succeeds");
     expect(tool?.description).toContain("must be followed exactly");
   });
 
   it("requires the skill resource before diagram generation", async () => {
     const response = await callMcp("initialize", 1);
     const result = response.result as { instructions?: string };
-    expect(result.instructions).toContain("Before generating a diagram, read archboard://skill");
-    expect(result.instructions).toContain("this read-first step is required");
+    expect(result.instructions).toContain(
+      "Before generating a diagram, read archboard://skill with resources/read when available",
+    );
+    expect(result.instructions).toContain("If resources/read is unavailable, call read_archboard_skill first");
+    expect(result.instructions).toContain("This read-first step is required");
     expect(result.instructions).toContain("Validation remains required");
-    expect(result.instructions).toContain("must read archboard://skill");
+    expect(result.instructions).toContain(
+      "Never call generate_architecture_diagram before one of these reads succeeds",
+    );
+  });
+
+  it("exposes the skill as a tool for clients without resource reading", async () => {
+    const response = await callMcp("tools/list", 2);
+    const tools = (response.result as { tools: Array<{ name: string; description?: string }> }).tools;
+    const skillTool = tools.find((tool) => tool.name === "read_archboard_skill");
+    expect(skillTool?.description).toContain("Required first step");
+
+    const read = await callMcp("tools/call", 3, {
+      name: "read_archboard_skill",
+      arguments: {},
+    });
+    expect(read.result).toMatchObject({
+      content: [{ type: "text", text: expect.stringContaining("# Archboard Diagram JSON Skill") }],
+    });
   });
 
   it("returns structured metadata alongside the PNG image", async () => {
