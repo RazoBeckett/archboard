@@ -12,6 +12,7 @@ import {
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { loadGoogleFontStylesheets } from "../../lib/googleFonts";
 import type { CanvasFlow, ConnectionPoint, NodeData, Project, ShapeKind } from "../diagram/types";
 import { fetchLivePresentation } from "../projects/project-api";
 
@@ -78,6 +79,12 @@ export function PresentationView({
   const laser = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   useCanvasWheelNavigation(reactFlow, surface, 0.5, 2);
+  useEffect(() => {
+    loadGoogleFontStylesheets([
+      ...project.nodes.map((node) => node.data.fontFamily),
+      ...project.edges.map((edge) => edge.data?.labelFontFamily ?? ""),
+    ]);
+  }, [project.edges, project.nodes]);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const pendingPoint = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef<number | null>(null);
@@ -121,11 +128,14 @@ export function PresentationView({
       .filter((node) => !hiddenFrameIds.has(node.id))
       .map((node) => {
         const { parentId: _parentId, extent: _extent, measured: _measured, ...flatNode } = node;
+        const width = Number(node.width ?? node.measured?.width ?? node.style?.width ?? node.data.width ?? 170);
+        const height = Number(node.height ?? node.measured?.height ?? node.style?.height ?? node.data.height ?? 76);
         return {
           ...flatNode,
           position: getAbsolutePosition(node),
-          width: Number(node.style?.width ?? node.data.width ?? 170),
-          height: Number(node.style?.height ?? node.data.height ?? 76),
+          width,
+          height,
+          style: { ...node.style, width, height },
           draggable: false,
           selectable: false,
           connectable: false,
@@ -457,9 +467,7 @@ export function PresentationView({
       {showToolbar && (
         <header
           className={`relative z-30 flex min-h-[60px] flex-wrap items-center justify-between gap-4 border-b border-[#2b4b57] bg-[linear-gradient(180deg,#1a3743,#152d38)] pt-[max(10px,env(safe-area-inset-top))] pr-[max(18px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[max(18px,env(safe-area-inset-left))] text-[#dcecef] shadow-[0_4px_18px_rgb(10_30_38_/_30%)] max-[700px]:block max-[700px]:pt-[max(8px,env(safe-area-inset-top))] max-[700px]:pr-[max(8px,env(safe-area-inset-right))] max-[700px]:pb-[max(8px,env(safe-area-inset-bottom))] max-[700px]:pl-[max(8px,env(safe-area-inset-left))] ${
-            toolbarCollapsed
-              ? "h-0 min-h-0 border-0 p-0 shadow-none max-[700px]:h-0 max-[700px]:pt-0 max-[700px]:pr-0 max-[700px]:pb-0 max-[700px]:pl-0"
-              : ""
+            toolbarCollapsed ? "h-0 min-h-0 border-0 p-0 shadow-none max-[700px]:h-0 max-[700px]:p-0" : ""
           }`}
         >
           <div

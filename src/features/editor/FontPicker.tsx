@@ -1,8 +1,13 @@
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { BUILT_IN_FONTS, loadGoogleFontCatalog, loadGoogleFontStylesheets, visibleGoogleFonts } from "./googleFonts";
-import type { GoogleFont } from "./googleFonts";
+import type { GoogleFont } from "../../lib/googleFonts";
+import {
+  BUILT_IN_FONTS,
+  loadGoogleFontCatalog,
+  loadGoogleFontStylesheets,
+  visibleGoogleFonts,
+} from "../../lib/googleFonts";
 
 type FontPickerProps = {
   value: string;

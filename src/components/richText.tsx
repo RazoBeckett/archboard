@@ -201,13 +201,12 @@ function FullHtmlLabel({ html }: { html: string }) {
   return <div dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
-function RichNodes({ html }: { html: string }) {
-  const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
-  return <>{nodes}</>;
-}
-
 export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
-  return fullHtml ? <FullHtmlLabel html={html} /> : <RichNodes html={html} />;
+  const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
+  if (fullHtml) {
+    return <FullHtmlLabel html={html} />;
+  }
+  return <>{nodes}</>;
 }
 
 export function RichMarkdown({ html }: { html: string }) {

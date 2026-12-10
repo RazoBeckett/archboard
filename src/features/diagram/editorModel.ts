@@ -38,6 +38,26 @@ export function absoluteNodePosition(node: Node<NodeData>, allNodes: Array<Node<
     : { x: node.position.x + parentPosition.x, y: node.position.y + parentPosition.y };
 }
 
+type NodeHierarchyItem = { readonly id: string; readonly parentId?: string };
+
+export function collectDescendantNodeIds(
+  nodes: ReadonlyArray<NodeHierarchyItem>,
+  selectedIds: ReadonlyArray<string>,
+): Set<string> {
+  const included = new Set(selectedIds);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of nodes) {
+      if (node.parentId && included.has(node.parentId) && !included.has(node.id)) {
+        included.add(node.id);
+        changed = true;
+      }
+    }
+  }
+  return included;
+}
+
 export function findContainingFrame(
   nodes: Array<Node<NodeData>>,
   position: { x: number; y: number },
@@ -192,6 +212,35 @@ export const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
     data: { ...data, width: size, height: size },
   };
 };
+function validNodeDimension(...values: Array<unknown>) {
+  for (const value of values) {
+    const dimension = Number(value);
+    if (Number.isFinite(dimension) && dimension > 0) {
+      return dimension;
+    }
+  }
+  return undefined;
+}
+
+export function normalizeNodeDimensions(node: Node<NodeData>): Node<NodeData> {
+  const width = validNodeDimension(node.width, node.measured?.width, node.style?.width, node.data.width);
+  const height = validNodeDimension(node.height, node.measured?.height, node.style?.height, node.data.height);
+  const style: NonNullable<Node<NodeData>["style"]> = { ...node.style };
+  const data: NodeData = { ...node.data };
+  const normalized: Node<NodeData> = { ...node, style, data };
+  if (width !== undefined) {
+    normalized.width = width;
+    style.width = width;
+    data.width = width;
+  }
+  if (height !== undefined) {
+    normalized.height = height;
+    style.height = height;
+    data.height = height;
+  }
+  return normalized;
+}
+
 export function normalizeDiagramNodes(input: Array<unknown>): Array<Node<NodeData>> {
   return input.map((raw, index) => {
     if (!raw || typeof raw !== "object") {
@@ -214,7 +263,9 @@ export function normalizeDiagramNodes(input: Array<unknown>): Array<Node<NodeDat
       kind,
       label: typeof sourceData.label === "string" ? sourceData.label : baseData(kind).label,
     };
-    return normalizeDiamondNode({ ...node, id: node.id, position, type: node.type ?? "shape", data });
+    return normalizeDiamondNode(
+      normalizeNodeDimensions({ ...node, id: node.id, position, type: node.type ?? "shape", data }),
+    );
   });
 }
 export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeData>> {

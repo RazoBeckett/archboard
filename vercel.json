@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/mcp.ts": {
-      "includeFiles": "SKILL.md"
+      "includeFiles": "{SKILL.md,api/fonts/**,api/mcp-app.html}"
     },
     "api/view-archboard-dig.ts": {
       "includeFiles": "dist/index.html"

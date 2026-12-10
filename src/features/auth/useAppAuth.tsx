@@ -7,7 +7,7 @@ type AppAuth = {
   user: null | { id: string; email: string; firstName?: string | null; lastName?: string | null };
   signIn: (options?: { state?: unknown }) => void;
   signOut: () => void;
-  getAccessToken: () => Promise<string | null>;
+  getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>;
 };
 
 const anonymousAuth: AppAuth = {
