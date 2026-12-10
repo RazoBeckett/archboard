@@ -39,6 +39,20 @@ const presentationDependencies = {
 
 const PROJECTS_CHANGED_EVENT = "archboard:projects-changed";
 
+const authButtonBaseClass =
+  "inline-flex min-h-12 items-center justify-center gap-2.5 rounded-control border px-[17px] py-[11px] text-[12px] font-semibold transition-[background,border-color,color,box-shadow] duration-150 focus-visible:outline-[3px] focus-visible:outline-offset-[3px] focus-visible:outline-[#1a8494]/24 motion-reduce:transition-none";
+const authPrimaryButtonClass = `${authButtonBaseClass} border-brand bg-brand text-white hover:border-[#0f596a] hover:bg-[#0f596a] hover:text-white`;
+const authSecondaryButtonClass = `${authButtonBaseClass} border-[#cddfe1] bg-white text-[#3f6069] hover:border-[#b9dce1] hover:bg-[#edf7f8] hover:text-[#176b7d]`;
+const authCardTextClass = "m-0 max-w-[400px] text-[15px] leading-[1.8] text-muted-2";
+
+const authShellClass =
+  "auth-shell grid w-full min-h-screen grid-cols-[minmax(0,1.15fr)_minmax(430px,0.85fr)] bg-[#f8fbfa] max-[1050px]:grid-cols-[minmax(0,1fr)_minmax(380px,0.86fr)] max-[800px]:block";
+const authCardClass =
+  "flex w-full min-h-screen flex-col justify-center bg-[#fbfdfc] p-[clamp(44px,8vw,116px)] max-[1050px]:px-[56px] max-[800px]:min-h-[46vh] max-[800px]:px-[26px] max-[800px]:pb-[58px] max-[800px]:pt-[50px] max-[520px]:min-h-[51vh] max-[520px]:pt-[38px]";
+const authActionsClass = "flex max-w-[520px] mt-9 max-[520px]:w-full max-[520px]:flex-wrap max-[520px]:gap-2";
+const authLoadingClass = "grid h-screen w-full place-items-center bg-canvas-2 text-center text-[16px] text-[#55727a]";
+const presentationMissingClass = "grid h-screen w-screen place-items-center text-[14px] text-[#60777e]";
+
 function notifyProjectsChanged() {
   window.dispatchEvent(new Event(PROJECTS_CHANGED_EVENT));
 }
@@ -368,7 +382,7 @@ function App() {
         />
       </ReactFlowProvider>
     ) : (
-      <div className="presentation-missing">
+      <div className={presentationMissingClass}>
         No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and
         auth_token.
       </div>
@@ -382,20 +396,20 @@ function App() {
       (user && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))
     ) {
       return (
-        <div className="auth-loading">
+        <div className={authLoadingClass}>
           <span>Loading presentation…</span>
         </div>
       );
     }
     if (!user && !isDev) {
       return (
-        <main className="auth-shell">
-          <section className="auth-card">
+        <main className={authShellClass}>
+          <section className={authCardClass}>
             <BrandMark />
             <h1>Authentication required</h1>
-            <p>Sign in to open this project.</p>
-            <div className="auth-actions">
-              <button className="primary" type="button" onClick={() => startAuth()}>
+            <p className={authCardTextClass}>Sign in to open this project.</p>
+            <div className={authActionsClass}>
+              <button className={authPrimaryButtonClass} type="button" onClick={() => startAuth()}>
                 Sign in
               </button>
             </div>
@@ -408,23 +422,26 @@ function App() {
         <PresentationView project={project} {...presentationDependencies} />
       </ReactFlowProvider>
     ) : (
-      <div className="presentation-missing">Project not found.</div>
+      <div className={presentationMissingClass}>Project not found.</div>
     );
   }
   if (isLoading) {
     if (authTimedOut) {
       return (
-        <main className="auth-shell">
-          <section className="auth-card">
+        <main className={authShellClass}>
+          <section className={authCardClass}>
             <BrandMark />
             <h1>Login is taking too long</h1>
-            <p>The callback may not have completed. Retry sign-in or clear this browser session and try again.</p>
-            <div className="auth-actions">
-              <button type="button" className="primary" onClick={() => startAuth()}>
+            <p className={authCardTextClass}>
+              The callback may not have completed. Retry sign-in or clear this browser session and try again.
+            </p>
+            <div className={authActionsClass}>
+              <button type="button" className={authPrimaryButtonClass} onClick={() => startAuth()}>
                 Retry sign-in
               </button>
               <button
                 type="button"
+                className={authSecondaryButtonClass}
                 onClick={() => {
                   for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
                     const key = sessionStorage.key(index);
@@ -443,7 +460,7 @@ function App() {
       );
     }
     return (
-      <div className="auth-loading">
+      <div className={authLoadingClass}>
         <span>Checking Your Workspace...</span>
       </div>
     );
@@ -456,13 +473,13 @@ function App() {
       return <PremiumAuthScreen onStart={() => startAuth()} />;
     }
     return (
-      <main className="auth-shell">
-        <section className="auth-card">
+      <main className={authShellClass}>
+        <section className={authCardClass}>
           <BrandMark />
           <h1>Authentication required</h1>
-          <p>Sign in to open this project.</p>
-          <div className="auth-actions">
-            <button type="button" className="primary" onClick={() => startAuth()}>
+          <p className={authCardTextClass}>Sign in to open this project.</p>
+          <div className={authActionsClass}>
+            <button type="button" className={authPrimaryButtonClass} onClick={() => startAuth()}>
               Sign in
             </button>
           </div>
@@ -527,7 +544,7 @@ function App() {
   if (!loadedProject || loadedProject.id !== projectId) {
     if (isDev && projectId) {
       return (
-        <div className="auth-loading">
+        <div className={authLoadingClass}>
           <span>Loading local project…</span>
         </div>
       );

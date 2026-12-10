@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { ErrorBoundary } from "../components/AppErrorBoundary";
 
-import "../styles/styles.css";
+import "../styles/tailwind.css";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
 import App from "./App";
 

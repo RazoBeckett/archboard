@@ -110,6 +110,33 @@ import type { NodeUpdate } from "./InspectorPanels";
 
 const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
+const codeActionButtonClass =
+  "inline-flex min-h-[34px] min-w-0 flex-[1_1_calc(50%-3px)] cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-control border border-[#cbdfe2] bg-surface px-2.5 text-xs font-semibold tracking-[-0.2px] whitespace-nowrap text-[#426b75] shadow-[0_1px_2px_rgb(24_78_88/0.05)] transition-[background,border-color,color,box-shadow] duration-150 text-ellipsis enabled:hover:border-[#83bdc5] enabled:hover:bg-[#f0f9fa] enabled:hover:text-[#125f72] enabled:hover:shadow-[0_2px_5px_rgb(24_78_88/0.1)] enabled:active:translate-y-px enabled:active:border-[#6caeb8] enabled:active:bg-[#e1f1f3] enabled:active:text-[#0f5364] enabled:active:shadow-[inset_0_1px_2px_rgb(24_78_88/0.12)] focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_3px_rgb(74_157_179/0.16)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[rgb(74_157_179/0.55)] disabled:border-[#e0e9ea] disabled:bg-[#f5f8f8] disabled:text-[#92a2a6] disabled:opacity-75 disabled:shadow-none [&_svg]:size-[13px] [&_svg]:shrink-0";
+
+const codeActionButtonHeadClass = `${codeActionButtonClass} w-auto flex-[0_1_auto] min-w-[72px] px-3 max-[480px]:flex-[1_1_calc(50%-3px)]`;
+
+const codeActionButtonFooterClass = `${codeActionButtonClass} min-w-[88px] px-3.5`;
+
+const codeFormatTabClass =
+  "relative inline-flex min-h-8 min-w-0 flex-[0_0_auto] cursor-pointer items-center justify-center gap-1.5 rounded-none border-0 border-b-2 bg-transparent px-0.5 pt-0 pb-[7px] text-[11.5px] font-semibold whitespace-nowrap transition-[color,border-color] duration-150 hover:border-transparent hover:border-b-[#b9dce1] hover:bg-transparent hover:text-brand focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.3)] focus-visible:outline-none [&_svg]:size-[13px] [&_svg]:shrink-0";
+
+const codeFormatTabActiveClass = "border-b-[#1d869b] font-bold text-brand hover:border-b-[#1d869b]";
+
+const codeFormatTabIdleClass = "border-transparent text-[#5c7c85]";
+
+const primaryButtonClass =
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-brand-deep bg-brand-deep px-[11px] py-2 text-[11px] font-semibold text-white shadow-[0_3px_8px_rgb(0_84_109/0.18)] transition-[background,border-color,color,box-shadow] duration-150 hover:border-[#006c88] hover:bg-[#006c88] hover:text-white active:border-[#00455d] active:bg-[#00455d] disabled:cursor-not-allowed disabled:border-[#9cc3cc] disabled:bg-[#9cc3cc] disabled:text-[#e4f2f3] disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0";
+
+const quietIconButtonClass = "cursor-pointer p-0.5 text-[#9aa8ac] hover:text-brand";
+
+const helperTextClass = "m-0 text-[10px] leading-[1.55] text-[#91a0a4]";
+
+const secondaryButtonClass =
+  "cursor-pointer rounded-control border border-[#d5e1e3] px-[11px] py-2 text-[11px] text-muted-2 hover:border-brand-muted hover:bg-brand-soft hover:text-brand";
+
+const codeErrorClass =
+  "m-0 rounded-[3px] border border-[#f0c4c8] bg-[#fff0f1] px-[9px] py-2 font-sans text-[10px] leading-[1.4] text-[#9b3f48]";
+
 function toDiagramValue(value: unknown): DiagramValue {
   if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
@@ -262,7 +289,7 @@ function ReferenceImageLayer({
   return (
     <ViewportPortal>
       <img
-        className="diagram-reference-layer"
+        className="pointer-events-none block max-h-none max-w-none border-0 select-none"
         src={reference.src}
         alt=""
         draggable={false}
@@ -2277,14 +2304,14 @@ export function Editor({
       ? { labelHtml: selected.data.lineLabelHtml }
       : {};
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <div className="document-title">
-          <div className="document-name-group">
+    <main className="flex h-screen flex-col bg-canvas-2">
+      <header className="flex h-[66px] flex-none basis-[66px] items-center gap-[30px] border-b border-line-3 bg-surface px-[22px]">
+        <div className="flex flex-1 items-center gap-2 pl-0.5 text-[13px] text-[#415762] max-[1200px]:hidden">
+          <div className="inline-flex items-center overflow-hidden rounded-control border border-line bg-surface shadow-[0_1px_3px_rgb(24_58_67/0.06)] focus-within:border-brand-ring focus-within:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] hover:border-brand-muted hover:bg-[#fbfefe]">
             {editingName ? (
               <input
                 ref={documentTitleInputRef}
-                className="document-title-input"
+                className="w-[min(300px,30vw)] border-none bg-surface px-2.5 py-[5px] text-left text-sm font-semibold text-ink-3 outline-none"
                 value={nameDraft}
                 onChange={(event) => setNameDraft(event.target.value)}
                 onBlur={saveProjectName}
@@ -2302,14 +2329,14 @@ export function Editor({
               <>
                 <button
                   type="button"
-                  className="document-name"
+                  className="inline-flex cursor-text items-center overflow-hidden border-r border-none border-r-[#e4eeef] bg-transparent px-3 py-[5px] text-left text-sm leading-none font-semibold tracking-[-0.2px] whitespace-nowrap text-ink-3 hover:border-transparent hover:bg-transparent"
                   onClick={() => setEditingName(true)}
                   title="Rename project"
                 >
                   {nameDraft}
                 </button>
                 <button
-                  className="document-edit"
+                  className="inline-flex h-full w-8 cursor-pointer items-center justify-center rounded-none border-none bg-transparent p-0 text-[#6a9eaa] transition-[color,background,box-shadow] duration-150 hover:bg-[#e8f6f7] hover:text-[#0f687c] focus-visible:shadow-[inset_0_0_0_1px_rgb(74_157_179/0.35)] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[rgb(74_157_179/0.55)] active:bg-[#d9eef1] active:text-[#0a5668] [&_svg]:size-3.5"
                   type="button"
                   onClick={() => setEditingName(true)}
                   title="Rename project"
@@ -2321,16 +2348,26 @@ export function Editor({
             )}
           </div>
         </div>
-        <div className="top-actions">
-          <button type="button" className="icon-button" onClick={goHome} title="Home">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3 text-xs font-semibold tracking-[-0.2px] text-[#415762] transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-brand-muted hover:enabled:bg-[#f1f9fa] hover:enabled:text-brand active:enabled:translate-y-[0.5px] active:enabled:bg-[#e4f2f3] disabled:cursor-not-allowed disabled:border-[#e4eeef] disabled:bg-surface-3 disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
+            onClick={goHome}
+            title="Home"
+          >
             <Home size={17} />
           </button>
-          <button type="button" className="icon-button" onClick={openImportDialog} title="Import JSON">
+          <button
+            type="button"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3 text-xs font-semibold tracking-[-0.2px] text-[#415762] transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-brand-muted hover:enabled:bg-[#f1f9fa] hover:enabled:text-brand active:enabled:translate-y-[0.5px] active:enabled:bg-[#e4f2f3] disabled:cursor-not-allowed disabled:border-[#e4eeef] disabled:bg-surface-3 disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
+            onClick={openImportDialog}
+            title="Import JSON"
+          >
             <Upload size={17} />
           </button>
           <button
             type="button"
-            className="icon-button"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line bg-surface px-3 text-xs font-semibold tracking-[-0.2px] text-[#415762] transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-brand-muted hover:enabled:bg-[#f1f9fa] hover:enabled:text-brand active:enabled:translate-y-[0.5px] active:enabled:bg-[#e4f2f3] disabled:cursor-not-allowed disabled:border-[#e4eeef] disabled:bg-surface-3 disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
             disabled={copyPngBusy || exportBusy}
             onClick={() => void copyPngToClipboard()}
             title={copyPngDone ? "Copied PNG to clipboard" : "Copy diagram as PNG to clipboard"}
@@ -2338,10 +2375,10 @@ export function Editor({
           >
             {copyPngDone ? <Check size={17} /> : <Copy size={17} />}
           </button>
-          <div className="top-actions-separator" />
+          <div className="mx-2 h-6 w-px bg-[#dce7e9]" />
           <button
             type="button"
-            className="presentation-button"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-[#c8dbde] bg-[#f1f9fa] px-3 text-xs font-bold tracking-[-0.2px] text-[#0c5d70] transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-[#9fc6cd] hover:enabled:bg-[#dff1f3] hover:enabled:text-brand active:enabled:bg-[#cfe8ea] disabled:cursor-not-allowed disabled:border-[#e4eeef] disabled:bg-surface-3 disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
             onClick={() => window.open(`/present/${project.id}`, "_blank", "noopener,noreferrer")}
             title="Open presentation in a new tab"
           >
@@ -2350,7 +2387,7 @@ export function Editor({
           </button>
           <button
             type="button"
-            className="quick-png-button"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-[#c8dbde] bg-[#f1f9fa] px-3 text-xs font-bold tracking-[-0.2px] text-brand transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-[#9fc6cd] hover:enabled:bg-[#dff1f3] hover:enabled:text-[#0c5d70] active:enabled:bg-[#cfe8ea] disabled:cursor-not-allowed disabled:border-[#e4eeef] disabled:bg-surface-3 disabled:text-[#9aa8ac] disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
             disabled={exportBusy}
             onClick={() => void exportImage("png", { dpi: 300, transparent: true })}
             title="Download a 300 DPI PNG with a transparent background"
@@ -2360,7 +2397,7 @@ export function Editor({
           </button>
           <button
             type="button"
-            className="primary"
+            className="inline-flex h-[34px] min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-brand-deep bg-brand-deep px-3 text-xs font-bold tracking-[-0.2px] text-white shadow-[0_3px_8px_rgb(0_84_109/0.18)] transition-[background,border-color,color,box-shadow] duration-150 focus-visible:border-brand-ring focus-visible:shadow-[0_0_0_2px_rgb(74_157_179/0.2)] focus-visible:outline-none hover:enabled:border-[#006c88] hover:enabled:bg-[#006c88] hover:enabled:text-white active:enabled:border-[#00455d] active:enabled:bg-[#00455d] active:enabled:shadow-[0_2px_5px_rgb(0_84_109/0.18)] disabled:border-[#9cc3cc] disabled:bg-[#9cc3cc] disabled:text-[#e4f2f3] disabled:opacity-45 [&_svg]:size-[15px] [&_svg]:shrink-0"
             onClick={() => {
               setExportPreviewOpen(false);
               setExportPreviewZoom(100);
@@ -2375,35 +2412,66 @@ export function Editor({
           </button>
         </div>
       </header>
-      <div className="workspace">
-        <aside className="left-panel" style={{ width: leftWidth, flexBasis: leftWidth }}>
-          <div className="panel-tabs">
-            <button type="button" className={leftTab === "shapes" ? "active" : ""} onClick={() => setLeftTab("shapes")}>
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className="left-panel relative flex w-[250px] flex-[0_0_250px] flex-col border-r border-line-3 bg-surface px-[17px] pt-[23px] pb-[15px] max-[1200px]:w-[220px] max-[1200px]:basis-[220px]"
+          style={{ width: leftWidth, flexBasis: leftWidth }}
+        >
+          <div className="mx-[-17px] mt-0 mb-[18px] flex gap-[18px] px-[17px]">
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-none border-b-2 px-0 pt-0 pb-2.5 text-[11px] transition-[color,border-color] duration-150 hover:border-transparent hover:border-b-[#b9dce1] hover:bg-transparent ${
+                leftTab === "shapes"
+                  ? "border-[#1d869b] font-bold text-brand-2 hover:border-b-[#1d869b]"
+                  : "border-transparent text-[#94a4a8]"
+              }`}
+              onClick={() => setLeftTab("shapes")}
+            >
               Shapes
             </button>
-            <button type="button" className={leftTab === "layers" ? "active" : ""} onClick={() => setLeftTab("layers")}>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-none border-b-2 px-0 pt-0 pb-2.5 text-[11px] transition-[color,border-color] duration-150 hover:border-transparent hover:border-b-[#b9dce1] hover:bg-transparent ${
+                leftTab === "layers"
+                  ? "border-[#1d869b] font-bold text-brand-2 hover:border-b-[#1d869b]"
+                  : "border-transparent text-[#94a4a8]"
+              }`}
+              onClick={() => setLeftTab("layers")}
+            >
               Layers
             </button>
-            <button type="button" className={leftTab === "code" ? "active" : ""} onClick={openCodeTab}>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-none border-b-2 px-0 pt-0 pb-2.5 text-[11px] transition-[color,border-color] duration-150 hover:border-transparent hover:border-b-[#b9dce1] hover:bg-transparent ${
+                leftTab === "code"
+                  ? "border-[#1d869b] font-bold text-brand-2 hover:border-b-[#1d869b]"
+                  : "border-transparent text-[#94a4a8]"
+              }`}
+              onClick={openCodeTab}
+            >
               <FileJson size={13} /> Code
             </button>
           </div>
           {leftTab === "shapes" && (
             <>
-              <div className="panel-heading">
+              <div className="flex items-start justify-between">
                 <div>
-                  <span className="eyebrow">Library</span>
-                  <h2>Shapes</h2>
+                  <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                    Library
+                  </span>
+                  <h2 className="m-0 text-[18px] tracking-[-0.6px] text-[#193c48]">Shapes</h2>
                 </div>
               </div>
-              <div className="shape-panel-scroll">
-                <p className="panel-note">Drag onto the canvas or click to place.</p>
-                <div className="shape-list">
+              <div className="min-h-0 flex-auto overflow-y-auto pr-0.5">
+                <p className="mx-0 mt-[18px] mb-3 text-[11px] leading-[1.5] text-[#91a0a4]">
+                  Drag onto the canvas or click to place.
+                </p>
+                <div className="grid gap-1.5">
                   {shapeOptions.map(([kind, label, Icon]) => (
                     <button
                       type="button"
                       key={kind}
-                      className="shape-item"
+                      className="shape-item group flex cursor-pointer items-center gap-2.5 rounded-control border border-transparent px-[9px] py-2 text-left text-xs text-[#50656d] transition-all duration-150 hover:border-[#c6dfe3] hover:bg-[#f3fafb] hover:text-[#0b596d]"
                       draggable
                       onDragEnd={(e) => {
                         const rect = canvas.current?.getBoundingClientRect();
@@ -2414,20 +2482,38 @@ export function Editor({
                       }}
                       onClick={() => addShape(kind)}
                     >
-                      <span className={`shape-icon ${kind}`}>
+                      <span
+                        className={`grid h-[27px] w-[29px] place-items-center border ${
+                          kind === "rounded"
+                            ? "rounded-[7px] border-[#76a99b] bg-[#e4f3ef] text-[#377568]"
+                            : kind === "ellipse"
+                              ? "rounded-full border-[#aa87bd] bg-[#f3eafa] text-[#725687]"
+                              : kind === "diamond"
+                                ? "rotate-45 border-[#c5ab4b] bg-[#fff4c8] text-[#756219] [&_svg]:-rotate-45"
+                                : kind === "text"
+                                  ? "border-dashed border-[#79a9b6] bg-white text-[#22687a]"
+                                  : kind === "container"
+                                    ? "border-dashed border-[#79a9b6] bg-[#f2f5f7] text-[#22687a]"
+                                    : "border-[#79a9b6] bg-[#e8f8fb] text-[#22687a]"
+                        }`}
+                      >
                         <Icon size={18} />
                       </span>
                       <span>{label}</span>
-                      <Plus size={13} className="shape-plus" />
+                      <Plus size={13} className="ml-auto text-[#7ba0a8] opacity-0 group-hover:opacity-100" />
                     </button>
                   ))}
                 </div>
                 {sharedImageStale && (
-                  <div className="share-stale-banner" role="status">
-                    <strong>Shared image is stale.</strong>
-                    <span>Your public image no longer matches this canvas.</span>
+                  <div
+                    className="mt-4 grid gap-[7px] rounded-[5px] border border-[#ecd39e] bg-[#fff8e9] px-[11px] py-2.5 text-[10px] leading-[1.45] text-[#714b22]"
+                    role="status"
+                  >
+                    <strong className="text-[10px]">Shared image is stale.</strong>
+                    <span className="text-[#886d48]">Your public image no longer matches this canvas.</span>
                     <button
                       type="button"
+                      className="justify-self-start rounded-[3px] bg-[#9a641f] px-[10px] py-[5px] text-[10px] font-bold text-white hover:bg-[#7f5018] disabled:cursor-not-allowed disabled:opacity-55"
                       onClick={() => {
                         setExportOpen(true);
                         setExportTab("link");
@@ -2441,16 +2527,24 @@ export function Editor({
             </>
           )}
           {leftTab === "code" && (
-            <div className="code-panel">
-              <div className="code-panel-head">
-                <div>
-                  <span className="eyebrow">Current file</span>
-                  <strong>{codeFormat === "mermaid" ? "Mermaid Markdown" : "Diagram JSON"}</strong>
+            <div className="flex h-auto min-h-0 flex-1 flex-col gap-2.5">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-0 flex-[1_1_100%]">
+                  <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                    Current file
+                  </span>
+                  <strong className="mt-1 block overflow-hidden text-sm text-ellipsis whitespace-nowrap text-[#244754]">
+                    {codeFormat === "mermaid" ? "Mermaid Markdown" : "Diagram JSON"}
+                  </strong>
                 </div>
-                <div className="code-format-tabs" role="tablist" aria-label="Code format">
+                <div
+                  className="inline-flex w-full flex-[1_1_100%] gap-4 rounded-none border-0 bg-transparent p-0"
+                  role="tablist"
+                  aria-label="Code format"
+                >
                   <button
                     type="button"
-                    className={codeFormat === "json" ? "active" : ""}
+                    className={`${codeFormatTabClass} ${codeFormat === "json" ? codeFormatTabActiveClass : codeFormatTabIdleClass}`}
                     onClick={() => {
                       setCodeFormat("json");
                       setCodeDraft(diagramJson());
@@ -2464,7 +2558,7 @@ export function Editor({
                   </button>
                   <button
                     type="button"
-                    className={codeFormat === "mermaid" ? "active" : ""}
+                    className={`${codeFormatTabClass} ${codeFormat === "mermaid" ? codeFormatTabActiveClass : codeFormatTabIdleClass}`}
                     onClick={() => {
                       setCodeFormat("mermaid");
                       setCodeDraft(mermaidDiagram());
@@ -2477,10 +2571,10 @@ export function Editor({
                     <Code2 size={13} /> Mermaid
                   </button>
                 </div>
-                <div className="code-panel-actions">
+                <div className="flex w-full flex-[1_1_100%] flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    className="quiet code-action-button"
+                    className={codeActionButtonClass}
                     onClick={refreshCodeSource}
                     title={`Refresh ${codeFormat === "mermaid" ? "Mermaid" : "JSON"}`}
                   >
@@ -2488,7 +2582,7 @@ export function Editor({
                   </button>
                   <button
                     type="button"
-                    className="quiet code-action-button"
+                    className={codeActionButtonClass}
                     onClick={() => void copyCodeSource()}
                     title="Copy current code"
                   >
@@ -2497,7 +2591,7 @@ export function Editor({
                   {codeFormat === "mermaid" && (
                     <button
                       type="button"
-                      className="quiet code-action-button"
+                      className={codeActionButtonClass}
                       onClick={downloadMermaidMarkdown}
                       title="Download Markdown"
                     >
@@ -2506,7 +2600,7 @@ export function Editor({
                   )}
                   <button
                     type="button"
-                    className="quiet code-action-button"
+                    className={codeActionButtonClass}
                     onClick={() => setCodeFullscreen(true)}
                     title="Open code in full screen"
                   >
@@ -2515,9 +2609,9 @@ export function Editor({
                 </div>
               </div>
               {!codeFullscreen && (
-                <Suspense fallback={<div className="diagram-monaco-editor" />}>
+                <Suspense fallback={<div className="min-h-0 w-full flex-1 overflow-hidden" />}>
                   <MonacoEditor
-                    className="diagram-monaco-editor"
+                    className="min-h-0 w-full flex-1 overflow-hidden"
                     height="100%"
                     language={codeFormat === "mermaid" ? "markdown" : "json"}
                     theme="light"
@@ -2546,29 +2640,42 @@ export function Editor({
                   />
                 </Suspense>
               )}
-              {codeError && <p className="code-error">{codeError}</p>}
+              {codeError && <p className={codeErrorClass}>{codeError}</p>}
               {codeFormat === "json" && (
-                <button type="button" className="code-apply" onClick={() => applyDiagramJson(codeDraft)}>
+                <button
+                  type="button"
+                  className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-brand-deep bg-brand-deep px-3 py-[9px] text-xs font-bold whitespace-nowrap text-white shadow-[0_3px_8px_rgb(0_84_109/0.18)] transition-all duration-150 hover:border-[#006c88] hover:bg-[#006c88] active:translate-y-[0.5px] active:border-[#00455d] active:bg-[#00455d] active:shadow-[0_2px_5px_rgb(0_84_109/0.18)] [&_svg]:size-3.5 [&_svg]:shrink-0"
+                  onClick={() => applyDiagramJson(codeDraft)}
+                >
                   <FileJson size={14} /> Apply JSON
                 </button>
               )}
             </div>
           )}
-          <div className="left-footer">
-            <div className="hint">
+          <div className="left-footer hidden">
+            <div className="hidden">
               <Hand size={14} /> Space + drag to pan
             </div>
-            <div className="hint">
+            <div className="hidden">
               <MousePointer2 size={14} /> Shift + click to multi-select
             </div>
           </div>
-          <div className="panel-resizer right-edge" onPointerDown={(event) => startPanelResize("left", event)} />
+          <div
+            className="absolute top-0 right-[-3px] bottom-0 z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
+            onPointerDown={(event) => startPanelResize("left", event)}
+          />
         </aside>
-        <section className="canvas-shell">
-          <div className="canvas-stage" ref={canvas}>
+        <section className="relative flex min-w-0 flex-1 flex-col bg-surface-3">
+          <div className="canvas-stage relative min-h-0 flex-1" ref={canvas}>
             {selectedLayoutNodes().length >= 2 && (
-              <div className="selection-toolbar" role="toolbar" aria-label="Align selected shapes">
-                <span className="selection-count">{selectedLayoutNodes().length} selected</span>
+              <div
+                className="absolute top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-[#d7e4e6] bg-[rgb(255_255_255/0.96)] px-2 py-1.5 whitespace-nowrap text-[#36545d] shadow-[0_8px_24px_rgb(37_73_82/0.14)] select-none [&>button]:inline-flex [&>button]:h-[26px] [&>button]:min-w-7 [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:rounded-[4px] [&>button]:border [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-1.5 [&>button]:font-sans [&>button]:text-[10px] [&>button]:text-[#47636b] [&>button:hover]:border-[#b8d9de] [&>button:hover]:bg-[#e8f5f7] [&>button:hover]:text-[#075d73]"
+                role="toolbar"
+                aria-label="Align selected shapes"
+              >
+                <span className="py-0 pr-[5px] pl-0.5 font-sans text-[10px] text-[#698087]">
+                  {selectedLayoutNodes().length} selected
+                </span>
                 <button type="button" onClick={() => alignSelected("left")} title="Align left">
                   <AlignLeft size={14} />
                 </button>
@@ -2578,7 +2685,7 @@ export function Editor({
                 <button type="button" onClick={() => alignSelected("right")} title="Align right">
                   <AlignRight size={14} />
                 </button>
-                <span className="selection-divider" />
+                <span className="mx-[3px] h-[18px] w-px bg-[#dbe7e9]" />
                 <button type="button" onClick={() => alignSelected("top")} title="Align top">
                   <AlignVerticalJustifyStart size={14} />
                 </button>
@@ -2588,7 +2695,7 @@ export function Editor({
                 <button type="button" onClick={() => alignSelected("bottom")} title="Align bottom">
                   <AlignVerticalJustifyEnd size={14} />
                 </button>
-                <span className="selection-divider" />
+                <span className="mx-[3px] h-[18px] w-px bg-[#dbe7e9]" />
                 <button
                   type="button"
                   onClick={() => distributeSelected("horizontal")}
@@ -2748,7 +2855,7 @@ export function Editor({
             </ReactFlow>
             {!rightPanelOpen && (
               <button
-                className="panel-reopen"
+                className="absolute top-3.5 right-3.5 z-20 grid size-7 cursor-pointer place-items-center rounded-[4px] border border-[#d7e4e6] bg-surface p-0 text-[#64777f] shadow-[0_5px_16px_rgb(37_73_82/0.14)] hover:border-brand-muted hover:bg-brand-soft hover:text-brand"
                 type="button"
                 title="Show inspector"
                 aria-label="Show inspector"
@@ -2758,7 +2865,10 @@ export function Editor({
               </button>
             )}
             {contextMenu && (
-              <div className="shape-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+              <div
+                className="fixed z-100 grid min-w-[190px] rounded-[7px] border border-[#d7e4e6] bg-surface p-[5px] shadow-[0_10px_28px_rgb(37_73_82/0.18)] [&>button]:flex [&>button]:w-full [&>button]:cursor-pointer [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-[4px] [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-[9px] [&>button]:py-2 [&>button]:text-left [&>button]:font-sans [&>button]:text-[11px] [&>button]:text-[#36545d] [&>button:hover]:bg-[#e8f5f7] [&>button:hover]:text-[#075d73]"
+                style={{ left: contextMenu.x, top: contextMenu.y }}
+              >
                 <button type="button" onClick={() => showNodeInCode(contextMenu.nodeId)}>
                   <FileJson size={14} /> Show in Code Pane
                 </button>
@@ -2801,11 +2911,15 @@ export function Editor({
           </div>
         </section>
         <aside
-          className={`right-panel${rightPanelOpen ? "" : " is-collapsed"}${rightTab === "assistant" ? " assistant-mode" : ""}`}
+          className={`relative flex w-[250px] flex-[0_0_250px] flex-col overflow-hidden border-l border-line-3 bg-surface max-[1200px]:w-[220px] max-[1200px]:basis-[220px] ${rightPanelOpen ? "" : "hidden"} [&>*]:min-w-0`}
           style={{ width: rightPanelOpen ? rightWidth : 0, flexBasis: rightPanelOpen ? rightWidth : 0 }}
         >
-          <div className="right-panel-head">
-            <div className="panel-mode-tabs" role="tablist" aria-label="Right panel">
+          <div className="flex flex-none items-center gap-1.5 px-[17px] pt-3.5 pr-3 pb-0">
+            <div
+              className="flex min-w-0 flex-1 gap-[18px] [&>button]:inline-flex [&>button]:cursor-pointer [&>button]:items-center [&>button]:gap-[5px] [&>button]:rounded-none [&>button]:border-b-2 [&>button]:border-transparent [&>button]:px-0 [&>button]:pb-[9px] [&>button]:text-[11px] [&>button]:font-semibold [&>button]:text-[#94a4a8] [&>button_svg]:size-[13px] [&>button_svg]:shrink-0 [&>button.active]:border-[#1d869b] [&>button.active]:font-bold [&>button.active]:text-brand-2 [&>button:hover]:text-brand-2"
+              role="tablist"
+              aria-label="Right panel"
+            >
               <button
                 type="button"
                 className={rightTab === "inspector" ? "active" : ""}
@@ -2833,7 +2947,7 @@ export function Editor({
             {rightTab === "assistant" && (
               <button
                 type="button"
-                className="assistant-gear"
+                className="mb-0.5 grid size-[30px] flex-none place-items-center rounded-[5px] border border-transparent text-[#607780] hover:bg-[#f1f6f7]"
                 title="Assistant settings"
                 aria-label="Open assistant settings in your profile"
                 onClick={() => navigate("/profile#assistant-settings")}
@@ -2842,7 +2956,7 @@ export function Editor({
               </button>
             )}
             <button
-              className="panel-toggle"
+              className="mb-0.5 grid size-7 flex-none place-items-center rounded-[4px] border border-transparent p-0 text-[#64777f] hover:border-brand-muted hover:bg-brand-soft hover:text-brand"
               type="button"
               title="Hide inspector"
               aria-label="Hide inspector"
@@ -2852,7 +2966,7 @@ export function Editor({
             </button>
           </div>
           {rightTab === "assistant" ? (
-            <section className="assistant-panel" aria-label="Diagram assistant">
+            <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface" aria-label="Diagram assistant">
               <AssistantPanel
                 messages={assistant.chatMessages}
                 busy={assistant.chatBusy}
@@ -2866,15 +2980,17 @@ export function Editor({
                   assistant.stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")
                 }
               />
-              <p className="assistant-footer-note">
+              <p className="m-0 flex-none bg-surface px-3 pb-[9px] text-center text-[9px] leading-[1.35] text-[#87979b]">
                 Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB
               </p>
             </section>
           ) : (
-            <div className="inspector-pane">
-              <div className="panel-heading">
+            <div className="flex min-h-0 flex-1 flex-col px-[17px] pt-[18px] pb-[15px]">
+              <div className="flex items-start justify-between">
                 <div>
-                  <span className="eyebrow">Selection</span>
+                  <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                    Selection
+                  </span>
                   <h2>
                     {selectedEdge
                       ? "Connector"
@@ -2886,11 +3002,11 @@ export function Editor({
               </div>
               {selected || selectedEdge ? (
                 <>
-                  <div className="inspector-tabs">
+                  <div className="mt-[23px] mb-4 flex gap-[15px]">
                     {availableTabs.map((t) => (
                       <button
                         type="button"
-                        className={activeTab === t ? "active" : ""}
+                        className={`rounded-none border-b-2 border-transparent px-0 pb-[9px] text-[11px] text-[#9aa8ac] capitalize hover:border-b-[#b9dce1] hover:bg-transparent ${activeTab === t ? "border-[#1d869b] font-bold text-[#1d697a]" : ""}`}
                         key={t}
                         onClick={() => setTab(t)}
                       >
@@ -2899,7 +3015,7 @@ export function Editor({
                     ))}
                   </div>
                   <div
-                    className="inspector-scroll"
+                    className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto pb-2.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                     ref={inspectorScrollRef}
                     onScroll={(event) => saveInspectorScroll(activeTab, event.currentTarget.scrollTop)}
                   >
@@ -3018,7 +3134,7 @@ export function Editor({
                   </div>
                   <button
                     type="button"
-                    className="delete-object"
+                    className="mt-auto flex items-center justify-center gap-[7px] border-t border-[#e9eeee] p-[9px] text-[11px] text-[#b05f5f] hover:bg-[#fff4f4]"
                     onClick={() => {
                       snapshot();
                       setNodes((ns) => ns.filter((n) => n.id !== selectedId));
@@ -3032,7 +3148,7 @@ export function Editor({
                   </button>
                 </>
               ) : (
-                <div className="empty-inspector">
+                <div className="mt-[95px] grid place-items-center gap-2.5 p-5 text-center text-[#96a6aa] [&_span]:text-[10px] [&_span]:leading-normal [&_strong]:text-xs [&_strong]:text-[#6c858b] [&_svg]:text-[#bfd0d3]">
                   <Square size={24} />
                   <strong>Select an object</strong>
                   <span>Properties and styling controls will appear here.</span>
@@ -3040,23 +3156,36 @@ export function Editor({
               )}
             </div>
           )}
-          <div className="panel-resizer left-edge" onPointerDown={(event) => startPanelResize("right", event)} />
+          <div
+            className="absolute top-0 bottom-0 left-[-3px] z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
+            onPointerDown={(event) => startPanelResize("right", event)}
+          />
         </aside>
       </div>
       {exportOpen && (
         <>
-          <div className="export-backdrop">
-            <section className="export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-              <div className="export-dialog-head">
+          <div className="fixed inset-0 z-100 grid place-items-center bg-[rgb(20_48_57/0.28)]">
+            <section
+              className="max-h-[calc(100vh-28px)] w-[min(420px,calc(100vw-28px))] overflow-y-auto border border-[#cbdcde] bg-surface p-5 shadow-[0_18px_50px_rgb(19_57_67/0.2)] max-[520px]:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="export-title"
+            >
+              <div className="flex items-start justify-between border-b border-[#e5ecec] pb-4 [&_h2]:m-0">
                 <div>
-                  <span className="eyebrow">Canvas export</span>
+                  <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                    Canvas export
+                  </span>
                   <h2 id="export-title">Export &amp; Share</h2>
                 </div>
-                <button type="button" className="quiet" onClick={closeExportPanel}>
+                <button type="button" className={quietIconButtonClass} onClick={closeExportPanel}>
                   <X size={17} />
                 </button>
               </div>
-              <div className="export-tabs" role="tablist">
+              <div
+                className="flex gap-[18px] border-b border-[#e5ecec] [&>button]:cursor-pointer [&>button]:rounded-none [&>button]:border-b-2 [&>button]:border-transparent [&>button]:px-0.5 [&>button]:pt-[11px] [&>button]:pb-[9px] [&>button]:text-[11px] [&>button]:text-[#8b9ca0] [&>button.active]:border-b-[#1d869b] [&>button.active]:font-bold [&>button.active]:text-brand-2 [&>button:hover]:border-b-[#b9dce1] [&>button:hover]:bg-transparent"
+                role="tablist"
+              >
                 <button
                   type="button"
                   className={exportTab === "export" ? "active" : ""}
@@ -3082,19 +3211,28 @@ export function Editor({
               {exportTab === "export" ? (
                 <>
                   {exportFormat !== "json" && (
-                    <div className="export-preview">
+                    <div className="relative mt-3.5 mb-1 grid h-[150px] place-items-center overflow-hidden border border-[#d5e2e4] bg-[#f4f8f9] [&_img]:size-full [&_img]:object-contain">
                       {exportPreviewLoading || (!exportPreview && !exportPreviewFailed) ? (
-                        <div className="export-preview-loading" role="status" aria-live="polite">
-                          <span className="export-preview-spinner" aria-hidden="true" />
+                        <div
+                          className="flex items-center gap-2 text-[10px] tracking-[0.02em] text-[#71878e]"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          <span
+                            className="size-4 animate-export-spin rounded-full border-2 border-[#cfe5e8] border-t-brand"
+                            aria-hidden="true"
+                          />
                           <span>Rendering preview…</span>
                         </div>
                       ) : exportPreviewFailed ? (
-                        <div className="export-preview-loading export-preview-failed">Preview unavailable</div>
+                        <div className="flex items-center gap-2 text-[10px] tracking-[0.02em] text-[#9a641f]">
+                          Preview unavailable
+                        </div>
                       ) : (
                         <>
                           <img src={exportPreview} alt="Diagram export preview" />
                           <button
-                            className="export-preview-expand"
+                            className="absolute right-[7px] bottom-[7px] inline-flex cursor-pointer items-center gap-[5px] rounded-[4px] border border-[#c8dbde] bg-[rgb(255_255_255/0.94)] px-2 py-[5px] text-[10px] font-bold text-brand-2 shadow-[0_2px_7px_rgb(24_58_67/0.12)] hover:border-[#9fc6cd] hover:bg-surface hover:text-[#0c5d70]"
                             type="button"
                             title="View the full export image"
                             onClick={() => {
@@ -3108,7 +3246,7 @@ export function Editor({
                       )}
                     </div>
                   )}
-                  <div className="export-options">
+                  <div className="grid gap-[15px] pt-[18px] pb-2.5">
                     <Field label="Format">
                       <select
                         value={exportFormat}
@@ -3147,9 +3285,9 @@ export function Editor({
                       </Field>
                     )}
                     {exportFormat !== "json" && (
-                      <div className="export-check-row">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5">
                         {exportFormat !== "jpg" && (
-                          <label className="export-check">
+                          <label className="flex items-center gap-2 text-[11px] text-[#5f747b] [&_input]:accent-brand-deep">
                             <input
                               type="checkbox"
                               checked={exportTransparent}
@@ -3158,7 +3296,10 @@ export function Editor({
                             Transparent background
                           </label>
                         )}
-                        <label className="export-margin" title="Space around the diagram in the exported image">
+                        <label
+                          className="inline-flex items-center gap-[5px] text-[11px] text-[#5f747b] [&_input]:w-[58px] [&_input]:rounded-[4px] [&_input]:border [&_input]:border-[#d5e1e3] [&_input]:bg-surface [&_input]:px-1.5 [&_input]:py-[5px] [&_input]:text-right [&_input]:font-sans [&_input]:text-[11px] [&_input]:text-[#244650] [&_input:focus]:border-[#7ab5c0] [&_input:focus]:shadow-[0_0_0_2px_rgb(122_181_192/0.22)] [&_input:focus]:outline-none"
+                          title="Space around the diagram in the exported image"
+                        >
                           <span>Margin</span>
                           <input
                             type="number"
@@ -3174,17 +3315,22 @@ export function Editor({
                       </div>
                     )}
                   </div>
-                  <div className="export-actions">
-                    <button type="button" onClick={closeExportPanel}>
+                  <div className="flex justify-end gap-2 border-t border-[#e5ecec] pt-[15px]">
+                    <button type="button" className={secondaryButtonClass} onClick={closeExportPanel}>
                       Cancel
                     </button>
-                    <button type="button" className="primary" disabled={exportBusy} onClick={() => void exportImage()}>
+                    <button
+                      type="button"
+                      className={primaryButtonClass}
+                      disabled={exportBusy}
+                      onClick={() => void exportImage()}
+                    >
                       <Download size={15} /> Download {exportFormat.toUpperCase()}
                     </button>
                   </div>
                 </>
               ) : exportTab === "link" ? (
-                <div className="share-panel">
+                <div className="pt-[18px]">
                   <Field label="Image format">
                     <select
                       value={shareFormat}
@@ -3202,9 +3348,14 @@ export function Editor({
                       <option value="svg">SVG</option>
                     </select>
                   </Field>
-                  <p className="helper">Create a public, read-only image URL for this project.</p>
+                  <p className={`${helperTextClass} mt-[5px]`}>
+                    Create a public, read-only image URL for this project.
+                  </p>
                   {sharedImageStale && (
-                    <div className="share-stale-banner share-dialog-stale" role="status">
+                    <div
+                      className="mt-3.5 mb-0 grid gap-[7px] rounded-[5px] border border-[#ecd39e] bg-[#fff8e9] px-[11px] py-2.5 text-[10px] leading-[1.45] text-[#714b22] [&_button]:cursor-pointer [&_button]:justify-self-start [&_button]:rounded-[3px] [&_button]:bg-[#9a641f] [&_button]:px-2.5 [&_button]:py-[5px] [&_button]:text-[10px] [&_button]:font-bold [&_button]:text-white [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-55 [&_button:hover]:bg-[#7f5018] [&_span]:text-[#886d48] [&_strong]:text-[10px]"
+                      role="status"
+                    >
                       <strong>Shared image is stale.</strong>
                       <span>Your public image no longer matches this canvas.</span>
                       <button
@@ -3217,12 +3368,12 @@ export function Editor({
                     </div>
                   )}
                   {shareUrl && (
-                    <div className="share-url">
+                    <div className="my-3.5 grid gap-2.5 border border-[#d5e2e4] bg-[#f3f8f8] p-[11px] [&_code]:font-sans [&_code]:text-[11px] [&_code]:leading-normal [&_code]:wrap-break-word [&_code]:text-[#285765]">
                       <code>
                         {window.location.origin}
                         {shareUrl}
                       </code>
-                      <div className="share-url-actions">
+                      <div className="flex flex-wrap gap-[7px] max-[520px]:grid max-[520px]:grid-cols-1 [&>button]:inline-flex [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:rounded-control [&>button]:border [&>button]:border-[#b9dce1] [&>button]:px-[9px] [&>button]:py-[7px] [&>button]:text-[11px] [&>button]:text-brand-2 max-[520px]:[&>button]:w-full [&>button:disabled]:cursor-not-allowed [&>button:disabled]:opacity-55 [&>button:hover]:bg-[#eef7f8] [&>button:hover]:text-[#0c5d70]">
                         <button
                           type="button"
                           onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}${shareUrl}`)}
@@ -3231,7 +3382,7 @@ export function Editor({
                         </button>
                         <button
                           type="button"
-                          className="share-delete-button"
+                          className="border-[#ead4d6]! text-[#a0444d]! hover:border-[#e2bfc2]! hover:bg-[#fff5f5]! hover:text-[#8d3942]!"
                           disabled={shareBusy || shareDeleteBusy}
                           onClick={() => void stopSharing()}
                         >
@@ -3240,34 +3391,34 @@ export function Editor({
                       </div>
                     </div>
                   )}
-                  {shareError && <p className="code-error">{shareError}</p>}
-                  <div className="export-actions">
-                    <button type="button" onClick={closeExportPanel}>
+                  {shareError && <p className={codeErrorClass}>{shareError}</p>}
+                  <div className="flex justify-end gap-2 border-t border-[#e5ecec] pt-[15px]">
+                    <button type="button" className={secondaryButtonClass} onClick={closeExportPanel}>
                       Cancel
                     </button>
                     {shareLoading ? (
-                      <span className="share-active-status" role="status">
+                      <span className="ml-auto self-center font-sans text-[10px] text-[#28705f]" role="status">
                         Checking public URL…
                       </span>
                     ) : shareUrl ? (
                       sharedImageStale ? (
                         <button
                           type="button"
-                          className="primary"
+                          className={primaryButtonClass}
                           disabled={shareBusy || shareDeleteBusy || exportBusy}
                           onClick={() => void publishShare()}
                         >
                           {shareBusy ? "Publishing…" : "Update public URL"}
                         </button>
                       ) : (
-                        <span className="share-active-status" role="status">
+                        <span className="ml-auto self-center font-sans text-[10px] text-[#28705f]" role="status">
                           Public URL active
                         </span>
                       )
                     ) : (
                       <button
                         type="button"
-                        className="primary"
+                        className={primaryButtonClass}
                         disabled={shareBusy || shareDeleteBusy || exportBusy}
                         onClick={() => void publishShare()}
                       >
@@ -3277,8 +3428,8 @@ export function Editor({
                   </div>
                 </div>
               ) : (
-                <div className="live-share-panel">
-                  <p className="helper">
+                <div className="pt-[18px]">
+                  <p className={`${helperTextClass} mb-[13px]`}>
                     Embed this diagram in presentation mode anywhere with an iframe. The link always shows the latest
                     saved version and needs no account.
                   </p>
@@ -3288,13 +3439,16 @@ export function Editor({
                     aria-checked={liveShareEnabled}
                     aria-busy={liveShareBusy}
                     disabled={liveShareLoading || liveShareBusy}
-                    className={`live-toggle${liveShareEnabled ? " is-on" : ""}`}
+                    className={`mb-2 flex w-full cursor-pointer items-start gap-[11px] rounded-control border border-[#d9e5e7] bg-[#f8fbfb] px-[11px] py-2.5 text-left text-[#36545d] hover:border-brand-muted hover:bg-[#f3fafb] disabled:cursor-progress disabled:opacity-65 hover:disabled:border-[#d9e5e7] hover:disabled:bg-[#f8fbfb] [&.is-on>span:first-child]:bg-brand [&.is-on>span:first-child>span]:translate-x-[15px] ${liveShareEnabled ? "is-on" : ""}`}
                     onClick={() => void updateLiveShare(!liveShareEnabled, liveShareTools)}
                   >
-                    <span className="live-toggle-track" aria-hidden="true">
-                      <span className="live-toggle-thumb" />
+                    <span
+                      className="relative mt-px h-[19px] w-[34px] flex-none rounded-full bg-[#cbdadd] transition-[background] duration-150"
+                      aria-hidden="true"
+                    >
+                      <span className="absolute top-0.5 left-0.5 size-[15px] rounded-full bg-surface shadow-[0_1px_3px_rgb(24_58_67/0.25)] transition-transform duration-150" />
                     </span>
-                    <span className="live-toggle-copy">
+                    <span className="grid min-w-0 gap-0.5 [&_small]:text-[10px] [&_small]:leading-[1.4] [&_small]:text-[#71878e] [&_strong]:text-[11px] [&_strong]:font-bold">
                       <strong>Public sharing</strong>
                       <small>Anyone with the link can open this diagram.</small>
                     </span>
@@ -3305,24 +3459,29 @@ export function Editor({
                     aria-checked={liveShareTools}
                     aria-busy={liveShareBusy}
                     disabled={liveShareLoading || liveShareBusy}
-                    className={`live-toggle${liveShareTools ? " is-on" : ""}`}
+                    className={`mb-2 flex w-full cursor-pointer items-start gap-[11px] rounded-control border border-[#d9e5e7] bg-[#f8fbfb] px-[11px] py-2.5 text-left text-[#36545d] hover:border-brand-muted hover:bg-[#f3fafb] disabled:cursor-progress disabled:opacity-65 hover:disabled:border-[#d9e5e7] hover:disabled:bg-[#f8fbfb] [&.is-on>span:first-child]:bg-brand [&.is-on>span:first-child>span]:translate-x-[15px] ${liveShareTools ? "is-on" : ""}`}
                     onClick={() => void updateLiveShare(liveShareEnabled, !liveShareTools)}
                   >
-                    <span className="live-toggle-track" aria-hidden="true">
-                      <span className="live-toggle-thumb" />
+                    <span
+                      className="relative mt-px h-[19px] w-[34px] flex-none rounded-full bg-[#cbdadd] transition-[background] duration-150"
+                      aria-hidden="true"
+                    >
+                      <span className="absolute top-0.5 left-0.5 size-[15px] rounded-full bg-surface shadow-[0_1px_3px_rgb(24_58_67/0.25)] transition-transform duration-150" />
                     </span>
-                    <span className="live-toggle-copy">
+                    <span className="grid min-w-0 gap-0.5 [&_small]:text-[10px] [&_small]:leading-[1.4] [&_small]:text-[#71878e] [&_strong]:text-[11px] [&_strong]:font-bold">
                       <strong>Presentation tools</strong>
                       <small>Show the toolbar, laser pointer, and annotation tools.</small>
                     </span>
                   </button>
-                  {liveShareError && <p className="code-error">{liveShareError}</p>}
+                  {liveShareError && <p className={codeErrorClass}>{liveShareError}</p>}
                   {liveShareEnabled && liveShareUrl ? (
                     <>
-                      <div className="live-share-url">
-                        <span className="live-share-label">Public link</span>
+                      <div className="mt-3.5 grid gap-[9px] rounded-[5px] border border-[#d5e2e4] bg-[#f3f8f8] p-[11px] [&_code]:block [&_code]:max-h-[72px] [&_code]:overflow-auto [&_code]:font-sans [&_code]:text-[10px] [&_code]:leading-normal [&_code]:wrap-break-word [&_code]:text-[#285765]">
+                        <span className="text-[9px] font-bold tracking-[0.08em] text-[#71878e] uppercase">
+                          Public link
+                        </span>
                         <code>{liveShareUrl}</code>
-                        <div className="live-share-url-actions">
+                        <div className="flex flex-wrap gap-[7px] [&>button]:inline-flex [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:gap-1.5 [&>button]:rounded-[3px] [&>button]:border [&>button]:border-[#b9dce1] [&>button]:bg-surface [&>button]:px-[9px] [&>button]:py-1.5 [&>button]:text-[10px] [&>button]:font-semibold [&>button]:text-brand-2 [&>button:hover]:bg-[#eef7f8] [&>button:hover]:text-[#0c5d70]">
                           <button type="button" onClick={() => void copyLiveShare(liveShareUrl, "link")}>
                             <Copy size={13} /> {liveShareCopied === "link" ? "Copied" : "Copy link"}
                           </button>
@@ -3334,8 +3493,8 @@ export function Editor({
                           </button>
                         </div>
                       </div>
-                      <div className="live-share-code">
-                        <div className="live-share-code-head">
+                      <div className="mt-3 rounded-[5px] border border-[#d5e2e4] bg-[#f3f8f8] [&_code]:block [&_code]:font-sans [&_code]:text-[10px] [&_code]:leading-[1.55] [&_code]:wrap-break-word [&_code]:whitespace-pre-wrap [&_code]:text-[#285765] [&_pre]:m-0 [&_pre]:max-h-[132px] [&_pre]:overflow-auto [&_pre]:p-2.5">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#dde8ea] px-2.5 py-[7px] text-[9px] font-bold tracking-[0.08em] text-[#526d76] uppercase [&_button]:inline-flex [&_button]:cursor-pointer [&_button]:items-center [&_button]:gap-1.5 [&_button]:rounded-[3px] [&_button]:border [&_button]:border-[#b9dce1] [&_button]:bg-surface [&_button]:px-[9px] [&_button]:py-1.5 [&_button]:text-[10px] [&_button]:font-semibold [&_button]:text-brand-2 [&_button:hover]:bg-[#eef7f8] [&_button:hover]:text-[#0c5d70]">
                           <span>Iframe embed</span>
                           <button type="button" onClick={() => void copyLiveShare(liveShareIframe, "iframe")}>
                             <Copy size={12} /> {liveShareCopied === "iframe" ? "Copied" : "Copy code"}
@@ -3345,13 +3504,13 @@ export function Editor({
                           <code>{liveShareIframe}</code>
                         </pre>
                       </div>
-                      <p className="helper">
+                      <p className={helperTextClass}>
                         Paste the snippet into any page.{" "}
                         {liveShareTools ? "Presentation tools are on." : "Presentation tools are hidden."}
                       </p>
                     </>
                   ) : (
-                    <div className="live-share-off">
+                    <div className="mt-3.5 flex items-center gap-[9px] rounded-control border border-dashed border-[#cfdee0] bg-[#f6f9fa] p-3.5 text-[10px] leading-[1.45] text-[#71878e] [&_svg]:shrink-0 [&_svg]:text-[#8fb2b8]">
                       <Link2 size={16} />
                       <span>
                         {liveShareLoading
@@ -3360,8 +3519,8 @@ export function Editor({
                       </span>
                     </div>
                   )}
-                  <div className="export-actions">
-                    <button type="button" onClick={closeExportPanel}>
+                  <div className="flex justify-end gap-2 border-t border-[#e5ecec] pt-[15px]">
+                    <button type="button" className={secondaryButtonClass} onClick={closeExportPanel}>
                       Close
                     </button>
                   </div>
@@ -3370,19 +3529,25 @@ export function Editor({
             </section>
           </div>
           {exportPreviewOpen && exportPreview && (
-            <div className="export-preview-backdrop">
+            <div className="fixed inset-0 z-240 grid place-items-center bg-[rgb(15_38_46/0.58)] p-6 max-[520px]:p-2.5">
               <section
-                className="export-preview-dialog"
+                className="flex h-[min(840px,calc(100vh-48px))] w-[min(1120px,100%)] flex-col border border-[#cbdcde] bg-surface shadow-[0_26px_80px_rgb(12_40_48/0.32)] max-[520px]:h-[calc(100vh-20px)]"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="export-preview-title"
               >
-                <header className="export-preview-dialog-head">
+                <header className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e5ecec] px-3.5 py-3 [&_h3]:mt-0.5 [&_h3]:mb-0 [&_h3]:text-base [&_h3]:text-[#143c49]">
                   <div>
-                    <span className="eyebrow">Full preview</span>
+                    <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                      Full preview
+                    </span>
                     <h3 id="export-preview-title">Export image</h3>
                   </div>
-                  <div className="export-preview-zoom" role="toolbar" aria-label="Preview zoom">
+                  <div
+                    className="inline-flex items-center gap-[5px] [&>button]:inline-flex [&>button]:h-7 [&>button]:min-w-[30px] [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:rounded-[4px] [&>button]:border [&>button]:border-[#d5e2e4] [&>button]:bg-[#f7fbfb] [&>button]:px-[9px] [&>button]:text-[11px] [&>button]:font-semibold [&>button]:text-[#36545d] [&>button:hover]:border-[#b9dce1] [&>button:hover]:bg-[#eef7f8] [&>button:hover]:text-[#0c5d70] [&>span]:min-w-12 [&>span]:text-center [&>span]:font-sans [&>span]:text-[11px] [&>span]:text-muted-2"
+                    role="toolbar"
+                    aria-label="Preview zoom"
+                  >
                     <button
                       type="button"
                       onClick={() => setExportPreviewZoom((value) => Math.max(25, value - 25))}
@@ -3404,7 +3569,7 @@ export function Editor({
                       Fit
                     </button>
                     <button
-                      className="quiet"
+                      className="border-transparent! bg-transparent! text-[#9aa8ac]! hover:bg-brand-soft! hover:text-brand!"
                       type="button"
                       onClick={() => setExportPreviewOpen(false)}
                       title="Close preview"
@@ -3414,7 +3579,7 @@ export function Editor({
                     </button>
                   </div>
                 </header>
-                <div className="export-preview-viewer">
+                <div className="min-h-0 flex-1 overflow-auto bg-[#f4f8f9] bg-[linear-gradient(45deg,#e7eef0_25%,transparent_25%),linear-gradient(-45deg,#e7eef0_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#e7eef0_75%),linear-gradient(-45deg,transparent_75%,#e7eef0_75%)] bg-size-[18px_18px] bg-position-[0_0,0_9px,9px_-9px,-9px_0] p-[18px] max-[520px]:p-3 [&_img]:mx-auto [&_img]:block [&_img]:h-auto [&_img]:max-w-none [&_img]:shadow-[0_4px_18px_rgb(23_60_70/0.1)]">
                   <img
                     src={exportPreview}
                     alt="Full diagram export preview"
@@ -3427,22 +3592,29 @@ export function Editor({
         </>
       )}
       {importOpen && (
-        <div className="import-backdrop">
-          <section className="import-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title">
-            <div className="import-dialog-head">
+        <div className="fixed inset-0 z-220 grid place-items-center bg-[rgb(18_39_46/0.42)] p-6">
+          <section
+            className="flex h-[min(720px,calc(100vh-48px))] w-[min(820px,100%)] flex-col border border-[#cbdcde] bg-surface p-[22px] shadow-[0_22px_70px_rgb(19_57_67/0.25)]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="import-title"
+          >
+            <div className="flex items-start justify-between border-b border-[#e5ecec] pb-3.5 [&_h2]:mt-1 [&_h2]:mb-0 [&_h2]:text-[21px] [&_h2]:tracking-[-0.5px] [&_h2]:text-[#1d3f4c]">
               <div>
-                <span className="eyebrow">Diagram source</span>
+                <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                  Diagram source
+                </span>
                 <h2 id="import-title">Import JSON</h2>
               </div>
-              <button type="button" className="quiet" onClick={() => setImportOpen(false)}>
+              <button type="button" className={quietIconButtonClass} onClick={() => setImportOpen(false)}>
                 <X size={17} />
               </button>
             </div>
-            <p className="helper">
+            <p className={`${helperTextClass} my-3.5`}>
               Paste an Archboard diagram object or choose a `.json` file. It must contain `nodes` and `edges` arrays.
             </p>
             <label
-              className={`import-drop-zone${importDragActive ? " is-dragging" : ""}`}
+              className={`mb-2.5 grid cursor-pointer justify-items-center gap-[5px] rounded-control border border-dashed bg-[#f7fbfb] p-[18px] text-center transition-[border-color,background,color] duration-150 [&_span]:font-sans [&_span]:text-[10px] [&_strong]:text-xs [&_strong]:text-[#36545d] [&_svg]:text-[#1c8da5] ${importDragActive ? "border-[#1c8da5] bg-[#e8f5f7] text-[#075d73]" : "border-[#a9cbd0] text-[#6c858b]"}`}
               onDragOver={(event) => {
                 event.preventDefault();
                 setImportDragActive(true);
@@ -3461,25 +3633,25 @@ export function Editor({
               <strong>{importFileName || "Drop a JSON file here"}</strong>
               <span>{importFileName ? "File loaded into the code preview" : "or click to browse for a JSON file"}</span>
               <input
-                className="import-file-input"
+                className="hidden"
                 type="file"
                 accept=".json,application/json"
                 onChange={(event) => event.target.files?.[0] && readImportFile(event.target.files[0])}
               />
             </label>
             <textarea
-              className="diagram-code-editor import-editor"
+              className="min-h-0 w-full flex-1 resize-none rounded-[4px] border border-[#c6dadd] bg-[#f7fbfb] p-3 font-sans text-[11px] leading-[1.55] tab-2 text-[#294957] outline-none focus:border-[#6aaab4] focus:shadow-[0_0_0_2px_rgb(74_151_165/0.12)]"
               value={importDraft}
               onChange={(event) => setImportDraft(event.target.value)}
               spellCheck={false}
               aria-label="Import diagram JSON"
             />
-            {importError && <p className="code-error">{importError}</p>}
-            <div className="import-actions">
-              <button type="button" onClick={() => setImportOpen(false)}>
+            {importError && <p className={codeErrorClass}>{importError}</p>}
+            <div className="flex items-center justify-end gap-2 pt-3.5">
+              <button type="button" className={secondaryButtonClass} onClick={() => setImportOpen(false)}>
                 Cancel
               </button>
-              <button type="button" className="primary" onClick={() => applyDiagramJson(importDraft, true)}>
+              <button type="button" className={primaryButtonClass} onClick={() => applyDiagramJson(importDraft, true)}>
                 <Upload size={15} /> Upload JSON
               </button>
             </div>
@@ -3487,17 +3659,28 @@ export function Editor({
         </div>
       )}
       {codeFullscreen && (
-        <div className="code-fullscreen-backdrop">
-          <section className="code-fullscreen" role="dialog" aria-modal="true" aria-labelledby="fullscreen-code-title">
-            <header className="code-fullscreen-head">
+        <div className="fixed inset-0 z-300 grid place-items-center bg-[rgb(18_39_46/0.48)] p-6">
+          <section
+            className="flex h-[min(860px,94vh)] min-h-0 w-[min(1180px,100%)] flex-col overflow-hidden rounded-lg border border-[#d7e3e5] bg-surface shadow-[0_24px_80px_rgb(15_48_58/0.28)]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fullscreen-code-title"
+          >
+            <header className="grid grid-cols-[minmax(150px,1fr)_minmax(260px,420px)_auto] items-center gap-4 border-b border-[#dce7e8] px-[22px] pt-[18px] pb-3.5 max-[760px]:flex max-[760px]:flex-wrap max-[760px]:items-start max-[760px]:gap-3 max-[760px]:p-3.5 [&_h2]:mt-1 [&_h2]:mb-0 [&_h2]:text-xl [&>div:first-child]:max-[760px]:flex-[1_1_100%]">
               <div>
-                <span className="eyebrow">Editable source</span>
+                <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                  Editable source
+                </span>
                 <h2 id="fullscreen-code-title">{codeFormat === "mermaid" ? "Mermaid Markdown" : "Diagram JSON"}</h2>
               </div>
-              <div className="code-format-tabs" role="tablist" aria-label="Full screen code format">
+              <div
+                className="inline-flex w-full flex-[1_1_100%] gap-4 rounded-none border-0 bg-transparent p-0 max-[760px]:w-auto max-[760px]:flex-[1_1_auto] max-[480px]:w-full"
+                role="tablist"
+                aria-label="Full screen code format"
+              >
                 <button
                   type="button"
-                  className={codeFormat === "json" ? "active" : ""}
+                  className={`${codeFormatTabClass} ${codeFormat === "json" ? codeFormatTabActiveClass : codeFormatTabIdleClass}`}
                   onClick={() => {
                     setCodeFormat("json");
                     setCodeDraft(diagramJson());
@@ -3510,7 +3693,7 @@ export function Editor({
                 </button>
                 <button
                   type="button"
-                  className={codeFormat === "mermaid" ? "active" : ""}
+                  className={`${codeFormatTabClass} ${codeFormat === "mermaid" ? codeFormatTabActiveClass : codeFormatTabIdleClass}`}
                   onClick={() => {
                     setCodeFormat("mermaid");
                     setCodeDraft(mermaidDiagram());
@@ -3522,10 +3705,10 @@ export function Editor({
                   <Code2 size={13} /> Mermaid
                 </button>
               </div>
-              <div className="code-panel-actions">
+              <div className="flex flex-wrap items-center gap-1.5 max-[760px]:flex-[1_1_auto] max-[760px]:justify-end max-[480px]:w-full [&>button]:max-[480px]:flex-[1_1_calc(50%-3px)]">
                 <button
                   type="button"
-                  className="quiet code-action-button"
+                  className={codeActionButtonHeadClass}
                   onClick={refreshCodeSource}
                   title={`Refresh ${codeFormat === "mermaid" ? "Mermaid" : "JSON"}`}
                 >
@@ -3533,7 +3716,7 @@ export function Editor({
                 </button>
                 <button
                   type="button"
-                  className="quiet code-action-button"
+                  className={codeActionButtonHeadClass}
                   onClick={() => void copyCodeSource()}
                   title="Copy current code"
                 >
@@ -3542,7 +3725,7 @@ export function Editor({
                 {codeFormat === "mermaid" && (
                   <button
                     type="button"
-                    className="quiet code-action-button"
+                    className={codeActionButtonHeadClass}
                     onClick={downloadMermaidMarkdown}
                     title="Download Markdown"
                   >
@@ -3551,7 +3734,7 @@ export function Editor({
                 )}
                 <button
                   type="button"
-                  className="quiet code-action-button"
+                  className={codeActionButtonHeadClass}
                   onClick={() => setCodeFullscreen(false)}
                   title="Close full screen"
                 >
@@ -3559,8 +3742,8 @@ export function Editor({
                 </button>
               </div>
             </header>
-            <div className="code-fullscreen-editor">
-              <Suspense fallback={<div className="code-fullscreen-editor" />}>
+            <div className="min-h-0 flex-1 overflow-hidden bg-[#f8fbfb]">
+              <Suspense fallback={<div className="min-h-0 flex-1 overflow-hidden bg-[#f8fbfb]" />}>
                 <MonacoEditor
                   height="100%"
                   language={codeFormat === "mermaid" ? "markdown" : "json"}
@@ -3590,15 +3773,15 @@ export function Editor({
                 />
               </Suspense>
             </div>
-            {codeError && <p className="code-error">{codeError}</p>}
-            <footer className="code-fullscreen-actions">
-              <button type="button" className="code-action-button" onClick={() => setCodeFullscreen(false)}>
+            {codeError && <p className={codeErrorClass}>{codeError}</p>}
+            <footer className="flex justify-end gap-2 border-t border-[#dce7e8] px-[22px] py-3">
+              <button type="button" className={codeActionButtonFooterClass} onClick={() => setCodeFullscreen(false)}>
                 Close
               </button>
               {codeFormat === "json" ? (
                 <button
                   type="button"
-                  className="primary"
+                  className={primaryButtonClass}
                   onClick={() => {
                     applyDiagramJson(codeDraft);
                     setCodeFullscreen(false);
@@ -3607,7 +3790,7 @@ export function Editor({
                   <FileJson size={14} /> Apply JSON
                 </button>
               ) : (
-                <button type="button" className="primary" onClick={downloadMermaidMarkdown}>
+                <button type="button" className={primaryButtonClass} onClick={downloadMermaidMarkdown}>
                   <Download size={14} /> Download Markdown
                 </button>
               )}
@@ -3616,9 +3799,13 @@ export function Editor({
         </div>
       )}
       {exportBusy && (
-        <div className="export-busy" role="status" aria-live="polite">
-          <div className="export-busy-card">
-            <span className="export-spinner" />
+        <div
+          className="fixed inset-0 z-1000 grid cursor-progress place-items-center bg-[rgb(18_39_46/0.48)] backdrop-blur-[2px]"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="grid min-w-[230px] justify-items-center gap-[9px] rounded-[7px] border border-[#d7e3e5] bg-surface px-8 py-[26px] text-center text-[#1d3f4c] shadow-[0_24px_70px_rgb(15_48_58/0.28)] [&_strong]:text-sm [&>span:last-child]:text-[11px] [&>span:last-child]:text-[#71878e]">
+            <span className="mb-0.5 size-[34px] animate-export-spin rounded-full border-[3px] border-[#cfe5e8] border-t-brand" />
             <strong>Exporting image</strong>
             <span>Rendering your diagram...</span>
           </div>
