@@ -83,11 +83,22 @@ export function googleFontsStylesheetUrl(families: ReadonlyArray<string>) {
   return url.toString();
 }
 
+export function customGoogleFontFamilies(families: ReadonlyArray<string>) {
+  const unique = new Set<string>();
+  for (const raw of families) {
+    const family = raw.trim();
+    if (family && !BUILT_IN_FONTS.some((font) => font.family === family)) {
+      unique.add(family);
+    }
+  }
+  return [...unique];
+}
+
 export function loadGoogleFontStylesheets(families: ReadonlyArray<string>) {
   if (typeof document === "undefined") {
     return;
   }
-  const uniqueFamilies = [...new Set(families)].filter(Boolean);
+  const uniqueFamilies = customGoogleFontFamilies(families);
   if (!uniqueFamilies.length) {
     return;
   }

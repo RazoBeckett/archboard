@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 
-import { filterGoogleFonts, googleFontsStylesheetUrl, visibleGoogleFonts } from "./googleFonts";
+import {
+  customGoogleFontFamilies,
+  filterGoogleFonts,
+  googleFontsStylesheetUrl,
+  visibleGoogleFonts,
+} from "./googleFonts";
 import type { GoogleFont } from "./googleFonts";
 
 const fonts: Array<GoogleFont> = [
@@ -32,4 +37,8 @@ it("builds a Google Fonts CSS URL for family previews", () => {
   expect(url).toContain("family=Open+Sans");
   expect(url).toContain("family=Roboto");
   expect(url).toContain("display=swap");
+});
+
+it("keeps built-in fonts out of Google stylesheet requests", () => {
+  expect(customGoogleFontFamilies(["Arial", "Open Sans", "Open Sans", "Google Sans"])).toEqual(["Open Sans"]);
 });

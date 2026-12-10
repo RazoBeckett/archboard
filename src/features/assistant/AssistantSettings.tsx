@@ -585,7 +585,7 @@ export function AssistantSettings({
           </button>
         </div>
       )}
-      <div className="flex-1 overflow-y-auto px-[14px] pt-[14px] pb-[18px] max-[700px]:px-[10px] max-[700px]:pt-3 max-[700px]:pb-[18px] [.profile-assistant-settings_&]:grid [.profile-assistant-settings_&]:flex-none [.profile-assistant-settings_&]:gap-4 [.profile-assistant-settings_&]:overflow-visible [.profile-assistant-settings_&]:p-[clamp(20px,3vw,30px)]!">
+      <div className="flex-1 overflow-y-auto px-[14px] pt-[14px] pb-[18px] max-[700px]:px-[10px] max-[700px]:pt-3 [.profile-assistant-settings_&]:grid [.profile-assistant-settings_&]:flex-none [.profile-assistant-settings_&]:gap-4 [.profile-assistant-settings_&]:overflow-visible [.profile-assistant-settings_&]:p-[clamp(20px,3vw,30px)]!">
         <section className="mb-4 grid gap-[10px] [.profile-assistant-settings_&]:mb-0 [.profile-assistant-settings_&]:grid-cols-[repeat(auto-fit,minmax(240px,1fr))] [.profile-assistant-settings_&]:max-[900px]:grid-cols-1 [.profile-assistant-settings_&]:min-[901px]:grid-cols-[repeat(2,minmax(0,1fr))]">
           <div
             className={`${settingsTitleClass} [.profile-assistant-settings_&]:col-span-full [.profile-assistant-settings_&]:max-[900px]:col-auto`}

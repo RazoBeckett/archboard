@@ -649,7 +649,7 @@ export function AssistantChat({
         )}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-[5px] rounded-[10px] border border-[#d4e0e3] bg-white p-[7px] transition-[border-color,box-shadow] duration-150 focus-within:border-[#70b4bf] focus-within:shadow-[0_0_0_3px_rgb(23_107_125/0.09)]">
           <textarea
-            className="max-h-[140px] min-h-[38px] w-full resize-y border-0 bg-transparent px-[9px] py-2 text-xs leading-[1.5] text-[#243e48] outline-0 placeholder:text-[#94a4a8] focus:outline-0"
+            className="max-h-[140px] min-h-[38px] w-full resize-y border-0 bg-transparent px-[9px] py-2 text-xs leading-[1.5] text-[#243e48] outline-0 placeholder:text-[#94a4a8]"
             aria-label="Message"
             placeholder="Message the assistant…"
             value={input}

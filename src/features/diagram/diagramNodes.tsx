@@ -203,7 +203,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   }
   return (
     <div
-      className={`diagram-node relative flex h-full w-full items-center justify-center overflow-visible leading-[1.35] transition-shadow duration-[0.12s] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,0_3px_10px_rgba(27,89,103,0.14)] ${
+      className={`diagram-node relative flex size-full items-center justify-center overflow-visible leading-[1.35] transition-shadow duration-[0.12s] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,0_3px_10px_rgba(27,89,103,0.14)] ${
         data.kind === "line" ? "min-h-[24px] min-w-[60px]" : data.kind === "image" ? "gap-2.5" : ""
       } ${selected ? "is-selected" : ""}`}
       style={{
@@ -267,13 +267,13 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           />
           {data.lineArrow !== "none" && (
             <span
-              className="absolute top-1/2 h-0 w-0 -translate-y-1/2 border-t-[6px] border-b-[6px] border-l-12 border-t-transparent border-b-transparent"
+              className="absolute top-1/2 size-0 -translate-y-1/2 border-y-[6px] border-l-12 border-y-transparent"
               style={{ borderLeftColor: data.lineStroke }}
             />
           )}
           {data.lineArrow === "double" && (
             <span
-              className="absolute top-1/2 left-0 h-0 w-0 -translate-y-1/2 rotate-180 border-t-[6px] border-b-[6px] border-l-12 border-t-transparent border-b-transparent"
+              className="absolute top-1/2 left-0 size-0 -translate-y-1/2 rotate-180 border-y-[6px] border-l-12 border-y-transparent"
               style={{ borderLeftColor: data.lineStroke }}
             />
           )}
@@ -586,6 +586,7 @@ export function SmartEdge({
           <button
             type="button"
             className="edge-label nodrag nopan [pointer-events:all] absolute z-1001 inline-block h-auto min-h-0 w-max max-w-none overflow-visible border border-[#c9d9dd] bg-white px-1.5 py-[3px] text-center font-sans text-[10px] wrap-normal whitespace-pre-wrap text-[#42606b]"
+            data-edge-id={id}
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px) rotate(${labelAngle}deg)`,
               color: data?.labelColor ?? "#42606b",

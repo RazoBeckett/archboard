@@ -121,6 +121,7 @@ function App() {
     setPreviousStorageScope(storageScope);
     setProjects(isDev ? readProjectSummaries(false) : []);
   }
+
   const handleSignOut = useCallback(async () => {
     clearProjectStorage(user?.id ?? null);
     setProjectStorageScope(null);
@@ -393,7 +394,9 @@ function App() {
     const project = localProject ?? (remotePresentation.id === presentationId ? remotePresentation.project : null);
     if (
       isLoading ||
-      (user && !localProject && (remotePresentation.id !== presentationId || remotePresentation.loading))
+      ((isDev || Boolean(user)) &&
+        !localProject &&
+        (remotePresentation.id !== presentationId || remotePresentation.loading))
     ) {
       return (
         <div className={authLoadingClass}>

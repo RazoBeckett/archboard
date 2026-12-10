@@ -49,6 +49,7 @@ import {
 } from "lucide-react";
 import md5 from "md5";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
@@ -61,12 +62,14 @@ import { edgeTypes, nodeTypes, shapeOptions } from "../diagram/diagramNodes";
 import {
   absoluteNodePosition,
   baseData,
+  collectDescendantNodeIds,
   connectionPointCount,
   findContainingFrame,
   isOption,
   normalizeDiagramEdges,
   normalizeDiagramNodes,
   normalizeDiamondNode,
+  normalizeNodeDimensions,
   positionNodeInFrame,
   remapConnectionHandles,
   shapeKinds,
@@ -336,6 +339,10 @@ function required<T>(value: T | null | undefined, message: string): NonNullable<
   return value;
 }
 
+function isElementTarget(value: EventTarget | null): value is Element {
+  return value !== null && typeof value === "object" && "closest" in value && typeof value.closest === "function";
+}
+
 export function Editor({
   project,
   profileHash,
@@ -354,6 +361,7 @@ export function Editor({
     { snapshot, undo, redo, setDiagram } = state;
   const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode)),
     [edges, setEdges, onEdgesChange] = useEdgesState(project.edges);
+  const diagramStoreInitialized = useRef(false);
   const referenceImage = useDiagram((s) => s.referenceImage);
   const setReferenceImage = useDiagram((s) => s.setReferenceImage);
   useEffect(() => {
@@ -753,7 +761,10 @@ export function Editor({
       });
     };
   }, []);
-  const diagramJson = useCallback(() => JSON.stringify({ nodes, edges }, null, 2), [nodes, edges]);
+  const diagramJson = useCallback(
+    () => JSON.stringify({ nodes: nodes.map(normalizeNodeDimensions), edges }, null, 2),
+    [nodes, edges],
+  );
   const mermaidDiagram = () => {
     const ids = new Map(nodes.map((node, index) => [node.id, safeMermaidId(node.id, index)]));
     const lines = ["flowchart TB"];
@@ -1088,6 +1099,13 @@ export function Editor({
     }, 600);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
+  useEffect(() => {
+    if (!diagramStoreInitialized.current) {
+      diagramStoreInitialized.current = true;
+      return;
+    }
+    saveActiveDiagram(project.id, state.nodes, state.edges);
+  }, [project.id, state.edges, state.nodes]);
   const deleteDiagramObjects = useCallback(
     (nodeIds: Array<string>, edgeIds: Array<string>) => {
       if (!nodeIds.length && !edgeIds.length) {
@@ -1305,40 +1323,58 @@ export function Editor({
     },
     [nodes],
   );
-  const getExportBounds = useCallback(() => {
-    const items = nodes.map((node) => ({
-      position: absolutePosition(node),
-      width: Number(node.style?.width ?? node.data.width ?? 170),
-      height: Number(node.style?.height ?? node.data.height ?? 76),
-    }));
-    if (!items.length) {
-      return null;
-    }
-    let minX = Math.min(...items.map((item) => item.position.x));
-    let minY = Math.min(...items.map((item) => item.position.y));
-    let maxX = Math.max(...items.map((item) => item.position.x + item.width));
-    let maxY = Math.max(...items.map((item) => item.position.y + item.height));
+  const getExportBounds = useCallback(
+    (includedNodeIds?: ReadonlySet<string>) => {
+      const items = nodes
+        .filter((node) => !includedNodeIds || includedNodeIds.has(node.id))
+        .map((node) => ({
+          position: absolutePosition(node),
+          width: Number(node.style?.width ?? node.data.width ?? 170),
+          height: Number(node.style?.height ?? node.data.height ?? 76),
+        }));
+      if (!items.length) {
+        return null;
+      }
+      let minX = Math.min(...items.map((item) => item.position.x));
+      let minY = Math.min(...items.map((item) => item.position.y));
+      let maxX = Math.max(...items.map((item) => item.position.x + item.width));
+      let maxY = Math.max(...items.map((item) => item.position.y + item.height));
 
-    const canvasElement = canvas.current;
-    if (canvasElement) {
-      const canvasRect = canvasElement.getBoundingClientRect();
-      const viewport = reactFlow.getViewport();
-      const zoom = viewport.zoom || 1;
-      canvasElement.querySelectorAll<HTMLElement>(".edge-label").forEach((label) => {
-        const rect = label.getBoundingClientRect();
-        const labelMinX = (rect.left - canvasRect.left - viewport.x) / zoom;
-        const labelMinY = (rect.top - canvasRect.top - viewport.y) / zoom;
-        const labelMaxX = (rect.right - canvasRect.left - viewport.x) / zoom;
-        const labelMaxY = (rect.bottom - canvasRect.top - viewport.y) / zoom;
-        minX = Math.min(minX, labelMinX);
-        minY = Math.min(minY, labelMinY);
-        maxX = Math.max(maxX, labelMaxX);
-        maxY = Math.max(maxY, labelMaxY);
-      });
-    }
+      const canvasElement = canvas.current;
+      if (canvasElement) {
+        const canvasRect = canvasElement.getBoundingClientRect();
+        const viewport = reactFlow.getViewport();
+        const zoom = viewport.zoom || 1;
+        const includedEdgeIds = includedNodeIds
+          ? new Set(
+              edges
+                .filter((edge) => includedNodeIds.has(edge.source) && includedNodeIds.has(edge.target))
+                .map((edge) => edge.id),
+            )
+          : null;
+        canvasElement.querySelectorAll<HTMLElement>(".edge-label").forEach((label) => {
+          if (includedEdgeIds) {
+            const edgeId = label.dataset.edgeId ?? label.closest<HTMLElement>(".react-flow__edge")?.dataset.id;
+            if (!edgeId || !includedEdgeIds.has(edgeId)) {
+              return;
+            }
+          }
+          const rect = label.getBoundingClientRect();
+          const labelMinX = (rect.left - canvasRect.left - viewport.x) / zoom;
+          const labelMinY = (rect.top - canvasRect.top - viewport.y) / zoom;
+          const labelMaxX = (rect.right - canvasRect.left - viewport.x) / zoom;
+          const labelMaxY = (rect.bottom - canvasRect.top - viewport.y) / zoom;
+          minX = Math.min(minX, labelMinX);
+          minY = Math.min(minY, labelMinY);
+          maxX = Math.max(maxX, labelMaxX);
+          maxY = Math.max(maxY, labelMaxY);
+        });
+      }
 
-    return { minX, minY, maxX, maxY };
-  }, [nodes, absolutePosition, reactFlow]);
+      return { minX, minY, maxX, maxY };
+    },
+    [nodes, edges, absolutePosition, reactFlow],
+  );
   const frameAt = useCallback(
     (position: { x: number; y: number }, width: number, height: number, ignoredId?: string) =>
       nodes.find((frame) => {
@@ -1954,7 +1990,7 @@ export function Editor({
   const exportJson = useCallback(() => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ nodes, edges }, null, 2)], {
+      new Blob([JSON.stringify({ nodes: nodes.map(normalizeNodeDimensions), edges }, null, 2)], {
         type: "application/json",
       }),
     );
@@ -1975,6 +2011,8 @@ export function Editor({
         scale?: number;
         originX?: number;
         originY?: number;
+        nodeIds?: ReadonlyArray<string>;
+        filename?: string;
       } = {},
     ) => {
       if (format === "json") {
@@ -1982,16 +2020,56 @@ export function Editor({
         closeExportPanel();
         return null;
       }
-      if (!canvas.current || exportBusyRef.current) {
+      const canvasElement = canvas.current;
+      if (!canvasElement || exportBusyRef.current) {
         return null;
       }
+      const includedNodeIds = overrides.nodeIds ? new Set(overrides.nodeIds) : undefined;
+      const includedEdgeIds = includedNodeIds
+        ? new Set(
+            edges
+              .filter((edge) => includedNodeIds.has(edge.source) && includedNodeIds.has(edge.target))
+              .map((edge) => edge.id),
+          )
+        : undefined;
+      const hiddenElements: Array<{ element: HTMLElement; visibility: string }> = [];
+      if (includedNodeIds) {
+        canvasElement
+          .querySelectorAll<HTMLElement>(
+            ".react-flow__node[data-id], .react-flow__edge[data-id], .edge-label[data-edge-id], .diagram-reference-layer",
+          )
+          .forEach((element) => {
+            if (element.classList.contains("diagram-reference-layer")) {
+              hiddenElements.push({ element, visibility: element.style.visibility });
+              element.style.visibility = "hidden";
+              return;
+            }
+            const id = element.matches(".react-flow__node")
+              ? element.dataset.id
+              : (element.dataset.edgeId ?? element.dataset.id);
+            const isIncluded =
+              id !== undefined &&
+              (element.matches(".react-flow__node") ? includedNodeIds.has(id) : includedEdgeIds?.has(id) === true);
+            if (isIncluded) {
+              return;
+            }
+            hiddenElements.push({ element, visibility: element.style.visibility });
+            element.style.visibility = "hidden";
+          });
+      }
+      const restoreHiddenElements = () => {
+        for (const { element, visibility } of hiddenElements) {
+          element.style.visibility = visibility;
+        }
+      };
       const originalViewport = reactFlow.getViewport(),
-        originalWidth = canvas.current.style.width,
-        originalHeight = canvas.current.style.height,
-        originalFlex = canvas.current.style.flex,
-        originalOverflow = canvas.current.style.overflow;
-      const bounds = getExportBounds();
+        originalWidth = canvasElement.style.width,
+        originalHeight = canvasElement.style.height,
+        originalFlex = canvasElement.style.flex,
+        originalOverflow = canvasElement.style.overflow;
+      const bounds = getExportBounds(includedNodeIds);
       if (!bounds) {
+        restoreHiddenElements();
         return null;
       }
       exportBusyRef.current = true;
@@ -2023,7 +2101,7 @@ export function Editor({
         quality = overrides.quality ?? exportQuality,
         dpi = overrides.dpi ?? exportDpi;
       const backgroundColor = transparent ? undefined : "#f8fafc";
-      const element = canvas.current;
+      const element = canvasElement;
       try {
         element.classList.add("exporting");
         applyExportBoxStyle(element, {
@@ -2080,7 +2158,7 @@ export function Editor({
         if (overrides.download !== false) {
           const a = document.createElement("a");
           a.href = data;
-          a.download = `archboard.${format === "jpg" ? "jpg" : format}`;
+          a.download = overrides.filename ?? `archboard.${format === "jpg" ? "jpg" : format}`;
           a.click();
           closeExportPanel();
         }
@@ -2094,6 +2172,7 @@ export function Editor({
           overflow: originalOverflow,
         });
         void reactFlow.setViewport(originalViewport);
+        restoreHiddenElements();
         setExportBusy(false);
         exportBusyRef.current = false;
       }
@@ -2108,6 +2187,7 @@ export function Editor({
       exportTransparent,
       exportQuality,
       exportDpi,
+      edges,
     ],
   );
   useEffect(() => {
@@ -2178,6 +2258,7 @@ export function Editor({
     setLiveShareCopied(kind);
     window.setTimeout(() => setLiveShareCopied(""), 1600);
   };
+
   const publishShare = async () => {
     if (shareBusy || exportBusyRef.current) {
       return;
@@ -2244,27 +2325,13 @@ export function Editor({
     openCodeTab();
     setContextMenu(null);
   };
-  const exportSelectedJson = (ids: Array<string>) => {
-    const included = new Set(ids);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      nodes.forEach((node) => {
-        if (node.parentId && included.has(node.parentId) && !included.has(node.id)) {
-          included.add(node.id);
-          changed = true;
-        }
-      });
-    }
-    const selection = {
-      nodes: nodes.filter((node) => included.has(node.id)),
-      edges: edges.filter((edge) => included.has(edge.source) && included.has(edge.target)),
-    };
-    const anchor = document.createElement("a");
-    anchor.href = URL.createObjectURL(new Blob([JSON.stringify(selection, null, 2)], { type: "application/json" }));
-    anchor.download = `archboard-selection-${Date.now()}.json`;
-    anchor.click();
-    URL.revokeObjectURL(anchor.href);
+  const exportSelectedPng = (ids: Array<string>) => {
+    const includedNodeIds = collectDescendantNodeIds(nodes, ids);
+    const projectFileName = project.name.replaceAll(/[\\/:*?"<>|]+/g, "-").trim() || "archboard";
+    void exportImage("png", {
+      nodeIds: [...includedNodeIds],
+      filename: `${projectFileName}-selection.png`,
+    });
     setContextMenu(null);
   };
   const changeLayerOrder = (ids: Array<string>, mode: "front" | "back" | "forward" | "backward") => {
@@ -2303,6 +2370,27 @@ export function Editor({
     selected?.data.kind === "line" && selected.data.lineLabelHtml !== undefined
       ? { labelHtml: selected.data.lineLabelHtml }
       : {};
+  const handleCanvasContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const targetElement = isElementTarget(event.target) ? event.target : null;
+    if (targetElement?.closest(".shape-context-menu")) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const clickedNodeId = targetElement?.closest<HTMLElement>(".react-flow__node[data-id]")?.dataset.id;
+    const selectedIds = nodes.filter((item) => item.selected).map((item) => item.id);
+    const nodeIds = clickedNodeId && !selectedIds.includes(clickedNodeId) ? [clickedNodeId] : selectedIds;
+    const nodeId = clickedNodeId ?? nodeIds[0];
+    if (!nodeId) {
+      setContextMenu(null);
+      return;
+    }
+    if (clickedNodeId && !selectedIds.includes(clickedNodeId)) {
+      selectSingleNode(clickedNodeId);
+    }
+    setSelectedId(nodeId);
+    setContextMenu({ x: event.clientX, y: event.clientY, nodeId, nodeIds });
+  };
   return (
     <main className="flex h-screen flex-col bg-canvas-2">
       <header className="flex h-[66px] flex-none basis-[66px] items-center gap-[30px] border-b border-line-3 bg-surface px-[22px]">
@@ -2329,7 +2417,7 @@ export function Editor({
               <>
                 <button
                   type="button"
-                  className="inline-flex cursor-text items-center overflow-hidden border-r border-none border-r-[#e4eeef] bg-transparent px-3 py-[5px] text-left text-sm leading-none font-semibold tracking-[-0.2px] whitespace-nowrap text-ink-3 hover:border-transparent hover:bg-transparent"
+                  className="inline-flex cursor-text items-center overflow-hidden border-r border-none border-r-[#e4eeef] bg-transparent px-3 py-[5px] text-left text-sm leading-none font-semibold tracking-[-0.2px] whitespace-nowrap text-ink-3 hover:border-transparent"
                   onClick={() => setEditingName(true)}
                   title="Rename project"
                 >
@@ -2661,12 +2749,16 @@ export function Editor({
             </div>
           </div>
           <div
-            className="absolute top-0 right-[-3px] bottom-0 z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
+            className="absolute inset-y-0 right-[-3px] z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
             onPointerDown={(event) => startPanelResize("left", event)}
           />
         </aside>
         <section className="relative flex min-w-0 flex-1 flex-col bg-surface-3">
-          <div className="canvas-stage relative min-h-0 flex-1" ref={canvas}>
+          <div
+            className="canvas-stage relative min-h-0 flex-1"
+            ref={canvas}
+            onContextMenuCapture={handleCanvasContextMenu}
+          >
             {selectedLayoutNodes().length >= 2 && (
               <div
                 className="absolute top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-[#d7e4e6] bg-[rgb(255_255_255/0.96)] px-2 py-1.5 whitespace-nowrap text-[#36545d] shadow-[0_8px_24px_rgb(37_73_82/0.14)] select-none [&>button]:inline-flex [&>button]:h-[26px] [&>button]:min-w-7 [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:rounded-[4px] [&>button]:border [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-1.5 [&>button]:font-sans [&>button]:text-[10px] [&>button]:text-[#47636b] [&>button:hover]:border-[#b8d9de] [&>button:hover]:bg-[#e8f5f7] [&>button:hover]:text-[#075d73]"
@@ -2737,16 +2829,7 @@ export function Editor({
               reconnectRadius={24}
               onNodeDragStop={handleNodeDragStop}
               onNodeDoubleClick={(_, node) => setEditingNodeId(node.id)}
-              onNodeContextMenu={(event, node) => {
-                event.preventDefault();
-                const selectedIds = nodes.filter((item) => item.selected).map((item) => item.id);
-                const nodeIds = selectedIds.includes(node.id) ? selectedIds : [node.id];
-                if (!selectedIds.includes(node.id)) {
-                  selectSingleNode(node.id);
-                }
-                setSelectedId(node.id);
-                setContextMenu({ x: event.clientX, y: event.clientY, nodeId: node.id, nodeIds });
-              }}
+
               onNodeClick={(event, n) => {
                 setEditingNodeId(null);
                 setContextMenu(null);
@@ -2895,8 +2978,8 @@ export function Editor({
                 <button type="button" onClick={() => changeLayerOrder(contextMenu.nodeIds, "backward")}>
                   <ChevronDown size={14} /> Move Back
                 </button>
-                <button type="button" onClick={() => exportSelectedJson(contextMenu.nodeIds)}>
-                  <Download size={14} /> Export Shape(s)
+                <button type="button" onClick={() => exportSelectedPng(contextMenu.nodeIds)}>
+                  <Download size={14} /> Export Shape(s) PNG
                 </button>
               </div>
             )}
@@ -3157,7 +3240,7 @@ export function Editor({
             </div>
           )}
           <div
-            className="absolute top-0 bottom-0 left-[-3px] z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
+            className="absolute inset-y-0 left-[-3px] z-30 w-1.5 cursor-col-resize touch-none hover:bg-[#7ab5c0] hover:opacity-45"
             onPointerDown={(event) => startPanelResize("right", event)}
           />
         </aside>

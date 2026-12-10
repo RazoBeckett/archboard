@@ -11,13 +11,14 @@ import {
   ChevronRight,
   Grid3X3,
   Group,
+  Maximize2,
   Pipette,
   Upload,
   Waypoints,
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
 import { layerShapeIcons } from "../diagram/diagramNodes";
@@ -32,6 +33,8 @@ import type { EdgeData, NodeData, ShapeKind, Theme } from "../diagram/types";
 import { FontPicker } from "./FontPicker";
 import { iconCategories, iconManifest, inferIconCategory } from "./iconStore";
 import type { StoreIcon } from "./iconStore";
+
+const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   const labelId = useId();
@@ -291,9 +294,138 @@ export type NodeUpdate = (
   patch: Partial<NodeData> & { style?: CSSProperties },
   clear?: ReadonlyArray<ImageAssetKey>,
 ) => void;
+function ExpandedContentModal({
+  value,
+  html,
+  onChange,
+  onClose,
+  onApply,
+}: {
+  value: string;
+  html: boolean;
+  onChange: (value: string) => void;
+  onClose: () => void;
+  onApply: () => void;
+}) {
+  const titleId = useId();
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+  useEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) {
+      return;
+    }
+    const handleMouseDown = (event: MouseEvent) => {
+      if (event.target === backdrop) {
+        onClose();
+      }
+    };
+    backdrop.addEventListener("mousedown", handleMouseDown);
+    return () => backdrop.removeEventListener("mousedown", handleMouseDown);
+  }, [onClose]);
+  useEffect(() => {
+    if (!html) {
+      textareaRef.current?.focus();
+    }
+  }, [html]);
+  return (
+    <div
+      ref={backdropRef}
+      className="fixed inset-0 z-100 grid place-items-center bg-[#183a43]/40 p-6 backdrop-blur-[2px]"
+    >
+      <section
+        className="flex h-[min(760px,calc(100vh-48px))] w-[min(960px,calc(100vw-48px))] flex-col overflow-hidden rounded-xl border border-[#cfdfe2] bg-white shadow-[0_24px_64px_rgb(20_52_61/0.24)]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <header className="flex items-center justify-between gap-4 border-b border-[#e3ecef] bg-[#f8fbfb] px-5 py-3.5">
+          <div>
+            <span className="font-mono text-[10px] font-semibold tracking-[0.08em] text-[#6c858c] uppercase">
+              Expanded editor
+            </span>
+            <h2 id={titleId} className="mt-1 text-xl font-semibold text-[#183a43]">
+              {html ? "HTML source" : "Text content"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#cfdfe2] bg-white px-2.5 text-xs font-medium text-[#36545d] hover:border-[#9dc4cc] hover:bg-[#f0f7f8]"
+            onClick={onClose}
+          >
+            <X size={16} /> Close
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-hidden bg-[#f8fbfb]">
+          {html ? (
+            <Suspense
+              fallback={
+                <div className="grid h-full place-items-center text-[13px] text-[#6c858c]">Loading code editor…</div>
+              }
+            >
+              <MonacoEditor
+                height="100%"
+                language="html"
+                theme="light"
+                value={value}
+                onChange={(nextValue) => onChange(nextValue ?? "")}
+                options={{
+                  automaticLayout: true,
+                  minimap: { enabled: false },
+                  fontSize: 14,
+                  lineNumbers: "on",
+                  glyphMargin: false,
+                  folding: true,
+                  wordWrap: "on",
+                  scrollBeyondLastLine: false,
+                  padding: { top: 14, bottom: 14 },
+                }}
+              />
+            </Suspense>
+          ) : (
+            <textarea
+              ref={textareaRef}
+              className="box-border size-full resize-none border-0 bg-[#f8fbfb] px-[22px] py-[18px] font-sans text-sm leading-[1.6] text-[#244650] outline-none"
+              value={value}
+              onChange={(event) => onChange(event.target.value)}
+              aria-label="Expanded text content"
+            />
+          )}
+        </div>
+        <footer className="flex items-center justify-end gap-2.5 border-t border-[#e3ecef] bg-white px-5 py-3">
+          <button
+            type="button"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#cfdfe2] bg-white px-3 text-xs font-medium text-[#36545d] hover:border-[#9dc4cc] hover:bg-[#f0f7f8]"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[#0b7285] bg-[#0b7285] px-3 text-xs font-medium text-white hover:bg-[#095c6b]"
+            onClick={onApply}
+          >
+            Apply content
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
 export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
   const [html, setHtml] = useState(data.html);
   const [storeOpen, setStoreOpen] = useState(false);
+  const [expandedOpen, setExpandedOpen] = useState(false);
+  const [expandedDraft, setExpandedDraft] = useState("");
   const [uploadError, setUploadError] = useState("");
   const uploadInput = useRef<HTMLInputElement>(null);
   const uploadImage = async (file: File) => {
@@ -526,10 +658,32 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
       <Field label="Content">
         <textarea value={data.label} onChange={(e) => update({ label: e.target.value })} rows={6} />
       </Field>
+      <button
+        type="button"
+        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#d4e3e6] bg-[#f8fbfb] px-2.5 py-1.5 text-xs font-medium text-[#36545d] hover:border-[#9dc4cc] hover:bg-[#eef7f8]"
+        onClick={() => {
+          setExpandedDraft(data.label);
+          setExpandedOpen(true);
+        }}
+      >
+        <Maximize2 size={14} /> Expand editor
+      </button>
       <p className="mt-[-5px] mb-0 text-[10px] leading-[1.55] text-[#91a0a4]">
         HTML is sanitized with DOMPurify. Use &lt;strong&gt;, &lt;em&gt;, &lt;u&gt;, &lt;p&gt;, lists, links and line
         breaks.
       </p>
+      {expandedOpen && (
+        <ExpandedContentModal
+          value={expandedDraft}
+          html={html}
+          onChange={setExpandedDraft}
+          onClose={() => setExpandedOpen(false)}
+          onApply={() => {
+            update({ label: expandedDraft });
+            setExpandedOpen(false);
+          }}
+        />
+      )}
       <div className="mt-[5px] flex items-center gap-[9px] pt-[11px] font-mono text-[11px] font-semibold tracking-[0.9px] text-[#58747d] uppercase">
         Typography
       </div>
@@ -1775,7 +1929,7 @@ export function LayerView({
           {roots.map(renderLayer)}
           {edges.length > 0 && (
             <div className="relative mt-[5px] border-t border-[#e3eaeb] pt-[5px]">
-              <div className="flex w-full cursor-default items-center gap-[7px] rounded-[4px] px-1 py-1.5 pr-2 text-left text-[10px] text-[#5f747b] hover:bg-transparent hover:text-[#5f747b]">
+              <div className="flex w-full cursor-default items-center gap-[7px] rounded-[4px] px-1 py-1.5 pr-2 text-left text-[10px] text-[#5f747b] hover:bg-transparent">
                 <span className="inline-flex h-4 w-3 flex-[0_0_12px] cursor-pointer items-center justify-center text-[#8ca1a6] empty:invisible empty:cursor-default" />
                 <span className="inline-flex size-[18px] flex-[0_0_18px] items-center justify-center rounded-[4px] bg-[#fff7ed] text-[#ea580c] [&_svg]:block">
                   <Waypoints size={13} strokeWidth={2.1} />

@@ -1,41 +1,52 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
 
+import { ensureBundledFonts } from "../scripts/mcp-fonts.js";
 import { isJsonObject } from "./http.js";
 import type { JsonObject } from "./http.js";
 
 type DiagramNode = {
   id: string;
-  type?: string;
-  position?: { x?: number; y?: number };
-  parentId?: string;
-  extent?: string;
-  style?: { width?: number; height?: number };
-  zIndex?: number;
-  data?: JsonObject;
+  type: "shape";
+  position: { x: number; y: number };
+  parentId?: string | undefined;
+  extent?: string | undefined;
+  style: { width: number; height: number };
+  zIndex?: number | undefined;
+  data: z.infer<typeof diagramNodeSchema>["data"];
+  handles?: Array<unknown> | undefined;
 };
 type DiagramEdge = {
-  id?: string;
+  id: string;
   source: string;
   target: string;
-  sourceHandle?: string;
-  targetHandle?: string;
-  markerStart?: unknown;
-  markerEnd?: unknown;
-  data?: JsonObject;
+  type: "smart";
+  sourceHandle?: string | undefined;
+  targetHandle?: string | undefined;
+  markerStart?: Marker | undefined;
+  markerEnd?: Marker | undefined;
+  data: z.infer<typeof diagramEdgeSchema>["data"];
 };
 type Diagram = { nodes: Array<DiagramNode>; edges: Array<DiagramEdge> };
+type Marker = { type: string; color?: string | undefined; width?: number | undefined; height?: number | undefined };
 type Warning = { code: string; path: string; message: string };
 type Point = { x: number; y: number };
 type Box = { x: number; y: number; width: number; height: number };
 type FlatNode = { node: DiagramNode; position: Point; width: number; height: number; box: Box };
 type LocalArtifactWriter = (filename: string, bytes: Uint8Array) => Promise<string>;
-type ToolContent = { type: "text"; text: string } | { type: "image"; mimeType: string; data: string };
+type ToolContent =
+  | { type: "text"; text: string }
+  | { type: "image"; mimeType: string; data: string }
+  | {
+      type: "resource";
+      resource: { uri: string; mimeType: string; text: string } | { uri: string; mimeType: string; blob: string };
+    };
 
 const MAX_NODES = 200;
 const MAX_EDGES = 400;
@@ -44,16 +55,127 @@ const MAX_DIAGRAM_STRING_BYTES = 512 * 1024;
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 const MAX_RASTER_AXIS = 4096;
 const MAX_RASTER_PIXELS = 8_000_000;
+const MAX_VECTOR_AXIS = 16_384;
+const MAX_VECTOR_PIXELS = 64_000_000;
+const MAX_COORDINATE = 1_000_000;
+const MAX_NODE_DIMENSION = 1_000_000;
 const MAX_WARNINGS = 500;
 const MAX_FILENAME_LENGTH = 128;
+const MAX_RASTER_SCALE = 4;
+const MCP_APP_RESOURCE_URI = "ui://archboard/diagram.html";
+const finiteNumber = z.number().finite();
+const coordinateNumber = finiteNumber.min(-MAX_COORDINATE).max(MAX_COORDINATE);
+const positiveNumber = finiteNumber.positive().max(MAX_NODE_DIMENSION);
+const imageUrl = z
+  .string()
+  .url()
+  .refine((value) => {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname !== "";
+  }, "imageUrl must be an absolute HTTPS URL without credentials.");
+const markerSchema = z
+  .object({
+    type: z.string().min(1),
+    color: z.string().optional(),
+    width: positiveNumber.optional(),
+    height: positiveNumber.optional(),
+  })
+  .strict();
+const nodeDataSchema = z
+  .object({
+    kind: z.enum(["rectangle", "rounded", "ellipse", "diamond", "text", "image", "container"]),
+    label: z.string().optional(),
+    html: z.boolean().optional(),
+    fill: z.string().optional(),
+    border: z.string().optional(),
+    textColor: z.string().optional(),
+    borderWidth: finiteNumber.optional(),
+    borderStyle: z.string().optional(),
+    dashLength: finiteNumber.optional(),
+    dashGap: finiteNumber.optional(),
+    fillOpacity: finiteNumber.optional(),
+    borderOpacity: finiteNumber.optional(),
+    textOpacity: finiteNumber.optional(),
+    radius: finiteNumber.optional(),
+    fontFamily: z.string().optional(),
+    fontSize: finiteNumber.optional(),
+    fontWeight: finiteNumber.optional(),
+    align: z.string().optional(),
+    vertical: z.string().optional(),
+    padding: finiteNumber.optional(),
+    paddingX: finiteNumber.optional(),
+    paddingY: finiteNumber.optional(),
+    clipContent: z.boolean().optional(),
+    layout: z.string().optional(),
+    width: positiveNumber.optional(),
+    height: positiveNumber.optional(),
+    imageUrl: imageUrl.optional(),
+    imagePosition: z.string().optional(),
+    imageFit: z.string().optional(),
+    imageSize: positiveNumber.optional(),
+    imageOpacity: finiteNumber.optional(),
+    imageRadius: finiteNumber.optional(),
+    imageSource: z.string().optional(),
+    imageAssetId: z.string().optional(),
+    imageAssetSource: z.string().optional(),
+    imageAssetName: z.string().optional(),
+  })
+  .passthrough();
+const diagramNodeSchema = z
+  .object({
+    id: z.string().min(1),
+    type: z.literal("shape"),
+    position: z.object({ x: coordinateNumber, y: coordinateNumber }).strict(),
+    parentId: z.string().optional(),
+    extent: z.string().optional(),
+    style: z.object({ width: positiveNumber, height: positiveNumber }).strict(),
+    zIndex: finiteNumber.optional(),
+    data: nodeDataSchema,
+    handles: z.array(z.unknown()).optional(),
+  })
+  .strict();
+const edgeDataSchema = z
+  .object({
+    route: z.enum(["straight", "orthogonal", "free"]).optional(),
+    arrow: z.enum(["none", "single", "double"]).optional(),
+    stroke: z.string().optional(),
+    width: positiveNumber.optional(),
+    dashed: z.boolean().optional(),
+    dash: finiteNumber.optional(),
+    gap: finiteNumber.optional(),
+    label: z.string().optional(),
+    labelAt: z.union([z.enum(["source", "mid", "target"]), finiteNumber]).optional(),
+    labelDirection: z.string().optional(),
+    labelHtml: z.boolean().optional(),
+    labelFontFamily: z.string().optional(),
+    labelFontSize: finiteNumber.optional(),
+    labelFontWeight: finiteNumber.optional(),
+  })
+  .passthrough();
+const diagramEdgeSchema = z
+  .object({
+    id: z.string().min(1),
+    source: z.string().min(1),
+    target: z.string().min(1),
+    type: z.literal("smart"),
+    sourceHandle: z.string().optional(),
+    targetHandle: z.string().optional(),
+    markerStart: markerSchema.optional(),
+    markerEnd: markerSchema.optional(),
+    data: edgeDataSchema,
+  })
+  .strict();
+const diagramSchema = z
+  .object({ nodes: z.array(diagramNodeSchema).max(MAX_NODES), edges: z.array(diagramEdgeSchema).max(MAX_EDGES) })
+  .strict();
 
-const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor.
+const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor. Before generating a diagram, read archboard://skill with resources/read when available. If resources/read is unavailable, call read_archboard_skill first. This read-first step is required. Never call generate_architecture_diagram before one of these reads succeeds. Validation remains required.
 
 Archboard supports architecture shapes, Frames, editable labels, themes, colors, opacity, four-sided handles, straight/orthogonal/free connectors, connector labels, dashed lines, images, icon URLs, layers, zoom/pan, presentation mode, JSON import/editing, and PNG/SVG/JPG/JSON export. The MCP renderer is a server-side artifact renderer and has a deliberately smaller, explicit contract.
 
-Use the generate_architecture_diagram tool for architecture diagrams, system designs, service maps, and visual explanations. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
+The connected MCP host/model must read archboard://skill or call read_archboard_skill, combine that contract with the user's prompt, create the exact {nodes, edges} JSON itself, and then call generate_architecture_diagram. This server never invents diagram JSON or stands in for the model. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
 
-MCP renderer follows the complete SKILL.md diagram contract. It supports relative Frame children through parentId and extent, multiline labels, node styling, images, handles, semantic arrow direction, straight/orthogonal/free routes, connector labels, and marker metadata. Read archboard://skill before generating a diagram and preserve the complete diagram semantics. html labels are sanitized to plain SVG text by the artifact renderer.
+MCP renderer follows the complete SKILL.md diagram contract. It supports relative Frame children through parentId and extent, multiline labels, node styling, images, handles, semantic arrow direction, straight/orthogonal/free routes, connector labels, and marker metadata. Read archboard://skill or call read_archboard_skill before generating a diagram and preserve the complete diagram semantics. html labels are sanitized to plain SVG text by the artifact renderer.
 
 The diagram object is { nodes: [], edges: [] }. Every node has id, type: "shape", position {x,y}, style {width,height}, and data. data.kind is rectangle, rounded, ellipse, diamond, text, image, or container. data contains label, html, fill, border, textColor, borderWidth, borderStyle, radius, fontFamily, fontSize, fontWeight, align, vertical, padding, width, and height. Image nodes may also contain imageUrl, imagePosition (left/right/top/bottom/center), imageFit (contain/cover/fill), imageSize, imageOpacity, imageRadius, imageSource, imageAssetId, imageAssetSource, and imageAssetName.
 
@@ -110,7 +232,17 @@ const inputSchema = z.object({
     .describe("When true, return validation errors instead of an image if any warning exists."),
 });
 
-const supportedNodeFields = new Set(["id", "type", "position", "parentId", "extent", "style", "zIndex", "data"]);
+const supportedNodeFields = new Set([
+  "id",
+  "type",
+  "position",
+  "parentId",
+  "extent",
+  "style",
+  "zIndex",
+  "data",
+  "handles",
+]);
 const supportedDataFields = new Set([
   "kind",
   "label",
@@ -172,6 +304,9 @@ const supportedEdgeDataFields = new Set([
   "labelAt",
   "labelDirection",
   "labelHtml",
+  "labelFontFamily",
+  "labelFontSize",
+  "labelFontWeight",
 ]);
 const sourceHandles = new Set(["top", "bottom", "left", "right"]);
 const targetHandles = new Set(["bottom-target", "left-target", "right-target"]);
@@ -225,34 +360,59 @@ function isDiagramEdge(value: unknown): value is DiagramEdge {
   return typeof value === "object" && value !== null;
 }
 
-function toDiagramNode(value: unknown): DiagramNode {
-  return isDiagramNode(value) ? { ...value, data: { ...(value.data ?? {}) } } : { id: "", data: {} };
+function assertInputLimits(input: unknown) {
+  if (!input || typeof input !== "object") {
+    return;
+  }
+  const candidate = input as { diagram?: unknown; operations?: unknown };
+  if (Array.isArray(candidate.operations) && candidate.operations.length > MAX_OPERATIONS) {
+    throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
+  }
+  if (candidate.diagram && typeof candidate.diagram === "object") {
+    const diagram = candidate.diagram as { nodes?: unknown; edges?: unknown };
+    if (Array.isArray(diagram.nodes) && Array.isArray(diagram.edges)) {
+      assertDiagramSize(diagram.nodes.length, diagram.edges.length);
+    }
+  }
 }
 
-function toDiagramEdge(value: unknown): DiagramEdge {
-  return isDiagramEdge(value) ? { ...value, data: { ...(value.data ?? {}) } } : { source: "", target: "", data: {} };
+class DiagramValidationError extends Error {
+  constructor(readonly issues: Array<{ path: string; message: string; repair: string }>) {
+    super("Diagram does not satisfy the Archboard MCP contract.");
+  }
 }
 
 function normalizeDiagram(value: unknown): Diagram {
   if (typeof value === "string" && Buffer.byteLength(value, "utf8") > MAX_DIAGRAM_STRING_BYTES) {
     throw new Error("Diagram JSON string exceeds 512 KiB.");
   }
-  const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    !("nodes" in parsed) ||
-    !Array.isArray(parsed.nodes) ||
-    !("edges" in parsed) ||
-    !Array.isArray(parsed.edges)
-  ) {
-    throw new Error("diagram must contain nodes and edges arrays");
+  let parsed: unknown;
+  try {
+    parsed = typeof value === "string" ? JSON.parse(value) : value;
+  } catch {
+    throw new DiagramValidationError([
+      {
+        path: "diagram",
+        message: "Diagram must be valid JSON.",
+        repair: "Provide one JSON object with nodes and edges arrays.",
+      },
+    ]);
   }
-  assertDiagramSize(parsed.nodes.length, parsed.edges.length);
-  return {
-    nodes: parsed.nodes.map(toDiagramNode),
-    edges: parsed.edges.map(toDiagramEdge),
-  };
+  if (isJsonObject(parsed) && Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
+    assertDiagramSize(parsed.nodes.length, parsed.edges.length);
+  }
+  const result = diagramSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new DiagramValidationError(
+      result.error.issues.map((issue) => ({
+        path: issue.path.length ? issue.path.map(String).join(".") : "diagram",
+        message: issue.message,
+        repair:
+          "Read archboard://skill, provide the required field with the documented type, and fix the reported path.",
+      })),
+    );
+  }
+  return result.data;
 }
 
 function applyOperations(diagram: Diagram, operations: Array<JsonObject> = []) {
@@ -263,8 +423,8 @@ function applyOperations(diagram: Diagram, operations: Array<JsonObject> = []) {
     return diagram;
   }
   const next: Diagram = {
-    nodes: diagram.nodes.map((node) => ({ ...node, data: { ...(node.data ?? {}) } })),
-    edges: diagram.edges.map((edge) => ({ ...edge, data: { ...(edge.data ?? {}) } })),
+    nodes: diagram.nodes.map((node) => ({ ...node, data: { ...node.data } })),
+    edges: diagram.edges.map((edge) => ({ ...edge, data: { ...edge.data } })),
   };
   for (const operation of operations) {
     const op = stringValue(operation.op, "");
@@ -551,13 +711,6 @@ function analyzeDiagram(diagram: Diagram, items: Array<FlatNode>) {
         });
       }
     }
-    if (node.data?.html === true) {
-      addWarning({
-        code: "html_ignored",
-        path: `nodes[${index}].data.html`,
-        message: "html ignored (label-only renderer).",
-      });
-    }
     const label = displayLabel(node.data?.label),
       padding = numberValue(node.data?.padding, 12),
       availableWidth = numberValue(node.style?.width, numberValue(node.data?.width, 170)) - padding * 2,
@@ -675,12 +828,13 @@ function analyzeDiagram(diagram: Diagram, items: Array<FlatNode>) {
     const anchor = pointOnRoute(segments, at, points.at(-1) ?? end),
       label = displayLabel(data.label),
       lines = labelLines(label),
-      labelWidth = Math.min(220, Math.max(0, longestLine(lines) * 6.2 + 14)),
+      labelFontSize = numberValue(data.labelFontSize, 10),
+      labelWidth = Math.min(220, Math.max(0, longestLine(lines) * labelFontSize * 0.62 + 14)),
       labelBox = {
         x: anchor.x - labelWidth / 2,
-        y: anchor.y - (label ? lines.length * 10 : 0),
+        y: anchor.y - (label ? lines.length * labelFontSize * 1.2 : 0),
         width: labelWidth,
-        height: label ? lines.length * 20 : 0,
+        height: label ? lines.length * labelFontSize * 1.2 : 0,
       };
     if (label) {
       for (const item of items) {
@@ -726,8 +880,8 @@ function analyzeDiagram(diagram: Diagram, items: Array<FlatNode>) {
             anchor,
             box: labelBox,
             at,
-            capacityChars: Math.floor(Math.max(0, labelWidth - 14) / 6.2),
-            capacityHint: "approximately 14 characters per 100px at the default font",
+            capacityChars: Math.floor(Math.max(0, labelWidth - 14) / Math.max(1, labelFontSize * 0.62)),
+            capacityHint: `approximately ${Math.floor(100 / Math.max(1, labelFontSize * 0.62))} characters per 100px at ${labelFontSize}px`,
           }
         : null,
     };
@@ -756,6 +910,7 @@ function renderSvg(
   items: Array<FlatNode>,
   geometry: ReturnType<typeof analyzeDiagram>["geometry"],
   { width, height, tx, ty }: ReturnType<typeof canvasBounds>,
+  scale = 1,
 ) {
   const defs = `<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="context-stroke"/></marker></defs>`;
   const edgeSvg = geometry.edges
@@ -769,6 +924,9 @@ function renderSvg(
         arrow = stringValue(data.arrow, "single"),
         dash = data.dashed ? ` stroke-dasharray="${numberValue(data.dash, 6)} ${numberValue(data.gap, 5)}"` : "",
         labelDirection = stringValue(data.labelDirection, "horizontal"),
+        labelFontFamily = stringValue(data.labelFontFamily, "Google Sans"),
+        labelFontSize = numberValue(data.labelFontSize, 10),
+        labelFontWeight = numberValue(data.labelFontWeight, 400),
         angle =
           labelDirection === "vertical"
             ? 90
@@ -781,7 +939,7 @@ function renderSvg(
               edge.label.anchor.x,
               edge.label.anchor.y,
               "middle",
-              "font-family=monospace font-size=11px",
+              `font-family="${escapeXml(labelFontFamily)}" font-size="${labelFontSize}px" font-weight="${labelFontWeight}"`,
               "#111111",
               1,
               14,
@@ -794,7 +952,7 @@ function renderSvg(
   const nodeSvg = items
     .sort((a, b) => numberValue(a.node.zIndex, 0) - numberValue(b.node.zIndex, 0))
     .map(({ node, position, width: nodeWidth, height: nodeHeight }) => {
-      const data = node.data ?? {},
+      const data: DiagramNode["data"] = node.data,
         kind = stringValue(data.kind, "rounded"),
         fill = safeColor(data.fill, "#DDF4FF"),
         border = safeColor(data.border, "#5B9DBB"),
@@ -843,13 +1001,47 @@ function renderSvg(
             : imagePosition === "center"
               ? position.y + (nodeHeight - imageSize) / 2
               : position.y + 10,
-        image = data.imageUrl
-          ? `<image href="${escapeXml(data.imageUrl)}" x="${imageX}" y="${imageY}" width="${imageSize}" height="${imageSize}" opacity="${numberValue(data.imageOpacity, 100) / 100}" preserveAspectRatio="${stringValue(data.imageFit, "contain") === "cover" ? "xMidYMid slice" : stringValue(data.imageFit, "contain") === "fill" ? "none" : "xMidYMid meet"}"/>`
+        imageUrl = stringValue(data.imageUrl, ""),
+        image = imageUrl
+          ? `<image href="${escapeXml(imageUrl)}" x="${imageX}" y="${imageY}" width="${imageSize}" height="${imageSize}" opacity="${numberValue(data.imageOpacity, 100) / 100}" preserveAspectRatio="${stringValue(data.imageFit, "contain") === "cover" ? "xMidYMid slice" : stringValue(data.imageFit, "contain") === "fill" ? "none" : "xMidYMid meet"}"/>`
           : "";
       return `${shape}${image}${renderText(label, labelX, labelY, anchor, font, textColor, numberValue(data.textOpacity, 100) / 100, numberValue(data.fontSize, 14) * 1.2, "node-label")}`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
+  const outputWidth = Math.floor(width * scale);
+  const outputHeight = Math.floor(height * scale);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${outputWidth}" height="${outputHeight}" viewBox="0 0 ${width} ${height}"><style>.edge-label{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}</style>${defs}<g transform="translate(${tx} ${ty})">${edgeSvg}${nodeSvg}</g></svg>`;
+}
+
+function maximumRasterScale(width: number, height: number): number {
+  const axisScale = Math.min(MAX_RASTER_AXIS / width, MAX_RASTER_AXIS / height);
+  const pixelScale = Math.sqrt(MAX_RASTER_PIXELS / (width * height));
+  return Math.max(1, Math.min(MAX_RASTER_SCALE, axisScale, pixelScale));
+}
+
+function embeddedResource(uri: string, mimeType: string, content: { text: string } | { blob: string }): ToolContent {
+  return { type: "resource", resource: { uri, mimeType, ...content } };
+}
+
+function exportResources(
+  diagram: Diagram,
+  svg: string,
+  raster?: { filename: string; mimeType: string; bytes: Uint8Array },
+): Array<ToolContent> {
+  const resources: Array<ToolContent> = [
+    embeddedResource("file:///archboard-diagram.svg", "image/svg+xml", { text: svg }),
+    embeddedResource("file:///archboard-diagram.json", "application/json", {
+      text: `${JSON.stringify(diagram, null, 2)}\n`,
+    }),
+  ];
+  if (raster) {
+    resources.unshift(
+      embeddedResource(`file:///${raster.filename}`, raster.mimeType, {
+        blob: Buffer.from(raster.bytes).toString("base64"),
+      }),
+    );
+  }
+  return resources;
 }
 
 function renderText(
@@ -881,14 +1073,28 @@ function validateArtifactFilename(filename: string, format: "png" | "jpg" | "svg
 }
 
 export async function renderArchitectureDiagram(
-  { diagram, format, mode, filePath, png_bytes, layout, layoutHints, operations, strict }: z.infer<typeof inputSchema>,
+  input: z.input<typeof inputSchema>,
   writeLocalArtifact?: LocalArtifactWriter,
 ): Promise<{ content: Array<ToolContent>; isError?: boolean }> {
   try {
+    assertInputLimits(input);
+    const parsedInput = inputSchema.safeParse(input);
+    if (!parsedInput.success) {
+      throw new DiagramValidationError(
+        parsedInput.error.issues.map((issue) => ({
+          path: issue.path.length ? issue.path.map(String).join(".") : "input",
+          message: issue.message,
+          repair:
+            "Provide valid tool arguments, read archboard://skill for the diagram contract, and fix the reported path.",
+        })),
+      );
+    }
+    const { diagram, format, mode, filePath, png_bytes, layout, layoutHints, operations, strict } = parsedInput.data;
     if (operations && operations.length > MAX_OPERATIONS) {
       throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
     }
     let normalized = applyOperations(normalizeDiagram(diagram), operations);
+    normalized = normalizeDiagram(normalized);
     if (layout === "auto") {
       normalized = applyAutoLayout(normalized, layoutHints);
     }
@@ -901,6 +1107,14 @@ export async function renderArchitectureDiagram(
       }
       if (width * height > MAX_RASTER_PIXELS) {
         throw new Error(`Raster output exceeds the ${MAX_RASTER_PIXELS.toLocaleString("en-US")} pixel limit.`);
+      }
+    }
+    if (mode === "render" && format === "svg") {
+      if (!(width > 0 && width <= MAX_VECTOR_AXIS && height > 0 && height <= MAX_VECTOR_AXIS)) {
+        throw new Error(`SVG dimensions must be between 1 and ${MAX_VECTOR_AXIS} pixels per axis.`);
+      }
+      if (width * height > MAX_VECTOR_PIXELS) {
+        throw new Error(`SVG output exceeds the ${MAX_VECTOR_PIXELS.toLocaleString("en-US")} pixel limit.`);
       }
     }
     const { warnings, geometry } = analyzeDiagram(normalized, items);
@@ -935,22 +1149,62 @@ export async function renderArchitectureDiagram(
         const path = await writeLocalArtifact(filename, Buffer.from(svg));
         return { content: [jsonText({ ...metadata, path })] };
       }
-      return { content: [{ type: "text", text: svg }, jsonText(metadata)] };
+      return { content: [{ type: "text", text: svg }, jsonText(metadata), ...exportResources(normalized, svg)] };
     }
 
-    const raster = sharp(Buffer.from(svg), { limitInputPixels: MAX_RASTER_PIXELS });
-    const bytes = await (format === "jpg" ? raster.jpeg({ quality: 92 }) : raster.png()).toBuffer();
-    const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, bytes) : undefined;
+    await ensureBundledFonts();
+    const rasterScale = maximumRasterScale(width, height);
+    const rasterSvg = rasterScale === 1 ? svg : renderSvg(normalized, items, geometry, canvas, rasterScale);
+    const renderRaster = async (source: string): Promise<Buffer> => {
+      const raster = sharp(Buffer.from(source), { limitInputPixels: MAX_RASTER_PIXELS });
+      return (
+        format === "jpg"
+          ? raster.jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
+          : raster.png({ compressionLevel: 9, adaptiveFiltering: true })
+      ).toBuffer();
+    };
+    const previewBytes = await renderRaster(svg);
+    const downloadBytes = rasterScale === 1 ? previewBytes : await renderRaster(rasterSvg);
+    const path = filename && writeLocalArtifact ? await writeLocalArtifact(filename, downloadBytes) : undefined;
+    const rasterMetadata = {
+      ...metadata,
+      pixelWidth: Math.floor(width * rasterScale),
+      pixelHeight: Math.floor(height * rasterScale),
+      rasterScale,
+    };
     if (path && (format !== "png" || png_bytes !== "base64")) {
-      return { content: [jsonText({ ...metadata, path })] };
+      return { content: [jsonText({ ...rasterMetadata, path })] };
     }
     const image = {
       type: "image" as const,
-      data: bytes.toString("base64"),
+      data: previewBytes.toString("base64"),
       mimeType: format === "jpg" ? "image/jpeg" : "image/png",
     };
-    return { content: [jsonText(path ? { ...metadata, path } : metadata), image] };
+    return {
+      content: [
+        jsonText(path ? { ...rasterMetadata, path } : rasterMetadata),
+        image,
+        ...exportResources(normalized, svg, {
+          filename: format === "jpg" ? "archboard-diagram.jpg" : "archboard-diagram.png",
+          mimeType: format === "jpg" ? "image/jpeg" : "image/png",
+          bytes: downloadBytes,
+        }),
+      ],
+    };
   } catch (error) {
+    if (error instanceof DiagramValidationError) {
+      return {
+        isError: true,
+        content: [
+          jsonText({
+            valid: false,
+            message: error.message,
+            issues: error.issues,
+            repair: "Read archboard://skill, repair the diagram contract, and retry.",
+          }),
+        ],
+      };
+    }
     return {
       isError: true,
       content: [{ type: "text", text: error instanceof Error ? error.message : "Could not process diagram." }],
@@ -958,8 +1212,68 @@ export async function renderArchitectureDiagram(
   }
 }
 
+type StructuredToolResult = JsonObject;
+
+function structuredContentFromResult(
+  result: Awaited<ReturnType<typeof renderArchitectureDiagram>>,
+): StructuredToolResult | undefined {
+  if (result.isError) {
+    return undefined;
+  }
+  for (const item of result.content) {
+    if (item.type !== "text") {
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(item.text);
+      if (isJsonObject(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // SVG content is text, so continue until the JSON metadata block.
+    }
+  }
+  return undefined;
+}
+
+async function renderArchitectureDiagramForTool(
+  input: z.input<typeof inputSchema>,
+  writeLocalArtifact?: LocalArtifactWriter,
+): Promise<Awaited<ReturnType<typeof renderArchitectureDiagram>> & { structuredContent?: StructuredToolResult }> {
+  const result = await renderArchitectureDiagram(input, writeLocalArtifact);
+  const structuredContent = structuredContentFromResult(result);
+  return structuredContent === undefined ? result : { ...result, structuredContent };
+}
+
 function jsonText(value: unknown) {
   return { type: "text" as const, text: JSON.stringify(value, null, 2) ?? "" };
+}
+
+export async function loadCanonicalSkill(): Promise<string> {
+  const skillFileCandidates = [resolve(import.meta.dirname, "..", "SKILL.md")];
+  const failures: Array<string> = [];
+  for (const filename of skillFileCandidates) {
+    try {
+      return await readFile(filename, "utf8");
+    } catch (error) {
+      failures.push(`${filename}: ${error instanceof Error ? error.message : "read failed"}`);
+    }
+  }
+  throw new Error(
+    `MCP resource archboard://skill is unavailable: canonical SKILL.md could not be loaded. ${failures.join("; ")}`,
+  );
+}
+
+async function loadDiagramApp(): Promise<string> {
+  const filename = resolve(import.meta.dirname, "mcp-app.html");
+  try {
+    return await readFile(filename, "utf8");
+  } catch (error) {
+    throw new Error(
+      `MCP App resource is unavailable: bundled api/mcp-app.html could not be loaded (${error instanceof Error ? error.message : "read failed"}).`,
+      { cause: error },
+    );
+  }
 }
 
 function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
@@ -980,23 +1294,47 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
         mimeType: "text/markdown",
       },
       async (uri) => {
-        let text = serverInstructions;
-        try {
-          text = await readFile(resolve(process.cwd(), "SKILL.md"), "utf8");
-        } catch {
-          /* The deployed fallback still contains the MCP contract. */
-        }
+        const text = await loadCanonicalSkill();
         return { contents: [{ uri: uri.href, mimeType: "text/markdown", text }] };
       },
     );
     server.registerTool(
+      "read_archboard_skill",
+      {
+        title: "Read Archboard skill",
+        description:
+          "Required first step before generating a diagram when the client cannot call resources/read. Returns the complete authoritative SKILL.md contract. Do not call generate_architecture_diagram before reading this tool result.",
+        inputSchema: z.object({}),
+      },
+      async () => ({
+        content: [{ type: "text", text: await loadCanonicalSkill() }],
+      }),
+    );
+    registerAppResource(
+      server,
+      "Archboard diagram view",
+      MCP_APP_RESOURCE_URI,
+      {
+        description: "Displays the PNG returned by generate_architecture_diagram.",
+        _meta: { ui: { prefersBorder: true } },
+      },
+      async (uri) => ({
+        contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await loadDiagramApp() }],
+      }),
+    );
+    registerAppTool(
+      server,
       "generate_architecture_diagram",
       {
         description:
-          "FIRST read the archboard://skill resource. It is the complete, authoritative SKILL.md contract and must be followed exactly, including source/target handles, semantic source-to-target direction, marker behavior, and route geometry. Then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns a repair report instead of an inaccurate image when nodes, labels, or routes overlap. Supports geometry, filePath, png_bytes: base64, labelAt, operations, and layout: auto.",
+          "FIRST read the archboard://skill resource. If resources/read is unavailable, FIRST call read_archboard_skill instead. Do not call this tool until one of those reads succeeds. The complete, authoritative SKILL.md contract must be followed exactly, including source/target handles, semantic source-to-target direction, marker behavior, and route geometry. Then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns a repair report instead of an inaccurate image when nodes, labels, or routes overlap. Supports geometry, filePath, png_bytes: base64, labelAt, operations, and layout: auto.",
         inputSchema,
+        _meta: {
+          ui: { resourceUri: MCP_APP_RESOURCE_URI },
+          "openai/outputTemplate": MCP_APP_RESOURCE_URI,
+        },
       },
-      (input) => renderArchitectureDiagram(input, writeLocalArtifact),
+      (input) => renderArchitectureDiagramForTool(input, writeLocalArtifact),
     );
     return server;
   };
