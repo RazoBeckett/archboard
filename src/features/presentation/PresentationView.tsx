@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { loadGoogleFontStylesheets } from "../../lib/googleFonts";
 import type { CanvasFlow, ConnectionPoint, NodeData, Project, ShapeKind } from "../diagram/types";
 import { fetchLivePresentation } from "../projects/project-api";
 
@@ -68,6 +69,12 @@ export function PresentationView({
   const laser = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   useCanvasWheelNavigation(reactFlow, surface, 0.5, 2);
+  useEffect(() => {
+    loadGoogleFontStylesheets([
+      ...project.nodes.map((node) => node.data.fontFamily),
+      ...project.edges.map((edge) => edge.data?.labelFontFamily ?? ""),
+    ]);
+  }, [project.edges, project.nodes]);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
   const pendingPoint = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef<number | null>(null);

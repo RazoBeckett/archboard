@@ -50,9 +50,15 @@ export function googleFontsStylesheetUrl(families: readonly string[]) {
   return url.toString();
 }
 
+export function customGoogleFontFamilies(families: readonly string[]) {
+  return [...new Set(families.map((family) => family.trim()).filter(Boolean))].filter(
+    (family) => !BUILT_IN_FONTS.some((font) => font.family === family),
+  );
+}
+
 export function loadGoogleFontStylesheets(families: readonly string[]) {
   if (typeof document === "undefined") return;
-  const uniqueFamilies = [...new Set(families)].filter(Boolean);
+  const uniqueFamilies = customGoogleFontFamilies(families);
   if (!uniqueFamilies.length) return;
   const stylesheetUrl = googleFontsStylesheetUrl(uniqueFamilies);
   if (loadedStylesheets.has(stylesheetUrl)) return;
