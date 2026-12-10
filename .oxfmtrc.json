@@ -10,5 +10,9 @@
   "trailingComma": "all",
   "endOfLine": "lf",
   "sortImports": true,
+  "sortTailwindcss": {
+    "stylesheet": "./src/styles/tailwind.css",
+    "functions": ["cn", "clsx", "cva", "tv"]
+  },
   "ignorePatterns": ["dist/**", "coverage/**", "node_modules/**", "package-lock.json", "data/**"]
 }

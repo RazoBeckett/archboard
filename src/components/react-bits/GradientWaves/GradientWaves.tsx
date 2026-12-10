@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { CSSProperties } from "react";
 
-import "./GradientWaves.css";
-
 export interface GradientWavesProps {
   horizonColor?: string;
   waveColor?: string;
@@ -55,12 +53,12 @@ interface View {
   height: number;
 }
 
-const ROOT = "gradient-waves-container";
+const ROOT = "relative size-full overflow-hidden";
 function isClosestTarget(target: EventTarget | null): target is Element {
   return typeof target === "object" && target !== null && "closest" in target && typeof target.closest === "function";
 }
 
-const CANVAS = "gradient-waves-canvas";
+const CANVAS = "absolute inset-0 block size-full";
 
 const MAX_SWELLS = 4;
 const SWELL_SECONDS = 3.2;

@@ -198,7 +198,7 @@ function sanitizeFullHtml(html: string) {
 
 function FullHtmlLabel({ html }: { html: string }) {
   const sanitized = useMemo(() => sanitizeFullHtml(html), [html]);
-  return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
+  return <div dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
 function RichNodes({ html }: { html: string }) {

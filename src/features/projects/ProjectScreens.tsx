@@ -92,12 +92,53 @@ type ClosestCapable = { closest(selectors: string): Element | null };
 function isClosestCapable(target: EventTarget | null): target is EventTarget & ClosestCapable {
   return target !== null && typeof target === "object" && "closest" in target && typeof target.closest === "function";
 }
+const menuDangerClass =
+  "flex w-full items-center gap-2 rounded-[4px] border-0 bg-transparent px-[9px] py-2 text-left font-sans text-[11px] text-danger hover:bg-[#fff2f2] hover:text-[#9f3f3f]";
+const selectionButtonClass =
+  "inline-flex items-center gap-[6px] rounded-[3px] border border-[#b9dce1] bg-white px-[10px] py-[7px] text-[11px] font-bold text-brand hover:bg-[#dff1f3]";
+const selectionDangerClass =
+  "inline-flex items-center gap-[6px] rounded-[3px] border border-danger-line bg-white px-[10px] py-[7px] text-[11px] font-bold text-danger hover:bg-[#fff2f2]";
+const selectionQuietClass =
+  "ml-auto inline-flex items-center gap-[6px] rounded-[3px] border border-transparent bg-transparent px-[10px] py-[7px] text-[11px] font-semibold text-[#64777f] hover:bg-white";
+const eyebrowClass = "mb-1 block font-mono text-[10px] uppercase tracking-[1.4px] text-[#5f737a]";
+const primaryButtonClass =
+  "cursor-pointer rounded-[3px] border border-[#00546d] bg-[#00546d] px-[13px] py-[9px] text-[11px] text-white hover:border-[#006c88] hover:bg-[#006c88] disabled:cursor-not-allowed disabled:opacity-45";
+const dangerButtonClass =
+  "cursor-pointer rounded-[3px] border border-[#b34d4d] bg-[#b34d4d] px-[13px] py-[9px] text-[11px] text-white hover:border-[#a33a3a] hover:bg-[#a33a3a] disabled:cursor-not-allowed disabled:opacity-45";
+const dialogButtonClass =
+  "cursor-pointer rounded-[3px] border border-[#d2e0e2] px-[13px] py-[9px] text-[11px] text-[#64777f] hover:bg-[#f5f9f9] disabled:cursor-not-allowed disabled:opacity-45";
+const projectCardClass =
+  "relative overflow-hidden rounded-[5px] border bg-white shadow-[0_5px_18px_rgb(27_62_72/0.04)] transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgb(27_62_72/0.1)]";
+const projectCardIdleClass = "border-[#dce5e7] hover:border-[#9ec8cf]";
+const projectCardSelectedClass =
+  "border-brand shadow-[0_0_0_2px_#b9dce1,0_10px_24px_rgb(27_62_72/0.1)] hover:border-brand";
+const projectSelectClass =
+  "absolute top-[9px] left-[9px] z-2 grid size-6 cursor-pointer place-items-center rounded-[3px] border p-0 transition-[opacity,background-color,color] duration-150 hover:opacity-100 hover:bg-[#edf7f8]";
+const projectSelectIdleClass = "border-[#b9dce1] bg-white text-brand opacity-80";
+const projectSelectSelectedClass = "border-brand bg-brand text-white opacity-100";
+const projectPreviewClass =
+  "block h-[162px] w-full border-b border-[#e2ebed] bg-[#fbfdfd] bg-[radial-gradient(#d6e6e8_0.8px,transparent_0.8px)] bg-[length:13px_13px] p-5";
+const previewFrameClass =
+  "relative block size-full rounded-[5px] border border-[#8cbac1] bg-[rgb(232_247_248/0.7)] px-3.5 py-[18px] [&>span]:mb-2.5 [&>span]:block [&>span]:h-4 [&>span]:w-[62%] [&>span]:rounded-[2px] [&>span]:border [&>span]:border-[#b6d9dc] [&>span]:bg-white [&>span:nth-child(2)]:w-[78%] [&>span:nth-child(3)]:w-[42%]";
+const projectActionsClass =
+  "flex items-center gap-[2px] [&>button]:inline-flex [&>button]:h-7 [&>button]:min-w-7 [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:gap-1 [&>button]:rounded-[3px] [&>button]:border [&>button]:border-transparent [&>button]:px-1.5 [&>button]:py-0 [&>button]:text-[10px] [&>button]:text-[#688089] [&>button:hover]:border-[#b9dce1] [&>button:hover]:bg-[#edf7f8] [&>button:hover]:text-brand";
+const projectDialogBackdropClass =
+  "project-dialog-backdrop fixed inset-0 z-[200] grid place-items-center bg-[rgb(18_39_46/0.36)] p-6";
+const projectDialogClass =
+  "w-[min(390px,100%)] rounded-[6px] border border-[#d7e3e5] bg-white p-6 shadow-[0_20px_60px_rgb(15_48_58/0.22)] [&_h2]:my-2 [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:break-words [&_h2]:text-[#1d3f4c] [&_input]:mt-1.5 [&_input]:mb-5 [&_input]:w-full [&_input]:rounded-[3px] [&_input]:border [&_input]:border-[#a8cdd2] [&_input]:bg-[#fbfdfd] [&_input]:px-[11px] [&_input]:py-2.5 [&_input]:text-[13px] [&_input]:text-[#314e58] [&_input]:outline-none [&_p]:mb-[18px] [&_p]:text-[12px] [&_p]:leading-normal [&_p]:text-[#5f737a]";
+const moveOptionClass =
+  "flex cursor-pointer items-center gap-2 rounded-[4px] border px-2.5 py-[9px] text-[12px] text-[#314e58] hover:bg-[#f5f9f9] [&_input]:m-0 [&_input]:w-auto [&_input]:accent-brand [&_input]:p-0 [&_svg]:flex-none [&_svg]:text-brand";
+const moveOptionIdleClass = "border-[#dce5e7] bg-white";
+const moveOptionSelectedClass = "border-[#b9dce1] bg-[#edf7f8]";
 export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
   return (
-    <main className="auth-shell">
-      <section className="auth-showcase" aria-labelledby="auth-showcase-title">
+    <main className="auth-shell grid min-h-screen w-full grid-cols-[minmax(0,1.15fr)_minmax(430px,0.85fr)] bg-[#f8fbfa] max-[1050px]:grid-cols-[minmax(0,1fr)_minmax(380px,0.86fr)] max-[800px]:block">
+      <section
+        className="auth-showcase relative isolate min-h-screen overflow-hidden bg-[#071b2d] text-[#e5f4f4] max-[800px]:min-h-[54vh] max-[520px]:min-h-[49vh]"
+        aria-labelledby="auth-showcase-title"
+      >
         <GradientWaves
-          className="auth-waves"
+          className="absolute inset-0 z-0"
           horizonColor="#071b2d"
           waveColor="#0a5968"
           crestColor="#a7e4e5"
@@ -123,11 +164,11 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
           mouseStrength={0.48}
           swellOnClick
         />
-        <div className="auth-showcase-wash" />
-        <div className="auth-showcase-inner">
-          <BrandMark variant="white" />
-          <div className="auth-showcase-copy">
-            <div className="tech-heading-wrap">
+        <div className="pointer-events-none absolute inset-0 z-1 bg-[linear-gradient(115deg,rgb(4_21_38_/_72%)_0%,rgb(4_30_45_/_30%)_47%,rgb(7_25_41_/_40%)_100%),radial-gradient(circle_at_15%_20%,rgb(131_221_222_/_11%),transparent_30%)]" />
+        <div className="relative z-2 flex min-h-screen flex-col justify-between px-[clamp(34px,5vw,76px)] pt-[42px] pb-[34px] max-[1050px]:px-[42px] max-[800px]:min-h-[54vh] max-[800px]:px-[26px] max-[800px]:py-[28px] max-[520px]:min-h-[49vh]">
+          <BrandMark variant="white" className="relative z-1" />
+          <div className="relative z-1 mt-auto mb-[11vh] w-[min(100%,690px)] max-[800px]:mb-0">
+            <div className="flex h-[clamp(230px,25vw,300px)] w-full max-w-[820px] flex-col max-[800px]:h-[180px] max-[520px]:h-[164px]">
               <h1 id="auth-showcase-title" className="sr-only">
                 Shape Systems Clearly
               </h1>
@@ -156,34 +197,56 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
                 clickKick
                 intro="none"
                 guides={false}
-                className="auth-tech-text"
+                className="ml-[-5%] w-[105%] text-[#f4ffff]"
               />
             </div>
-            <p>Turn complex architecture into a shared visual language for the people building what comes next.</p>
+            <p className="mt-6 max-w-[465px] text-[clamp(14px,1.25vw,17px)] leading-[1.7] text-[#b5d1d2] max-[800px]:mt-[10px] max-[800px]:text-[13px] max-[520px]:max-w-[340px] max-[520px]:leading-[1.55]">
+              Turn complex architecture into a shared visual language for the people building what comes next.
+            </p>
           </div>
         </div>
       </section>
-      <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-mobile-brand">
+      <section
+        className="auth-card flex min-h-screen w-full flex-col justify-center bg-[#fbfdfc] p-[clamp(44px,8vw,116px)] max-[1050px]:px-[56px] max-[800px]:min-h-[46vh] max-[800px]:px-[26px] max-[800px]:pt-[50px] max-[800px]:pb-[58px] max-[520px]:min-h-[51vh] max-[520px]:pt-[38px]"
+        aria-labelledby="auth-title"
+      >
+        <div className="hidden">
           <BrandMark variant="white" />
         </div>
-        <div className="auth-card-content">
-          <div className="auth-accent" aria-hidden="true">
-            <span />
-            <span />
-            <span />
+        <div className="w-[min(100%,455px)] max-[800px]:mx-auto max-[800px]:w-[min(100%,480px)]">
+          <div className="mb-[34px] flex gap-1 max-[800px]:mb-6" aria-hidden="true">
+            <span className="block size-[5px] rounded-full bg-[#168093]" />
+            <span className="block h-[5px] w-[23px] rounded-full bg-[#168093] opacity-[0.55]" />
+            <span className="block size-[5px] rounded-full bg-[#168093] opacity-[0.24]" />
           </div>
-          <span className="auth-card-eyebrow">Your architecture workspace</span>
-          <h2 id="auth-title">
+          <span className="mb-[18px] block font-sans text-[10px] tracking-[1.5px] text-[#66838a] uppercase">
+            Your architecture workspace
+          </span>
+          <h2
+            id="auth-title"
+            className="mx-0 mt-0 mb-[22px] text-[clamp(42px,4.3vw,65px)] leading-[0.99] font-bold tracking-[-3.8px] text-[#143640] max-[800px]:text-[clamp(40px,10vw,56px)] max-[520px]:tracking-[-2.6px]"
+          >
             Welcome to
             <br />
-            <em>Archboard.</em>
+            <em className="text-[#0d7585] not-italic">Archboard.</em>
           </h2>
-          <p>Sign in to keep your diagrams close, your thinking clear, and every project backed up.</p>
-          <div className="auth-actions">
-            <button className="primary auth-cta" type="button" onClick={onStart}>
+          <p className="m-0 max-w-[400px] text-[15px] leading-[1.8] text-[#667e83]">
+            Sign in to keep your diagrams close, your thinking clear, and every project backed up.
+          </p>
+          <div className="mt-9 flex max-w-[520px] max-[520px]:w-full max-[520px]:flex-wrap max-[520px]:gap-2">
+            <button
+              className="inline-flex min-h-[48px] w-auto items-center justify-center gap-[10px] rounded-control border border-[#cddfe1] bg-[#087184] px-[17px] py-[11px] text-[13px] font-bold text-white shadow-[0_12px_24px_rgb(8_113_132_/_19%),inset_0_1px_rgb(255_255_255_/_18%)] transition-[transform,box-shadow,background,border-color] duration-200 hover:-translate-y-0.5 hover:border-[#075f70] hover:bg-[#075f70] hover:shadow-[0_16px_30px_rgb(8_113_132_/_25%),inset_0_1px_rgb(255_255_255_/_18%)] motion-reduce:transition-none motion-reduce:hover:translate-y-0 max-[520px]:w-full [&:hover_svg]:translate-x-[3px]"
+              type="button"
+              onClick={onStart}
+            >
               <span>Sign in to workspace</span>
-              <svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+              <svg
+                className="transition-transform duration-200 motion-reduce:transition-none"
+                viewBox="0 0 20 20"
+                width="19"
+                height="19"
+                aria-hidden="true"
+              >
                 <path
                   d="M3.5 10h11M10.5 5.5 15 10l-4.5 4.5"
                   fill="none"
@@ -195,7 +258,9 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
               </svg>
             </button>
           </div>
-          <span className="auth-version">Version {ARCHBOARD_VERSION}</span>
+          <span className="fixed right-[clamp(1rem,3vw,2rem)] bottom-[clamp(1rem,3vw,2rem)] z-4 font-sans text-[0.7rem] tracking-[0.04em] text-[rgb(244_255_255_/_62%)]">
+            Version {ARCHBOARD_VERSION}
+          </span>
         </div>
       </section>
     </main>
@@ -344,55 +409,79 @@ export function ProfileScreen({
   };
   const maskedToken = authToken ? `sk_${"*".repeat(32)}` : "";
   return (
-    <main className="profile-page">
-      <header className="profile-page-header">
+    <main className="profile-page min-h-screen w-full overflow-x-hidden overflow-y-auto bg-[#f4f8f7]">
+      <header className="flex min-h-[72px] items-center justify-between border-b border-[#dce5e7] bg-white px-[clamp(22px,5vw,72px)] max-[700px]:px-[18px]">
         <BrandMark onClick={() => navigate(profileHash ? `/${profileHash}` : "/")} />
-        <div className="profile-page-actions">
+        <div className="flex items-center gap-[10px]">
           <button
-            className="profile-back-button"
+            className="inline-flex min-h-[36px] items-center gap-[7px] rounded-[5px] border border-transparent bg-transparent px-[11px] py-2 text-[12px] font-bold text-[#4e6c74] hover:border-[#b9dce1] hover:bg-brand-soft hover:text-brand max-[700px]:text-[0] [&_svg]:max-[700px]:m-0"
             type="button"
             onClick={() => navigate(profileHash ? `/${profileHash}` : "/")}
           >
             <ChevronRight size={15} style={{ transform: "rotate(180deg)" }} /> Workspace
           </button>
           {!isDev && (
-            <button className="profile-page-signout" type="button" onClick={() => void signOut()}>
+            <button
+              className="inline-flex min-h-[36px] items-center gap-[7px] rounded-[5px] border border-[#ead4d6] bg-transparent px-[11px] py-2 text-[12px] font-bold text-[#8a454b] hover:bg-[#fff5f5]"
+              type="button"
+              onClick={() => void signOut()}
+            >
               <LogOut size={14} /> Sign out
             </button>
           )}
         </div>
       </header>
-      <section className="profile-page-content">
-        <div className="profile-page-intro">
-          <span className="eyebrow">Account</span>
-          <h1>Your profile</h1>
-          <p>Manage your Archboard identity and the credentials used by your diagram integrations.</p>
+      <section className="mx-auto max-w-[1060px] px-[clamp(22px,5vw,54px)] pt-[clamp(46px,8vw,92px)] pb-[80px] max-[700px]:pt-[46px]">
+        <div className="max-w-[620px]">
+          <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">Account</span>
+          <h1 className="mx-0 mt-2 mb-3 text-[clamp(36px,5vw,58px)] tracking-[-2.8px] text-ink">Your profile</h1>
+          <p className="m-0 text-[15px] leading-[1.7] text-[#64777f]">
+            Manage your Archboard identity and the credentials used by your diagram integrations.
+          </p>
         </div>
-        <div className="profile-page-grid">
-          <section className="profile-identity-card">
-            <span className="profile-page-avatar">{userName.trim().charAt(0).toUpperCase() || "U"}</span>
+        <div className="mt-[42px] grid grid-cols-[minmax(220px,0.72fr)_minmax(0,1.28fr)] gap-[18px] max-[700px]:grid-cols-1">
+          <section className="flex items-center gap-[14px] self-start rounded-[9px] border border-[#dce5e7] bg-white p-[22px] shadow-[0_10px_28px_rgb(27_62_72_/_5%)]">
+            <span className="grid size-12 flex-none place-items-center rounded-full bg-brand text-[18px] font-extrabold text-white">
+              {userName.trim().charAt(0).toUpperCase() || "U"}
+            </span>
             <div>
-              <h2>{userName}</h2>
-              <p>{userEmail}</p>
+              <h2 className="m-0 text-[16px] text-[#244552]">{userName}</h2>
+              <p className="mx-0 mt-[5px] mb-0 max-w-[190px] truncate text-[12px] text-[#71858b]">{userEmail}</p>
             </div>
           </section>
           {!isDev && (
-            <section className="profile-token-card" aria-labelledby="profile-token-heading">
-              <div className="profile-token-heading">
+            <section
+              className="rounded-[9px] border border-[#dce5e7] bg-white p-[clamp(22px,4vw,34px)] shadow-[0_10px_28px_rgb(27_62_72_/_5%)]"
+              aria-labelledby="profile-token-heading"
+            >
+              <div className="flex items-start justify-between gap-4">
                 <div>
-                  <span className="eyebrow">Developer access</span>
-                  <h2 id="profile-token-heading">Auth token</h2>
+                  <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">
+                    Developer access
+                  </span>
+                  <h2 id="profile-token-heading" className="mx-0 mt-[7px] mb-0 text-[24px] tracking-[-0.7px] text-ink">
+                    Auth token
+                  </h2>
                 </div>
-                <span className="profile-token-status">{authToken ? "Active" : "Not created"}</span>
+                <span className="rounded-full border border-[#b9dce1] bg-brand-soft px-2 py-[5px] font-sans text-[10px] tracking-[0.5px] text-[#1d7180] uppercase">
+                  {authToken ? "Active" : "Not created"}
+                </span>
               </div>
-              <p>
-                Use this token with <code>/view-archboard-dig</code> to upload diagrams into presentation mode.
+              <p className="mx-0 mt-5 mb-0 text-[13px] leading-[1.65] text-[#64777f]">
+                Use this token with{" "}
+                <code className="rounded-[3px] bg-brand-soft px-[5px] py-[2px] font-sans text-[11px] text-brand">
+                  /view-archboard-dig
+                </code>{" "}
+                to upload diagrams into presentation mode.
               </p>
               {authToken ? (
-                <div className="profile-token-value">
-                  <code>{maskedToken}</code>
-                  <div className="profile-token-actions">
+                <div className="mt-[18px] flex items-center gap-3 rounded-control border border-[#cbdfe1] bg-[#f5f9f9] px-[14px] py-[13px]">
+                  <code className="min-w-0 overflow-auto font-sans text-[13px] whitespace-nowrap text-[#244552]">
+                    {maskedToken}
+                  </code>
+                  <div className="flex flex-none items-center gap-[7px]">
                     <button
+                      className="inline-flex min-h-[32px] w-8 flex-none items-center justify-center gap-[5px] rounded-[5px] border border-[#b9dce1] bg-white px-0 text-[11px] font-bold whitespace-nowrap text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-[0.45]"
                       type="button"
                       onClick={() => void copyToken()}
                       disabled={deleting}
@@ -402,7 +491,7 @@ export function ProfileScreen({
                       {copied ? <Check size={16} /> : <Copy size={16} />}
                     </button>
                     <button
-                      className="profile-token-revoke"
+                      className="inline-flex min-h-[32px] flex-none items-center justify-center gap-[5px] rounded-[5px] border border-[#ead4d6] bg-white px-2 text-[11px] font-bold whitespace-nowrap text-[#a0444d] hover:border-[#e2bfc2] hover:bg-[#fff5f5] disabled:cursor-not-allowed disabled:opacity-[0.45]"
                       type="button"
                       onClick={() => void deleteToken()}
                       disabled={deleting}
@@ -420,7 +509,7 @@ export function ProfileScreen({
                 </div>
               ) : (
                 <button
-                  className="primary profile-create-token"
+                  className="mt-[22px] inline-flex w-full items-center justify-center rounded-[5px] border border-brand bg-brand px-4 py-[11px] text-[12px] font-bold text-white transition-[background,border-color,opacity] duration-150 hover:enabled:border-[#0f596a] hover:enabled:bg-[#0f596a] disabled:cursor-not-allowed disabled:opacity-[0.55] max-[700px]:mt-5 max-[700px]:px-3"
                   type="button"
                   onClick={() => void createToken()}
                   disabled={loading || creating}
@@ -429,36 +518,44 @@ export function ProfileScreen({
                 </button>
               )}
               {copied && (
-                <span className="profile-copy-status" role="status">
+                <span className="mt-2 block font-sans text-[10px] text-[#287a65]" role="status">
                   Copied to clipboard
                 </span>
               )}
               {error && (
-                <p className="profile-token-error" role="alert">
+                <p className="mt-[10px] text-[#a0444d]" role="alert">
                   {error}
                 </p>
               )}
-              <small>Keep this token private. It is unique to your account.</small>
+              <small className="mt-[14px] block text-[11px] text-[#8a9a9e]">
+                Keep this token private. It is unique to your account.
+              </small>
             </section>
           )}
         </div>
         <section
-          className="profile-settings-section"
+          className="mt-[18px] grid scroll-mt-6 grid-cols-1 items-start gap-[14px]"
           id="assistant-settings"
           aria-labelledby="profile-settings-heading"
         >
-          <div className="profile-settings-intro">
-            <div className="profile-settings-intro-heading">
-              <span className="eyebrow">Settings</span>
-              <h2 id="profile-settings-heading">Assistant</h2>
+          <div className="grid w-full max-w-none grid-cols-[minmax(180px,0.42fr)_minmax(0,1fr)] items-start gap-6 pt-[2px] max-[700px]:grid-cols-1 max-[700px]:gap-2">
+            <div>
+              <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">Settings</span>
+              <h2 id="profile-settings-heading" className="mx-0 mt-2 mb-0 text-[30px] tracking-[-1.1px] text-ink">
+                Assistant
+              </h2>
             </div>
-            <div className="profile-settings-intro-copy">
-              <p>Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.</p>
-              <small>Keys stay in this browser and go directly to the provider. Archboard never receives them.</small>
+            <div>
+              <p className="m-0 text-[13px] leading-[1.65] text-[#64777f]">
+                Choose the provider and model your diagrams use, and connect a ChatGPT plan or an API key.
+              </p>
+              <small className="mt-2 block text-[11px] leading-[1.6] text-[#8a9a9e]">
+                Keys stay in this browser and go directly to the provider. Archboard never receives them.
+              </small>
             </div>
           </div>
           <AssistantSettings
-            className="profile-assistant-settings"
+            className="min-h-0 w-full flex-none overflow-hidden rounded-[9px] border border-[#dce5e7] bg-white shadow-[0_10px_28px_rgb(27_62_72_/_5%)]"
             onForget={forgetAssistantHistory}
             notice={assistantNotice}
           />
@@ -467,17 +564,28 @@ export function ProfileScreen({
     </main>
   );
 }
-export function BrandMark({ onClick, variant = "black" }: { onClick?: () => void; variant?: "black" | "white" }) {
+export function BrandMark({
+  onClick,
+  variant = "black",
+  className = "",
+}: {
+  onClick?: () => void;
+  variant?: "black" | "white";
+  className?: string;
+}) {
   const content = (
     <img
       src={variant === "white" ? "/archboard_logo-white-text.svg" : "/archboard_logo-black-text.svg"}
       alt="Archboard"
-      className="brand-mark-img"
+      className="block h-[34px] w-auto shrink-0"
     />
   );
+  const brandClass = ["flex items-center gap-[10px] min-w-[215px] max-[1200px]:min-w-[180px]", className]
+    .filter(Boolean)
+    .join(" ");
   return onClick ? (
     <button
-      className="brand-mark brand-mark-button"
+      className={`${brandClass} rounded-none p-0 hover:border-transparent hover:bg-transparent hover:text-inherit`}
       type="button"
       onClick={onClick}
       title="Go to home"
@@ -486,7 +594,7 @@ export function BrandMark({ onClick, variant = "black" }: { onClick?: () => void
       {content}
     </button>
   ) : (
-    <div className="brand-mark">{content}</div>
+    <div className={brandClass}>{content}</div>
   );
 }
 export function HomeScreen({
@@ -931,7 +1039,7 @@ export function HomeScreen({
     const selected = selectedIds.has(project.id);
     return (
       <article
-        className={`project-card ${selected ? "selected" : ""}`}
+        className={`${projectCardClass} ${selected ? projectCardSelectedClass : projectCardIdleClass}`}
         key={project.id}
         draggable
         onDragStart={(event) => startProjectDrag(event, project)}
@@ -947,7 +1055,7 @@ export function HomeScreen({
       >
         <button
           type="button"
-          className={`project-select ${selected ? "selected" : ""}`}
+          className={`${projectSelectClass} ${selected ? projectSelectSelectedClass : projectSelectIdleClass}`}
           onClick={(event) => {
             event.stopPropagation();
             toggleProjectSelection(project.id);
@@ -961,7 +1069,7 @@ export function HomeScreen({
         </button>
         <button
           type="button"
-          className="project-preview"
+          className={projectPreviewClass}
           aria-label={`Open ${project.name}`}
           onClick={() =>
             navigate(
@@ -969,20 +1077,20 @@ export function HomeScreen({
             )
           }
         >
-          <span className="preview-frame">
+          <span className={previewFrameClass}>
             <span />
             <span />
             <span />
           </span>
         </button>
-        <div className="project-card-body">
-          <div>
-            <h2>{project.name}</h2>
-            <p>
+        <div className="flex items-center justify-between gap-2.5 px-4 py-[15px]">
+          <div className="min-w-0 flex-1">
+            <h2 className="mb-[5px] max-w-full truncate text-[13px] text-[#244552]">{project.name}</h2>
+            <p className="m-0 font-mono text-[10px] text-[#5f737a]">
               {project.nodeCount} elements · {relativeUpdatedLabel(project.updatedAt)}
             </p>
           </div>
-          <div className="project-actions">
+          <div className={projectActionsClass}>
             <button
               type="button"
               title="Open project"
@@ -1022,7 +1130,7 @@ export function HomeScreen({
   };
   return (
     <main
-      className="project-home"
+      className="h-screen min-h-0 w-full overflow-x-hidden overflow-y-auto bg-[#f5f7f7]"
       onContextMenu={(event) => {
         if (isClosestCapable(event.target) && event.target.closest(".project-dialog-backdrop, .home-context-menu")) {
           return;
@@ -1031,22 +1139,22 @@ export function HomeScreen({
         setHomeMenu({ x: event.clientX, y: event.clientY });
       }}
     >
-      <header className="home-header">
+      <header className="flex h-[72px] items-center justify-between border-b border-[#dce5e7] bg-white px-[42px]">
         <BrandMark />
-        <div className="home-actions">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            className="home-multi-import"
+            className="inline-flex items-center gap-2 rounded-[3px] border border-[#b9dce1] bg-brand-soft px-[14px] py-[10px] text-[12px] font-bold text-brand hover:bg-[#dff1f3] disabled:cursor-wait disabled:opacity-70"
             disabled={importing}
             aria-busy={importing}
             onClick={() => importInput.current?.click()}
           >
-            {importing ? <Loader2 className="import-spinner" size={16} /> : <Upload size={16} />}{" "}
+            {importing ? <Loader2 className="animate-import-spin" size={16} /> : <Upload size={16} />}{" "}
             {importing ? "Importing…" : "Import"}
           </button>
           <button
             type="button"
-            className="home-multi-import skill-button"
+            className="inline-flex items-center gap-2 rounded-[3px] border border-[#b9dce1] bg-brand-soft px-[14px] py-[10px] text-[12px] font-bold whitespace-nowrap text-brand hover:bg-[#dff1f3]"
             onClick={() => void downloadSkillFile()}
             title="Download SKILL"
           >
@@ -1054,7 +1162,7 @@ export function HomeScreen({
           </button>
           <button
             type="button"
-            className="home-multi-import"
+            className="inline-flex items-center gap-2 rounded-[3px] border border-[#b9dce1] bg-brand-soft px-[14px] py-[10px] text-[12px] font-bold text-brand hover:bg-[#dff1f3]"
             onClick={() => {
               setDraftName("");
               setDialog({ type: "workspace-create" });
@@ -1062,13 +1170,17 @@ export function HomeScreen({
           >
             <FolderPlus size={16} /> New workspace
           </button>
-          <button type="button" className="primary home-create" onClick={createProject}>
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-[3px] border border-brand bg-brand px-[14px] py-[10px] text-[12px] font-bold text-white hover:bg-[#0f596a]"
+            onClick={createProject}
+          >
             <Plus size={16} /> New project
           </button>
-          <div className="profile-menu-wrap">
+          <div className="relative flex-none">
             <button
               type="button"
-              className="profile-circle"
+              className="grid size-[38px] place-items-center rounded-full border-2 border-white bg-brand p-0 text-[14px] font-extrabold text-white shadow-[0_0_0_1px_#b9dce1] hover:bg-[#0f596a]"
               onClick={() => navigate("/profile")}
               title="Open profile"
               aria-label="Open profile"
@@ -1086,53 +1198,66 @@ export function HomeScreen({
           />
         </div>
       </header>
-      <section className="home-content">
-        <div className="home-intro">
+      <section className="mx-auto max-w-[1180px] px-[42px] pt-[54px] pb-[70px]">
+        <div className="mb-7 flex items-end justify-between">
           <div>
-            <span className="eyebrow">Workspace</span>
-            <h1>Your projects</h1>
-            <p>Persistent architecture diagrams, synced to your workspace.</p>
+            <span className="mb-1 block font-sans text-[10px] tracking-[1.4px] text-muted uppercase">Workspace</span>
+            <h1 className="mx-0 mt-[7px] mb-2 text-[32px] tracking-[-1.3px] text-ink">Your projects</h1>
+            <p className="m-0 text-[13px] text-muted">Persistent architecture diagrams, synced to your workspace.</p>
             {importNotice && (
-              <p className="import-notice" role="status" aria-live="polite">
+              <p
+                className="mt-[10px] max-w-[720px] font-sans text-[10px] leading-[1.5] text-brand"
+                role="status"
+                aria-live="polite"
+              >
                 {importNotice}
               </p>
             )}
           </div>
-          <span className="project-count">
+          <span className="font-sans text-[11px] tracking-[0.5px] whitespace-nowrap text-muted uppercase">
             <strong>
               {projects.length}
               {isDev ? "" : "/25"}
             </strong>{" "}
-            projects <span className="project-storage-size">({projectsSize})</span>
+            projects <span className="text-muted">({projectsSize})</span>
           </span>
         </div>
         {selectedProjects.length > 0 && (
-          <div className="project-selection-bar" role="status">
-            <strong>{selectedProjects.length} selected</strong>
-            <button type="button" onClick={allSelected ? clearSelection : selectAllProjects}>
+          <div
+            className="mb-5 flex items-center gap-2 rounded-[4px] border border-[#b9dce1] bg-brand-soft px-3 py-[10px]"
+            role="status"
+          >
+            <strong className="mr-1 font-sans text-[11px] tracking-[0.4px] text-brand uppercase">
+              {selectedProjects.length} selected
+            </strong>
+            <button
+              type="button"
+              className={selectionButtonClass}
+              onClick={allSelected ? clearSelection : selectAllProjects}
+            >
               {allSelected ? "Clear selection" : "Select all"}
             </button>
-            <button type="button" onClick={() => openMoveDialog([...selectedIds])}>
+            <button type="button" className={selectionButtonClass} onClick={() => openMoveDialog([...selectedIds])}>
               <FolderInput size={14} /> Move
             </button>
-            <button type="button" className="danger" onClick={deleteSelectedProjects}>
+            <button type="button" className={selectionDangerClass} onClick={deleteSelectedProjects}>
               <Trash2 size={14} /> Delete
             </button>
-            <button type="button" className="quiet" onClick={clearSelection}>
+            <button type="button" className={selectionQuietClass} onClick={clearSelection}>
               Cancel
             </button>
           </div>
         )}
         {workspaceState.folders.length > 0 && (
           <>
-            <div className="home-section-label">Workspaces</div>
-            <div className="workspace-grid">
+            <div className="mb-[10px] font-sans text-[10px] tracking-[0.6px] text-muted uppercase">Workspaces</div>
+            <div className="mb-[26px] grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-[14px]">
               {workspaceState.folders.map((folder) => {
                 const count = projectsInFolder(folder.id).length;
                 return (
                   <button
                     type="button"
-                    className={`workspace-tile ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === folder.id ? "drag-over" : ""}`}
+                    className={`flex items-center gap-[14px] rounded-[5px] border bg-white px-[18px] py-4 text-left shadow-[0_5px_18px_rgb(27_62_72_/_4%)] transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#9ec8cf] hover:shadow-[0_10px_24px_rgb(27_62_72_/_10%)] ${dragOverWorkspace === folder.id ? "-translate-y-0.5 border-dashed border-brand bg-brand-soft shadow-[0_0_0_2px_#b9dce1,0_10px_24px_rgb(27_62_72_/_10%)]" : draggingIds.length ? "border-dashed border-[#9ec8cf]" : "border-[#dce5e7]"}`}
                     key={folder.id}
                     onClick={() => setOpenWorkspaceId(folder.id)}
                     onContextMenu={(event) => {
@@ -1149,10 +1274,13 @@ export function HomeScreen({
                     onDrop={(event) => dropProjects(event, folder.id)}
                     title={`Open ${folder.name}`}
                   >
-                    <span className="folder-glyph" aria-hidden="true" />
-                    <span className="workspace-tile-text">
-                      <strong>{folder.name}</strong>
-                      <small>
+                    <span
+                      className="relative mt-[7px] block h-[42px] w-[58px] flex-none rounded-[3px_7px_7px_7px] border border-[#8cbac1] bg-[linear-gradient(180deg,#e2f4f6,#b3dde3)] before:absolute before:top-[-8px] before:left-[5px] before:h-[10px] before:w-[24px] before:rounded-t-[4px] before:border before:border-b-0 before:border-[#8cbac1] before:bg-[#c3e6ea] before:content-[''] after:absolute after:inset-x-[6px] after:top-[6px] after:h-[3px] after:rounded-[2px] after:bg-[rgb(255_255_255_/_70%)] after:content-['']"
+                      aria-hidden="true"
+                    />
+                    <span className="grid min-w-0 gap-1">
+                      <strong className="truncate text-[13px] text-[#244552]">{folder.name}</strong>
+                      <small className="font-sans text-[10px] text-muted">
                         {count} {count === 1 ? "project" : "projects"}
                       </small>
                     </span>
@@ -1165,7 +1293,7 @@ export function HomeScreen({
         {draggingIds.length > 0 && draggingIds.some((id) => workspaceState.membership[id]) && (
           <button
             type="button"
-            className={`workspace-drop-zone ${dragOverRoot ? "over" : ""}`}
+            className={`mb-5 grid place-items-center rounded-[5px] border border-dashed border-[#9ec8cf] ${dragOverRoot ? "border-brand bg-[#dff1f3]" : "bg-brand-soft"} p-4 text-center text-[12px] font-bold text-brand`}
             onDragOver={(event) => {
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
@@ -1180,28 +1308,40 @@ export function HomeScreen({
           </button>
         )}
         {projects.length === 0 && (
-          <div className="project-empty">
-            <strong>No projects yet</strong>
-            <p>Create a new project or import a JSON diagram.</p>
+          <div className="grid min-h-[220px] place-items-center rounded-[5px] border border-dashed border-[#c9d9dd] bg-white p-8 text-center text-muted">
+            <strong className="text-[15px] text-[#244552]">No projects yet</strong>
+            <p className="mx-0 mt-[7px] mb-0 text-[12px]">Create a new project or import a JSON diagram.</p>
           </div>
         )}
-        {rootProjects.length > 0 && <div className="project-grid">{rootProjects.map(renderProjectCard)}</div>}
+        {rootProjects.length > 0 && (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-[18px]">
+            {rootProjects.map(renderProjectCard)}
+          </div>
+        )}
         {projects.length > 0 && rootProjects.length === 0 && workspaceState.folders.length > 0 && (
-          <p className="workspace-note">No projects outside workspaces.</p>
+          <p className="mx-0 mt-0 mb-1 font-sans text-[11px] text-muted">No projects outside workspaces.</p>
         )}
       </section>
       {openWorkspace && (
-        <div className="project-dialog-backdrop workspace-popup-backdrop">
-          <div className="workspace-popup" role="dialog" aria-modal="true" aria-label={openWorkspace.name}>
-            <header className="workspace-popup-header">
-              <span className="folder-glyph folder-glyph-small" aria-hidden="true" />
-              <div className="workspace-popup-title">
-                <strong>{openWorkspace.name}</strong>
-                <small>
+        <div className="project-dialog-backdrop fixed inset-0 z-200 grid place-items-center items-start bg-[rgb(18_39_46_/_36%)] p-6 pt-[7vh]">
+          <div
+            className="flex max-h-[82vh] w-[min(940px,100%)] flex-col rounded-[6px] border border-[#d7e3e5] bg-[#f7fafa] px-[22px] pt-5 pb-[22px] shadow-[0_20px_60px_rgb(15_48_58_/_22%)]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={openWorkspace.name}
+          >
+            <header className="flex items-center gap-[14px] border-b border-[#e2ebed] pb-[14px]">
+              <span
+                className="relative mt-[5px] block h-[30px] w-10 flex-none rounded-[3px_7px_7px_7px] border border-[#8cbac1] bg-[linear-gradient(180deg,#e2f4f6,#b3dde3)] before:absolute before:top-[-6px] before:left-1 before:h-[7px] before:w-[17px] before:rounded-t-[4px] before:border before:border-b-0 before:border-[#8cbac1] before:bg-[#c3e6ea] before:content-[''] after:absolute after:inset-x-1 after:top-1 after:h-0.5 after:rounded-[2px] after:bg-[rgb(255_255_255_/_70%)] after:content-['']"
+                aria-hidden="true"
+              />
+              <div className="grid min-w-0 gap-1">
+                <strong className="truncate text-[18px] tracking-[-0.4px] text-[#1d3f4c]">{openWorkspace.name}</strong>
+                <small className="font-sans text-[10px] text-muted">
                   {openWorkspaceProjects.length} {openWorkspaceProjects.length === 1 ? "project" : "projects"}
                 </small>
               </div>
-              <div className="workspace-popup-actions">
+              <div className="ml-auto flex items-center gap-[2px] [&_button]:inline-flex [&_button]:size-[30px] [&_button]:items-center [&_button]:justify-center [&_button]:rounded-[3px] [&_button]:border [&_button]:border-transparent [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-[#688089] [&_button:hover]:border-[#b9dce1] [&_button:hover]:bg-brand-soft [&_button:hover]:text-brand [&_button:nth-last-child(2):hover]:border-danger-line [&_button:nth-last-child(2):hover]:bg-[#fff2f2] [&_button:nth-last-child(2):hover]:text-danger [&>button:last-child]:ml-[6px] [&>button:last-child]:text-[#4a646d]">
                 <button
                   type="button"
                   title="Rename workspace"
@@ -1223,7 +1363,6 @@ export function HomeScreen({
                 </button>
                 <button
                   type="button"
-                  className="workspace-popup-close"
                   title="Close workspace"
                   aria-label="Close workspace"
                   onClick={() => setOpenWorkspaceId("")}
@@ -1233,31 +1372,37 @@ export function HomeScreen({
               </div>
             </header>
             {selectedInOpenWorkspace.length > 0 && (
-              <div className="project-selection-bar" role="status">
-                <strong>{selectedInOpenWorkspace.length} selected</strong>
+              <div
+                className="mt-[14px] mb-0 flex items-center gap-2 rounded-[4px] border border-[#b9dce1] bg-brand-soft px-3 py-[10px]"
+                role="status"
+              >
+                <strong className="mr-1 font-sans text-[11px] tracking-[0.4px] text-brand uppercase">
+                  {selectedInOpenWorkspace.length} selected
+                </strong>
                 <button
                   type="button"
+                  className={selectionButtonClass}
                   onClick={() => openMoveDialog(selectedInOpenWorkspace.map((project) => project.id))}
                 >
                   <FolderInput size={14} /> Move
                 </button>
                 <button
                   type="button"
-                  className="danger"
+                  className={selectionDangerClass}
                   onClick={() => setDialog({ type: "delete", projects: selectedInOpenWorkspace })}
                 >
                   <Trash2 size={14} /> Delete
                 </button>
-                <button type="button" className="quiet" onClick={clearSelection}>
+                <button type="button" className={selectionQuietClass} onClick={clearSelection}>
                   Cancel
                 </button>
               </div>
             )}
-            <div className="workspace-popup-body">
+            <div className="mt-[18px] min-h-0 overflow-y-auto">
               {draggingIds.length > 0 && (
                 <button
                   type="button"
-                  className={`workspace-drop-zone ${dragOverOut ? "over" : ""}`}
+                  className={`mb-[14px] grid place-items-center rounded-[5px] border border-dashed border-[#9ec8cf] ${dragOverOut ? "border-brand bg-[#dff1f3]" : "bg-brand-soft"} p-4 text-center text-[12px] font-bold text-brand`}
                   onDragOver={(event) => {
                     event.preventDefault();
                     event.dataTransfer.dropEffect = "move";
@@ -1271,9 +1416,11 @@ export function HomeScreen({
                 </button>
               )}
               {openWorkspaceProjects.length > 0 ? (
-                <div className="project-grid">{openWorkspaceProjects.map(renderProjectCard)}</div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-[18px]">
+                  {openWorkspaceProjects.map(renderProjectCard)}
+                </div>
               ) : (
-                <div className="workspace-empty">
+                <div className="grid min-h-[88px] place-items-center rounded-[4px] border border-dashed border-[#c9d9dd] bg-[#fbfdfd] p-[22px] text-center text-[12px] text-muted">
                   This workspace is empty. Select projects on the home screen and use Move to add them.
                 </div>
               )}
@@ -1282,7 +1429,10 @@ export function HomeScreen({
         </div>
       )}
       {homeMenu && (
-        <div className="shape-context-menu home-context-menu" style={{ left: homeMenu.x, top: homeMenu.y }}>
+        <div
+          className="home-context-menu fixed z-100 grid min-w-[190px] rounded-[7px] border border-[#d7e4e6] bg-white p-[5px] shadow-[0_10px_28px_rgb(37_73_82/0.18)] [&>button]:flex [&>button]:w-full [&>button]:cursor-pointer [&>button]:items-center [&>button]:gap-2 [&>button]:rounded-[4px] [&>button]:border-0 [&>button]:bg-transparent [&>button]:px-[9px] [&>button]:py-2 [&>button]:text-left [&>button]:font-mono [&>button]:text-[11px] [&>button]:text-[#36545d] [&>button:hover]:bg-[#e8f5f7] [&>button:hover]:text-[#075d73]"
+          style={{ left: homeMenu.x, top: homeMenu.y }}
+        >
           {homeMenu.projectId ? (
             menuProject &&
             (() => {
@@ -1338,7 +1488,7 @@ export function HomeScreen({
                   )}
                   <button
                     type="button"
-                    className="danger"
+                    className={menuDangerClass}
                     onClick={() => {
                       deleteProject(menuProject);
                       setHomeMenu(null);
@@ -1372,7 +1522,7 @@ export function HomeScreen({
               </button>
               <button
                 type="button"
-                className="danger"
+                className={menuDangerClass}
                 onClick={() => {
                   setDialog({ type: "workspace-delete", folder: menuWorkspace });
                   setHomeMenu(null);
@@ -1416,21 +1566,26 @@ export function HomeScreen({
         </div>
       )}
       {moveDialog && (
-        <div className="project-dialog-backdrop">
-          <div className="project-dialog" role="dialog" aria-modal="true">
-            <span className="eyebrow">Workspace</span>
+        <div className={projectDialogBackdropClass}>
+          <div className={projectDialogClass} role="dialog" aria-modal="true">
+            <span className={eyebrowClass}>Workspace</span>
             <h2>
               {moveDialog.projectIds.length === 1
                 ? `Move “${projects.find((project) => project.id === moveDialog.projectIds[0])?.name ?? "project"}”`
                 : `Move ${moveDialog.projectIds.length} projects`}
             </h2>
-            <div className="move-dialog-list">
-              <label className={`move-option ${moveTarget === "" ? "selected" : ""}`}>
+            <div className="my-3 mb-[18px] grid max-h-[260px] gap-1.5 overflow-y-auto">
+              <label
+                className={`${moveOptionClass} ${moveTarget === "" ? moveOptionSelectedClass : moveOptionIdleClass}`}
+              >
                 <input type="radio" name="move-target" checked={moveTarget === ""} onChange={() => setMoveTarget("")} />
                 <span>No workspace (root)</span>
               </label>
               {workspaceState.folders.map((folder) => (
-                <label key={folder.id} className={`move-option ${moveTarget === folder.id ? "selected" : ""}`}>
+                <label
+                  key={folder.id}
+                  className={`${moveOptionClass} ${moveTarget === folder.id ? moveOptionSelectedClass : moveOptionIdleClass}`}
+                >
                   <input
                     type="radio"
                     name="move-target"
@@ -1441,7 +1596,9 @@ export function HomeScreen({
                   <span>{folder.name}</span>
                 </label>
               ))}
-              <label className={`move-option ${moveTarget === "__new__" ? "selected" : ""}`}>
+              <label
+                className={`${moveOptionClass} ${moveTarget === "__new__" ? moveOptionSelectedClass : moveOptionIdleClass}`}
+              >
                 <input
                   type="radio"
                   name="move-target"
@@ -1454,7 +1611,7 @@ export function HomeScreen({
               {moveTarget === "__new__" && (
                 <input
                   ref={moveNewInputRef}
-                  className="move-new-input"
+                  className="mt-0.5 w-full rounded-[3px] border border-[#a8cdd2] bg-[#fbfdfd] px-2.5 py-[9px] text-[12px] text-[#314e58] outline-none"
                   placeholder="Workspace name"
                   value={moveNewName}
                   onChange={(event) => setMoveNewName(event.target.value)}
@@ -1462,13 +1619,13 @@ export function HomeScreen({
                 />
               )}
             </div>
-            <div className="project-dialog-actions">
-              <button type="button" onClick={() => setMoveDialog(null)}>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={dialogButtonClass} onClick={() => setMoveDialog(null)}>
                 Cancel
               </button>
               <button
                 type="button"
-                className="primary"
+                className={primaryButtonClass}
                 disabled={moveTarget === "__new__" && !moveNewName.trim()}
                 onClick={submitMove}
               >
@@ -1479,9 +1636,9 @@ export function HomeScreen({
         </div>
       )}
       {dialog && (
-        <div className="project-dialog-backdrop">
-          <div className="project-dialog" role="dialog" aria-modal="true">
-            <span className="eyebrow">{dialogEyebrow}</span>
+        <div className={projectDialogBackdropClass}>
+          <div className={projectDialogClass} role="dialog" aria-modal="true">
+            <span className={eyebrowClass}>{dialogEyebrow}</span>
             <h2>{dialogHeading}</h2>
             {dialogHasInput ? (
               <input
@@ -1493,11 +1650,15 @@ export function HomeScreen({
             ) : (
               <p>{dialogBody}</p>
             )}
-            <div className="project-dialog-actions">
-              <button type="button" onClick={closeDialog}>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={dialogButtonClass} onClick={closeDialog}>
                 Cancel
               </button>
-              <button type="button" className={dialogDanger ? "danger" : "primary"} onClick={submitDialog}>
+              <button
+                type="button"
+                className={dialogDanger ? dangerButtonClass : primaryButtonClass}
+                onClick={submitDialog}
+              >
                 {dialogConfirm}
               </button>
             </div>

@@ -36,6 +36,19 @@ type LivePresentationProps = PresentationDependencies & {
 
 type PresentationTool = "laser" | "pencil" | "highlighter" | "eraser";
 
+const authLoadingClass = "grid h-screen w-full place-items-center bg-canvas-2 text-center text-[16px] text-[#55727a]";
+const presentationMissingClass = "grid h-screen w-screen place-items-center text-[14px] text-[#60777e]";
+const presentationToolButtonClass =
+  "inline-flex cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-control border text-[12px] font-semibold tracking-[-0.1px] transition-[background,color,border-color] duration-150 hover:border-[#b9dce1] hover:bg-[#edf7f8] hover:text-[#176b7d] focus-visible:border-[#6fb9c6] focus-visible:shadow-[0_0_0_2px_rgb(111_185_198_/_30%)] focus-visible:outline-none [&_svg]:size-[15px] [&_svg]:shrink-0";
+const presentationToolButtonSizeClass =
+  "min-h-[38px] px-[11px] border-transparent text-[#a9c6cc] max-[700px]:w-full max-[700px]:min-h-[42px] max-[700px]:px-2";
+const presentationToolActiveClass =
+  "border-[#4f8fa0] bg-[#2c6b7c] text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_14%),0_2px_8px_rgb(0_0_0_/_18%)]";
+const presentationFieldClass =
+  "inline-flex items-center gap-[7px] px-[10px] text-[10px] font-semibold uppercase tracking-[0.5px] text-[#a9c6cc] bg-[#1b3944] border border-[#2d4f5b] rounded-control has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[#b8edf3] has-[input:focus-visible]:shadow-[0_0_0_4px_rgb(111_185_198_/_30%)]";
+const presentationFieldSizeClass =
+  "ml-[3px] min-h-[38px] max-[700px]:ml-0 max-[700px]:min-h-[42px] max-[700px]:w-full max-[700px]:px-2";
+
 function isTextControl(target: EventTarget | null) {
   return target !== null && "tagName" in target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
 }
@@ -440,25 +453,47 @@ export function PresentationView({
   };
   const presentationNodes = nodes;
   return (
-    <main className="presentation-shell">
+    <main className="flex h-screen min-h-dvh w-screen min-w-0 flex-col overflow-hidden bg-surface-3">
       {showToolbar && (
-        <header className={`presentation-toolbar ${toolbarCollapsed ? "collapsed" : ""}`}>
-          <div className="presentation-brand">
+        <header
+          className={`relative z-30 flex min-h-[60px] flex-wrap items-center justify-between gap-4 border-b border-[#2b4b57] bg-[linear-gradient(180deg,#1a3743,#152d38)] pt-[max(10px,env(safe-area-inset-top))] pr-[max(18px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[max(18px,env(safe-area-inset-left))] text-[#dcecef] shadow-[0_4px_18px_rgb(10_30_38_/_30%)] max-[700px]:block max-[700px]:pt-[max(8px,env(safe-area-inset-top))] max-[700px]:pr-[max(8px,env(safe-area-inset-right))] max-[700px]:pb-[max(8px,env(safe-area-inset-bottom))] max-[700px]:pl-[max(8px,env(safe-area-inset-left))] ${
+            toolbarCollapsed
+              ? "h-0 min-h-0 border-0 p-0 shadow-none max-[700px]:h-0 max-[700px]:pt-0 max-[700px]:pr-0 max-[700px]:pb-0 max-[700px]:pl-0"
+              : ""
+          }`}
+        >
+          <div
+            className={`flex min-w-0 flex-[1_1_180px] items-center gap-2.5 text-[#8fc4cc] max-[700px]:min-h-[34px] max-[700px]:px-1 max-[700px]:pt-0 max-[700px]:pb-[7px] ${
+              toolbarCollapsed ? "hidden" : ""
+            }`}
+          >
             <PresentationIcon size={17} />
-            <strong>{project.name}</strong>
+            <strong className="max-w-[34vw] truncate text-[14px] font-bold tracking-[-0.2px] text-[#eaf5f6] max-[700px]:max-w-[72vw] max-[700px]:text-[13px]">
+              {project.name}
+            </strong>
           </div>
-          <div className="presentation-tools">
+          <div
+            className={`flex min-w-0 flex-[1_1_560px] flex-wrap items-center justify-end gap-1.5 [&_svg]:size-[15px] [&_svg]:shrink-0 ${
+              toolbarCollapsed
+                ? "absolute top-0 right-3 max-[700px]:block max-[700px]:w-auto"
+                : "max-[700px]:grid max-[700px]:w-full max-[700px]:grid-cols-2 max-[700px]:gap-1.5"
+            }`}
+          >
             <button
               type="button"
-              className={tool === "laser" ? "active laser-tool" : ""}
+              className={`${presentationToolButtonClass} ${presentationToolButtonSizeClass} ${
+                tool === "laser" ? presentationToolActiveClass : ""
+              } ${toolbarCollapsed ? "hidden" : ""}`}
               onClick={() => setTool("laser")}
               title="Red laser pointer (L)"
             >
-              <span className="laser-tool-dot" /> Laser
+              <span className="size-[9px] rounded-full bg-[#f04d52] shadow-[0_0_0_3px_rgb(240_77_82_/_20%)]" /> Laser
             </button>
             <button
               type="button"
-              className={tool === "pencil" ? "active" : ""}
+              className={`${presentationToolButtonClass} ${presentationToolButtonSizeClass} ${
+                tool === "pencil" ? presentationToolActiveClass : ""
+              } ${toolbarCollapsed ? "hidden" : ""}`}
               onClick={() => setTool("pencil")}
               title="Pencil (P)"
             >
@@ -466,7 +501,9 @@ export function PresentationView({
             </button>
             <button
               type="button"
-              className={tool === "highlighter" ? "active" : ""}
+              className={`${presentationToolButtonClass} ${presentationToolButtonSizeClass} ${
+                tool === "highlighter" ? presentationToolActiveClass : ""
+              } ${toolbarCollapsed ? "hidden" : ""}`}
               onClick={() => setTool("highlighter")}
               title="Highlighter (H)"
             >
@@ -474,17 +511,24 @@ export function PresentationView({
             </button>
             <button
               type="button"
-              className={tool === "eraser" ? "active" : ""}
+              className={`${presentationToolButtonClass} ${presentationToolButtonSizeClass} ${
+                tool === "eraser" ? presentationToolActiveClass : ""
+              } ${toolbarCollapsed ? "hidden" : ""}`}
               onClick={() => setTool("eraser")}
               title="Eraser (E)"
             >
               <Eraser size={15} /> Eraser
             </button>
-            <span className="presentation-divider" />
-            <label className="presentation-color">
+            <span
+              className={`mx-[3px] h-[22px] w-px bg-[#31525f] max-[700px]:hidden ${toolbarCollapsed ? "hidden" : ""}`}
+            />
+            <label
+              className={`${presentationFieldClass} ${presentationFieldSizeClass} ${toolbarCollapsed ? "hidden" : ""}`}
+            >
               Color{" "}
               <input
                 type="color"
+                className="h-5 w-6 cursor-pointer rounded-[4px] border border-[#4a7c8a] bg-[#244b57] p-0 focus-visible:shadow-[0_0_0_4px_rgb(111_185_198_/_30%)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8edf3] disabled:cursor-not-allowed disabled:opacity-40"
                 value={tool === "highlighter" ? highlighterColor : pencilColor}
                 disabled={tool === "laser" || tool === "eraser"}
                 onChange={(event) =>
@@ -492,27 +536,43 @@ export function PresentationView({
                 }
               />
             </label>
-            <label className="presentation-thickness">
+            <label
+              className={`${presentationFieldClass} ${presentationFieldSizeClass} max-[700px]:col-span-full ${
+                toolbarCollapsed ? "hidden" : ""
+              }`}
+            >
               Size{" "}
               <input
                 type="range"
+                className="w-[76px] cursor-pointer accent-[#6fb9c6] focus-visible:shadow-[0_0_0_4px_rgb(111_185_198_/_30%)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b8edf3]"
                 min="1"
                 max="16"
                 value={inkSize}
                 onChange={(event) => setInkSize(+event.target.value)}
               />
-              <b>{inkSize}px</b>
-              <small>[ ]</small>
+              <b className="min-w-[30px] font-mono text-[10px] tracking-normal text-[#eaf5f6] normal-case">
+                {inkSize}px
+              </b>
+              <small className="font-mono text-[9px] text-[#7fa4ad]">[ ]</small>
             </label>
-            <button type="button" onClick={clearAnnotations} title="Clear annotations">
+            <button
+              type="button"
+              className={`${presentationToolButtonClass} ${presentationToolButtonSizeClass} ${toolbarCollapsed ? "hidden" : ""}`}
+              onClick={clearAnnotations}
+              title="Clear annotations"
+            >
               <Eraser size={15} /> Clear
             </button>
             {showExit && (
               <>
-                <span className="presentation-divider" />
+                <span
+                  className={`mx-[3px] h-[22px] w-px bg-[#31525f] max-[700px]:hidden ${toolbarCollapsed ? "hidden" : ""}`}
+                />
                 <button
                   type="button"
-                  className="presentation-exit"
+                  className={`${presentationToolButtonClass} ml-0.5 min-h-[38px] px-[11px] text-[#ffc2c2] max-[700px]:col-span-full max-[700px]:min-h-[42px] max-[700px]:w-full max-[700px]:px-2 ${
+                    toolbarCollapsed ? "hidden" : ""
+                  }`}
                   onClick={() => window.close()}
                   title="Close presentation"
                 >
@@ -522,7 +582,11 @@ export function PresentationView({
             )}
             <button
               type="button"
-              className="presentation-collapse"
+              className={`${presentationToolButtonClass} ml-[3px] w-[30px] min-w-[30px] px-0 max-[700px]:absolute max-[700px]:right-2 max-[700px]:w-[40px] ${
+                toolbarCollapsed
+                  ? "min-h-[28px] rounded-t-none rounded-b-control border-t-0 border-[#2b4b57] bg-[#1a3743] text-[#dcecef] max-[700px]:top-0"
+                  : "min-h-[38px] text-[#a9c6cc] max-[700px]:top-2 max-[700px]:min-h-[36px]"
+              }`}
               onClick={() => setToolbarCollapsed((collapsed) => !collapsed)}
               title={toolbarCollapsed ? "Expand toolbar" : "Collapse toolbar"}
             >
@@ -532,7 +596,7 @@ export function PresentationView({
         </header>
       )}
       <section
-        className="presentation-stage"
+        className="relative min-h-0 min-w-0 flex-1 touch-none overflow-hidden"
         ref={surface}
         onPointerMove={showToolbar && tool === "laser" ? onPointerMove : undefined}
         onPointerLeave={() => {
@@ -562,7 +626,7 @@ export function PresentationView({
         >
           <Background gap={20} size={2} color="#d7e2e4" />
           <MiniMap
-            className="presentation-minimap"
+            className="right-[18px]! bottom-[18px]!"
             pannable
             zoomable
             nodeColor={(node) => (typeof node.data.fill === "string" ? node.data.fill : "#e2e2e2")}
@@ -581,7 +645,13 @@ export function PresentationView({
             </p>
             <canvas
               ref={drawing}
-              className={`presentation-ink ${spaceHeld ? "space-held" : tool === "laser" ? "laser-active" : "drawing"}`}
+              className={`pointer-events-none absolute inset-0 z-20 size-full ${
+                spaceHeld
+                  ? "cursor-grab"
+                  : tool === "laser"
+                    ? "pointer-events-auto cursor-default"
+                    : "pointer-events-auto cursor-crosshair"
+              }`}
               role="img"
               aria-label={`Presentation drawing canvas. Active tool: ${tool}.`}
               aria-describedby="presentation-canvas-status"
@@ -600,14 +670,14 @@ export function PresentationView({
             />
             <canvas
               ref={laserTrail}
-              className="presentation-laser-trail"
+              className="pointer-events-none absolute inset-0 z-19 size-full opacity-100 transition-opacity duration-300 ease-out"
               role="img"
               aria-label="Laser pointer trail canvas."
               aria-describedby="presentation-canvas-status"
             />
             <div
               ref={laser}
-              className="presentation-laser"
+              className="pointer-events-none fixed z-1000 rounded-full border-2 border-white bg-[#ee3d45] opacity-0 shadow-[0_0_0_3px_rgb(238_61_69/0.28),0_0_20px_6px_rgb(238_61_69/0.7)] transition-[opacity,width,height] duration-100"
               style={{ width: laserMarkerSize, height: laserMarkerSize }}
             />
           </>
@@ -651,13 +721,13 @@ export function LivePresentationView({ shareId, projectFromViewPayload, ...depen
   }, [shareId, projectFromViewPayload]);
   if (status === "loading") {
     return (
-      <div className="auth-loading">
+      <div className={authLoadingClass}>
         <span>Loading presentation…</span>
       </div>
     );
   }
   if (status === "missing" || !project) {
-    return <div className="presentation-missing">This presentation link is not available.</div>;
+    return <div className={presentationMissingClass}>This presentation link is not available.</div>;
   }
   return (
     <ReactFlowProvider>

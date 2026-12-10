@@ -1,0 +1,325 @@
+@import "tailwindcss";
+@import "./fonts.css";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-sans: "Google Sans", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-ink: #17313d;
+  --color-ink-2: #294650;
+  --color-ink-3: #314e58;
+  --color-muted: #5f737a;
+  --color-muted-2: #64777f;
+  --color-muted-3: #71858c;
+  --color-line: #d2e0e2;
+  --color-line-2: #d5e1e3;
+  --color-line-3: #dce5e7;
+  --color-brand: #176b7d;
+  --color-brand-2: #17677a;
+  --color-brand-deep: #00546d;
+  --color-brand-soft: #edf7f8;
+  --color-brand-muted: #7db8c2;
+  --color-brand-ring: #4a9db3;
+  --color-canvas: #f6f8f8;
+  --color-canvas-2: #f5f7f7;
+  --color-surface: #fff;
+  --color-surface-2: #fbfdfd;
+  --color-surface-3: #f7fafb;
+  --color-danger: #b34d4d;
+  --color-danger-hover: #933e3e;
+  --color-danger-line: #edc5c5;
+
+  --radius-control: 6px;
+
+  --animate-assistant-pulse: assistant-pulse 1.4s ease-in-out infinite;
+  --animate-import-spin: import-spin 0.9s linear infinite;
+  --animate-icon-store-spin: icon-store-spin 0.9s linear infinite;
+  --animate-export-spin: export-spin 0.8s linear infinite;
+}
+
+@keyframes assistant-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes icon-store-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes export-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@layer base {
+  :root {
+    font-family: "Google Sans", sans-serif;
+    color: #17313d;
+    background: #f6f8f8;
+    font-synthesis: none;
+    --control-radius: 6px;
+    --control-border: #d2e0e2;
+    --control-border-hover: #7db8c2;
+    --control-focus-ring: 0 0 0 2px rgb(74 157 179 / 22%);
+    --control-transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    --button-radius: 6px;
+    --button-font-family: "Google Sans", sans-serif;
+    --button-font-size: 12px;
+    --button-font-style: normal;
+    --button-font-weight: 600;
+    --button-hover-background: #edf7f8;
+    --button-hover-border: #b9dce1;
+    --button-hover-color: #176b7d;
+    --button-primary-background: #176b7d;
+    --button-primary-hover-background: #0f596a;
+    --button-danger-background: #b34d4d;
+    --button-danger-hover-background: #933e3e;
+  }
+
+  * {
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: #8dbac2 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #8dbac2;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #4d93a1;
+    background-clip: padding-box;
+  }
+
+  body {
+    margin: 0;
+    min-width: 1100px;
+    overflow: hidden;
+  }
+
+  body:has(.auth-shell),
+  body:has(.app-error),
+  body:has(.root-entry),
+  body:has(.profile-page),
+  body:has(.presentation-shell) {
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  body:has(.presentation-shell) {
+    overflow: hidden;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    border-radius: var(--control-radius);
+    font-weight: 600;
+    transition: var(--control-transition);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  button:focus-visible {
+    outline: 2px solid rgb(74 157 179 / 55%);
+    outline-offset: 1px;
+  }
+
+  h2 {
+    margin: 0;
+    color: #193c48;
+    font-size: 18px;
+    letter-spacing: -0.6px;
+  }
+}
+
+@layer components {
+  /* Third-party widget styling that depends on DOM structure React Flow owns. */
+  .react-flow__controls {
+    overflow: hidden;
+    border-radius: var(--control-radius);
+    left: 16px;
+    bottom: 15px;
+    box-shadow: 0 3px 12px rgb(31 57 65 / 8%);
+  }
+
+  .react-flow__controls button {
+    background: #fff;
+    border-color: #dce7e8;
+    border-radius: 0;
+  }
+
+  .react-flow__handle {
+    width: 8px;
+    height: 8px;
+    border: 1px solid #fff;
+    background: #2d8ba0;
+    opacity: 0;
+  }
+
+  .react-flow__edgelabel-renderer {
+    z-index: 1000;
+    pointer-events: none;
+  }
+
+  .react-flow__minimap {
+    right: 14px;
+    bottom: 14px;
+    border: 1px solid #d4e0e2;
+    box-shadow: 0 3px 12px rgb(31 57 65 / 5%);
+  }
+
+  .react-flow__pane {
+    cursor: default;
+  }
+
+  .react-flow__pane.dragging {
+    cursor: grabbing;
+  }
+
+  .react-flow__node {
+    cursor: default;
+    overflow: visible;
+  }
+
+  .react-flow__edge path {
+    cursor: pointer;
+  }
+
+  .presentation-flow {
+    width: 100%;
+    height: 100%;
+  }
+
+  .presentation-flow .node-copy {
+    pointer-events: none;
+  }
+
+  .presentation-flow .react-flow__handle {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .presentation-flow .react-flow__edges {
+    z-index: 1;
+  }
+
+  /* Leave the nodes layer without its own stacking context so frame nodes (z-index 0)
+     stay under the edges while shapes (z-index 2) stay on top, matching the editor. */
+  .presentation-flow .react-flow__nodes {
+    z-index: auto;
+  }
+
+  .presentation-flow .react-flow__edgelabel-renderer {
+    z-index: 5;
+  }
+
+  .presentation-flow .react-flow__minimap {
+    right: 18px;
+    bottom: 18px;
+  }
+
+  .canvas-stage.exporting .react-flow__background,
+  .canvas-stage.exporting .react-flow__controls,
+  .canvas-stage.exporting .react-flow__minimap,
+  .canvas-stage.exporting .react-flow__panel,
+  .canvas-stage.exporting .selection-toolbar,
+  .canvas-stage.exporting .panel-reopen,
+  .canvas-stage.exporting .canvas-history,
+  .canvas-stage.exporting .shape-context-menu,
+  .canvas-stage.exporting .react-flow__selection,
+  .canvas-stage.exporting .react-flow__nodesselection-rect,
+  .canvas-stage.exporting .react-flow__resize-control {
+    display: none;
+  }
+
+  .canvas-stage.exporting .diagram-node.is-selected {
+    box-shadow: none;
+  }
+
+  .diagram-node:hover .react-flow__handle,
+  .diagram-node.is-selected .react-flow__handle {
+    opacity: 1;
+  }
+
+  .diagram-node.diamond .react-flow__handle {
+    z-index: 2;
+  }
+
+  .canvas-stage.exporting .react-flow__node .react-flow__handle {
+    opacity: 0;
+  }
+
+  .canvas-stage.exporting .react-flow {
+    width: 100%;
+    height: 100%;
+  }
+
+  body.panel-resizing,
+  body.panel-resizing * {
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Classes set imperatively from JavaScript, so utilities cannot be applied inline. */
+  .layers-float-host {
+    position: static;
+    z-index: auto;
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    margin-top: 0;
+    pointer-events: auto;
+  }
+
+  .code-node-highlight {
+    background: rgb(28 141 165 / 14%);
+    border-left: 3px solid #1c8da5;
+  }
+}

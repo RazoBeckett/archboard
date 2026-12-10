@@ -80,7 +80,7 @@ function LabelEditor({
   return (
     <textarea
       ref={input}
-      className={`${className} label-editor-input nodrag nopan nowheel`}
+      className={`${className} nodrag nopan nowheel box-border block min-h-[1.4em] w-full cursor-text resize-none border-0 bg-transparent p-0 [text-align:inherit] wrap-anywhere whitespace-pre-wrap text-inherit outline-0 [font:inherit] focus:outline-2 focus:outline-offset-2 focus:outline-[rgb(28_141_165/0.7)]`}
       style={style}
       aria-label={label}
       value={draft}
@@ -130,7 +130,7 @@ export function NodeLabelEditor({
 }) {
   if (!editing) {
     return (
-      <div className={`${className} label-editor-display`} style={style}>
+      <div className={`${className} min-w-0`} style={style}>
         {html ? <RichLabel html={value} fullHtml /> : value}
       </div>
     );
@@ -203,7 +203,9 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   }
   return (
     <div
-      className={`diagram-node ${data.kind} ${data.kind === "image" ? "image-node" : ""} ${selected ? "is-selected" : ""}`}
+      className={`diagram-node relative flex h-full w-full items-center justify-center overflow-visible leading-[1.35] transition-shadow duration-[0.12s] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,0_3px_10px_rgba(27,89,103,0.14)] ${
+        data.kind === "line" ? "min-h-[24px] min-w-[60px]" : data.kind === "image" ? "gap-2.5" : ""
+      } ${selected ? "is-selected" : ""}`}
       style={{
         background:
           data.kind === "text" || data.kind === "line" || data.kind === "diamond"
@@ -251,9 +253,9 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
       }}
     >
       {data.kind === "line" && (
-        <div className="line-face" aria-hidden="true">
+        <div className="pointer-events-none absolute inset-0 z-0 size-full overflow-visible" aria-hidden="true">
           <span
-            className="line-stroke"
+            className="absolute block h-0 -translate-y-1/2"
             style={{
               left: lineStart,
               right: lineWidth - lineEnd,
@@ -264,10 +266,16 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
             }}
           />
           {data.lineArrow !== "none" && (
-            <span className="line-arrow line-arrow-end" style={{ borderLeftColor: data.lineStroke }} />
+            <span
+              className="absolute top-1/2 h-0 w-0 -translate-y-1/2 border-t-[6px] border-b-[6px] border-l-12 border-t-transparent border-b-transparent"
+              style={{ borderLeftColor: data.lineStroke }}
+            />
           )}
           {data.lineArrow === "double" && (
-            <span className="line-arrow line-arrow-start" style={{ borderLeftColor: data.lineStroke }} />
+            <span
+              className="absolute top-1/2 left-0 h-0 w-0 -translate-y-1/2 rotate-180 border-t-[6px] border-b-[6px] border-l-12 border-t-transparent border-b-transparent"
+              style={{ borderLeftColor: data.lineStroke }}
+            />
           )}
         </div>
       )}
@@ -277,7 +285,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           html={data.lineLabelHtml ?? false}
           editing={editing}
           label={`Label for ${data.kind}`}
-          className="line-label-box node-copy"
+          className="node-copy relative z-1 w-max max-w-[90%] wrap-anywhere shadow-[0_1px_3px_rgb(34_76_87/0.08)]"
           style={{
             background: rgba(data.fill, data.fillOpacity),
             borderColor: rgba(data.border, data.borderOpacity),
@@ -303,7 +311,12 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         />
       )}
       {data.kind === "diamond" && (
-        <svg className="diamond-face" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <svg
+          className="pointer-events-none absolute inset-0 z-0 size-full overflow-visible"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
           <polygon
             points="50,1 99,50 50,99 1,50"
             fill={rgba(data.fill, data.fillOpacity)}
@@ -316,7 +329,13 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         </svg>
       )}
       {data.kind === "container" && data.borderWidth > 0 && (
-        <svg className="container-border" aria-hidden="true" width="100%" height="100%" preserveAspectRatio="none">
+        <svg
+          className="pointer-events-none absolute inset-0 overflow-visible"
+          aria-hidden="true"
+          width="100%"
+          height="100%"
+          preserveAspectRatio="none"
+        >
           <rect
             x={data.borderWidth / 2}
             y={data.borderWidth / 2}
@@ -332,7 +351,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
       )}
       {data.kind === "image" && (
         <div
-          className="image-media"
+          className="relative min-h-0 min-w-0 overflow-hidden"
           style={{
             flex: `0 0 ${data.imageSize ?? 42}%`,
             width: imageCentered ? `${data.imageSize ?? 42}%` : undefined,
@@ -342,6 +361,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           }}
         >
           <img
+            className="block size-full select-none"
             src={data.imageUrl}
             alt={data.label}
             draggable={false}
@@ -417,7 +437,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           html={data.html}
           editing={editing}
           label={`Label for ${data.kind}`}
-          className="node-copy"
+          className={`node-copy w-full wrap-anywhere outline-none ${data.kind === "image" ? "overflow-auto" : ""} ${data.kind === "diamond" ? "relative z-1" : ""}`}
           style={labelEditorStyle}
           onCommit={(value) => {
             snapshot();
@@ -540,10 +560,10 @@ export function SmartEdge({
           strokeDasharray: data?.dashed ? `${data.dash} ${data.gap}` : undefined,
         }}
       />
-      <path d={path} fill="none" stroke="transparent" strokeWidth={16} className="edge-hit-area" />
+      <path d={path} fill="none" stroke="transparent" strokeWidth={16} className="[pointer-events:stroke]" />
       {data?.arrow !== "none" && (
         <polygon
-          className="edge-arrow"
+          className="pointer-events-none"
           points="0,0 -10,-5 -10,5"
           transform={`translate(${lineTarget.x} ${lineTarget.y}) rotate(${endAngle})`}
           fill={data?.stroke}
@@ -553,7 +573,7 @@ export function SmartEdge({
       )}
       {data?.arrow === "double" && (
         <polygon
-          className="edge-arrow"
+          className="pointer-events-none"
           points="0,0 -10,-5 -10,5"
           transform={`translate(${lineSource.x} ${lineSource.y}) rotate(${startAngle + 180})`}
           fill={data?.stroke}
@@ -565,7 +585,7 @@ export function SmartEdge({
         <EdgeLabelRenderer>
           <button
             type="button"
-            className="edge-label nodrag nopan"
+            className="edge-label nodrag nopan [pointer-events:all] absolute z-1001 inline-block h-auto min-h-0 w-max max-w-none overflow-visible border border-[#c9d9dd] bg-white px-1.5 py-[3px] text-center font-sans text-[10px] wrap-normal whitespace-pre-wrap text-[#42606b]"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px) rotate(${labelAngle}deg)`,
               color: data?.labelColor ?? "#42606b",
@@ -598,7 +618,7 @@ export function SmartEdge({
             }}
           >
             <span
-              className="edge-label-text"
+              className="inline-block w-max max-w-none leading-[1.25] wrap-normal whitespace-pre-wrap"
               style={{
                 display: "inline-block",
                 width: "max-content",
