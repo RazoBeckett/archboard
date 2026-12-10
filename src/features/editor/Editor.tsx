@@ -2417,7 +2417,7 @@ export function Editor({
               <>
                 <button
                   type="button"
-                  className="inline-flex cursor-text items-center overflow-hidden border-r border-none border-r-[#e4eeef] bg-transparent px-3 py-[5px] text-left text-sm leading-none font-semibold tracking-[-0.2px] whitespace-nowrap text-ink-3 hover:border-transparent hover:bg-transparent"
+                  className="inline-flex cursor-text items-center overflow-hidden border-r border-none border-r-[#e4eeef] bg-transparent px-3 py-[5px] text-left text-sm leading-none font-semibold tracking-[-0.2px] whitespace-nowrap text-ink-3 hover:border-transparent"
                   onClick={() => setEditingName(true)}
                   title="Rename project"
                 >

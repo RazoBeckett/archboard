@@ -267,13 +267,13 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           />
           {data.lineArrow !== "none" && (
             <span
-              className="absolute top-1/2 size-0 -translate-y-1/2 border-y-[6px] border-l-12 border-t-transparent border-b-transparent"
+              className="absolute top-1/2 size-0 -translate-y-1/2 border-y-[6px] border-l-12 border-y-transparent"
               style={{ borderLeftColor: data.lineStroke }}
             />
           )}
           {data.lineArrow === "double" && (
             <span
-              className="absolute top-1/2 left-0 size-0 -translate-y-1/2 rotate-180 border-y-[6px] border-l-12 border-t-transparent border-b-transparent"
+              className="absolute top-1/2 left-0 size-0 -translate-y-1/2 rotate-180 border-y-[6px] border-l-12 border-y-transparent"
               style={{ borderLeftColor: data.lineStroke }}
             />
           )}

@@ -1929,7 +1929,7 @@ export function LayerView({
           {roots.map(renderLayer)}
           {edges.length > 0 && (
             <div className="relative mt-[5px] border-t border-[#e3eaeb] pt-[5px]">
-              <div className="flex w-full cursor-default items-center gap-[7px] rounded-[4px] px-1 py-1.5 pr-2 text-left text-[10px] text-[#5f747b] hover:bg-transparent hover:text-[#5f747b]">
+              <div className="flex w-full cursor-default items-center gap-[7px] rounded-[4px] px-1 py-1.5 pr-2 text-left text-[10px] text-[#5f747b] hover:bg-transparent">
                 <span className="inline-flex h-4 w-3 flex-[0_0_12px] cursor-pointer items-center justify-center text-[#8ca1a6] empty:invisible empty:cursor-default" />
                 <span className="inline-flex size-[18px] flex-[0_0_18px] items-center justify-center rounded-[4px] bg-[#fff7ed] text-[#ea580c] [&_svg]:block">
                   <Waypoints size={13} strokeWidth={2.1} />
