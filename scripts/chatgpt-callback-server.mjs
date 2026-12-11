@@ -135,7 +135,10 @@ export async function startChatGPTCallbackServer({ ports = CHATGPT_CALLBACK_PORT
       port,
       redirectUri: `http://${CHATGPT_CALLBACK_HOST}:${port}${CHATGPT_CALLBACK_PATH}`,
       readStatus: () => ({ available: true, redirectUri, callback }),
-      close: () => new Promise((resolve) => server.close(() => resolve())),
+      close: () =>
+        new Promise((resolve) => {
+          server.close(() => resolve());
+        }),
     };
   }
   return null;

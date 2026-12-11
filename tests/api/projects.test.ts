@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import * as db from "../../api/db.js";
+import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
+
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
 import handler from "../../api/projects.js";
+
+const db = await import("../../api/db.js");
 
 vi.mock("../../api/env.js", () => ({
   isDev: true,
@@ -11,7 +15,7 @@ vi.mock("../../api/env.js", () => ({
 }));
 
 vi.mock("node:sqlite", async (importOriginal) => {
-  const { DatabaseSync } = await importOriginal<typeof import("node:sqlite")>();
+  const { DatabaseSync } = await importOriginal<{ DatabaseSync: typeof NodeDatabaseSync }>();
   return {
     DatabaseSync: class extends DatabaseSync {
       constructor() {
@@ -37,7 +41,11 @@ function project(id: string, name = "Updated") {
 }
 
 async function post(body: ReturnType<typeof project>) {
-  const response = { statusCode: 0, setHeader: vi.fn(), end: vi.fn<(body?: string | Buffer) => void>() };
+  const response = {
+    statusCode: 0,
+    setHeader: vi.fn(),
+    end: vi.fn<(body?: string | Buffer) => void>(),
+  };
   await handler({ method: "POST", headers: {}, body }, response);
   const payload = response.end.mock.calls[0]?.[0];
   return { status: response.statusCode, body: JSON.parse(payload?.toString() ?? "null") };
@@ -58,12 +66,18 @@ async function projectOwnerAndName(id: string) {
 
 describe("POST project ownership", () => {
   it("updates a project under the same owner", async () => {
-    expect(await post(project("owned", "Original"))).toMatchObject({ status: 200, body: { ok: true } });
+    expect(await post(project("owned", "Original"))).toMatchObject({
+      status: 200,
+      body: { ok: true },
+    });
     expect(await post(project("owned"))).toMatchObject({
       status: 200,
       body: { ok: true, project: { name: "Updated" } },
     });
-    expect(await projectOwnerAndName("owned")).toEqual({ user_id: "current-account", name: "Updated" });
+    expect(await projectOwnerAndName("owned")).toEqual({
+      user_id: "current-account",
+      name: "Updated",
+    });
   });
 
   it("returns not found when another account already owns the ID", async () => {
@@ -72,7 +86,10 @@ describe("POST project ownership", () => {
       status: 404,
       body: { ok: false, error: "Project not found." },
     });
-    expect(await projectOwnerAndName("foreign")).toEqual({ user_id: "other-account", name: "Original" });
+    expect(await projectOwnerAndName("foreign")).toEqual({
+      user_id: "other-account",
+      name: "Original",
+    });
   });
 
   it("cannot overwrite a different owner inserted after the ownership lookup", async () => {
@@ -83,7 +100,13 @@ describe("POST project ownership", () => {
       return result;
     });
 
-    expect(await post(project("race"))).toEqual({ status: 404, body: { ok: false, error: "Project not found." } });
-    expect(await projectOwnerAndName("race")).toEqual({ user_id: "other-account", name: "Original" });
+    expect(await post(project("race"))).toEqual({
+      status: 404,
+      body: { ok: false, error: "Project not found." },
+    });
+    expect(await projectOwnerAndName("race")).toEqual({
+      user_id: "other-account",
+      name: "Original",
+    });
   });
 });

@@ -1,40 +1,36 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+
+import { z } from "zod";
+
+import type { Metadata } from "../src/lib/validation.js";
+import { metadataSchema } from "../src/lib/validation.js";
 import { isDev } from "./env.js";
 import { ensureSchema } from "./schema.js";
 
-type Row = Record<string, unknown>;
-type InArgs = unknown[];
+type Row = Metadata;
+type InArgs = Array<unknown>;
 
 interface DbResult {
-  rows: Row[];
-  columns: string[];
-  columnTypes: string[];
+  rows: Array<Row>;
+  columns: Array<string>;
+  columnTypes: Array<string>;
   rowsAffected: number;
   rowsRead: number;
   rowsWritten: number;
   queryDurationMs: number;
 }
 
-interface TursoLike {
-  batch(statements: { sql: string; args?: InArgs }[], options?: { mode?: string }): Promise<DbResult[]>;
-}
-
-interface SqliteLike {
-  exec(sql: string): void;
-  prepare(sql: string): {
-    all(...args: unknown[]): Row[];
-    run(...args: unknown[]): { changes?: number };
-  };
-}
-
-let tursoClient: TursoLike | undefined;
-let sqliteDb: SqliteLike | undefined;
+let tursoClient: Connection | undefined;
+let sqliteDb: DatabaseSync | undefined;
 let schemaPromise: Promise<void> | undefined;
 let localEnvLoaded = false;
 
 function loadLocalEnvFallback() {
-  if (localEnvLoaded) return;
+  if (localEnvLoaded) {
+    return;
+  }
   localEnvLoaded = true;
 
   try {
@@ -43,7 +39,9 @@ function loadLocalEnvFallback() {
       const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
       const key = match?.[1];
       let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) continue;
+      if (!key || value === undefined || process.env[key]) {
+        continue;
+      }
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
         value = value.slice(1, -1);
       }
@@ -57,21 +55,24 @@ function loadLocalEnvFallback() {
 function requiredEnv(name: string) {
   loadLocalEnvFallback();
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is not configured.`);
+  if (!value) {
+    throw new Error(`${name} is not configured.`);
+  }
   return value;
 }
 
 // ---- Turso (production) ----
-import { type Connection, connect } from "@tursodatabase/serverless";
+import type { Connection } from "@tursodatabase/serverless";
+import { connect } from "@tursodatabase/serverless";
 
 async function getTursoDb() {
   if (!tursoClient) {
     tursoClient = connect({
       url: requiredEnv("TURSO_DATABASE_URL"),
       authToken: requiredEnv("TURSO_AUTH_TOKEN"),
-    }) as unknown as TursoLike;
+    });
   }
-  schemaPromise ??= ensureSchema(tursoClient as unknown as Connection).catch((error) => {
+  schemaPromise ??= ensureSchema(tursoClient).catch((error: unknown) => {
     schemaPromise = undefined;
     throw error;
   });
@@ -85,13 +86,13 @@ async function getSqliteDb() {
     const sqlite = await import("node:sqlite");
     const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
     const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
-    await ensureSqliteSchema(db as unknown as SqliteLike);
-    sqliteDb = db as unknown as SqliteLike;
+    await ensureSqliteSchema(db);
+    sqliteDb = db;
   }
   return sqliteDb;
 }
 
-async function ensureSqliteSchema(db: SqliteLike) {
+async function ensureSqliteSchema(db: DatabaseSync) {
   const statements = [
     `CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -147,7 +148,9 @@ async function ensureSqliteSchema(db: SqliteLike) {
 }
 
 export async function getDb() {
-  if (isDev) return getSqliteDb();
+  if (isDev) {
+    return getSqliteDb();
+  }
   return getTursoDb();
 }
 
@@ -155,7 +158,9 @@ export async function execute(sql: string, args: InArgs = []): Promise<DbResult>
   if (isDev) {
     const db = await getSqliteDb();
     const stmt = db.prepare(sql);
-    const normalizedArgs = args.map((value) => value as string | number | bigint | Uint8Array | null);
+    const normalizedArgs = z
+      .array(z.union([z.string(), z.number(), z.bigint(), z.instanceof(Uint8Array), z.null()]))
+      .parse(args);
     const isWrite = /^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim());
     const writeResult = isWrite ? stmt.run(...normalizedArgs) : undefined;
     const rows = isWrite ? [] : stmt.all(...normalizedArgs);
@@ -163,20 +168,38 @@ export async function execute(sql: string, args: InArgs = []): Promise<DbResult>
       rows,
       columns: [],
       columnTypes: [],
-      rowsAffected: writeResult?.changes ?? rows.length,
+      rowsAffected: Number(writeResult?.changes ?? rows.length),
       rowsRead: rows.length,
       rowsWritten: 0,
       queryDurationMs: 0,
     };
   }
-  const [result] = await (await getTursoDb()).batch([{ sql, args }]);
-  return result as DbResult;
+  const results: unknown = await (await getTursoDb()).batch([{ sql, args }]);
+  return (
+    z
+      .array(
+        z.object({
+          rows: z.array(metadataSchema),
+          columns: z.array(z.string()),
+          columnTypes: z.array(z.string()),
+          rowsAffected: z.number(),
+          rowsRead: z.number().optional().default(0),
+          rowsWritten: z.number().optional().default(0),
+          queryDurationMs: z.number().optional().default(0),
+        }),
+      )
+      .min(1)
+      .parse(results)[0] ??
+    (() => {
+      throw new Error("Database returned no result.");
+    })()
+  );
 }
 
-export function row<T extends Record<string, unknown>>(value: Row | undefined): T | undefined {
-  return value as T | undefined;
+export function row<T>(schema: z.ZodType<T>, value: Row | undefined): T | undefined {
+  return value === undefined ? undefined : schema.parse(value);
 }
 
-export function rows<T extends Record<string, unknown>>(values: Row[]): T[] {
-  return values as unknown as T[];
+export function rows<T>(schema: z.ZodType<T>, values: Array<Row>): Array<T> {
+  return values.map((value) => schema.parse(value));
 }

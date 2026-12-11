@@ -1,15 +1,19 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+
+import { isError, isRecord, metadataSchema } from "../src/lib/validation.js";
 import { isValidAuthToken } from "./auth-tokens.js";
 import { isDev } from "./env.js";
+import type { RequestStream } from "./request-stream.js";
+import { requestChunks } from "./request-stream.js";
 
-type HeaderValue = string | string[] | undefined;
-type ApiRequest = {
-  method?: string;
-  url?: string;
+type HeaderValue = string | Array<string> | undefined;
+type ApiRequest = RequestStream & {
+  method?: string | undefined;
+  url?: string | undefined;
   headers: Record<string, HeaderValue>;
   body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | Array<string> | undefined>;
 };
 type ApiResponse = {
   statusCode: number;
@@ -33,8 +37,12 @@ function header(req: ApiRequest, name: string) {
 
 function queryValue(req: ApiRequest, name: string) {
   const fromQuery = req.query?.[name];
-  if (Array.isArray(fromQuery)) return fromQuery[0] ?? "";
-  if (typeof fromQuery === "string") return fromQuery;
+  if (Array.isArray(fromQuery)) {
+    return fromQuery[0] ?? "";
+  }
+  if (typeof fromQuery === "string") {
+    return fromQuery;
+  }
   try {
     return new URL(req.url ?? "/", "https://archboard.local").searchParams.get(name) ?? "";
   } catch {
@@ -69,22 +77,37 @@ function sendHtml(res: ApiResponse, status: number, html: string) {
 }
 
 async function readBody(req: ApiRequest): Promise<Buffer> {
-  if (Buffer.isBuffer(req.body)) return req.body;
-  if (typeof req.body === "string") return Buffer.from(req.body);
-  if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body));
-  const chunks: Buffer[] = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>)
+  if (Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === "string") {
+    return Buffer.from(req.body);
+  }
+  if (req.body && typeof req.body === "object") {
+    return Buffer.from(JSON.stringify(req.body));
+  }
+  const chunks: Array<Buffer> = [];
+  for await (const chunk of requestChunks(req)) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
   return Buffer.concat(chunks);
 }
 
 function parsePresentation(value: unknown, present: boolean) {
-  if (!present) return false;
-  if (typeof value === "boolean") return value;
+  if (!present) {
+    return false;
+  }
+  if (typeof value === "boolean") {
+    return value;
+  }
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
-    if (normalized === "true") return true;
-    if (normalized === "false") return false;
+    if (normalized === "true") {
+      return true;
+    }
+    if (normalized === "false") {
+      return false;
+    }
   }
   throw new Error("presentation must be true or false.");
 }
@@ -101,28 +124,33 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
     const fileValue = form.get("file") ?? form.get("json") ?? form.get("diagram_file") ?? form.get("json_file");
     let diagramText = "";
     let fileName = "";
-    if (typeof fileValue === "string") diagramText = fileValue;
-    else if (fileValue && typeof fileValue === "object" && "text" in fileValue) {
+    if (typeof fileValue === "string") {
+      diagramText = fileValue;
+    } else if (fileValue && typeof fileValue === "object" && "text" in fileValue) {
       fileName = "name" in fileValue && typeof fileValue.name === "string" ? fileValue.name : "";
       diagramText = await fileValue.text();
     }
     if (!diagramText) {
       const diagramField = form.get("diagram");
-      if (typeof diagramField === "string") diagramText = diagramField;
+      if (typeof diagramField === "string") {
+        diagramText = diagramField;
+      }
     }
     const hasPresentation = form.has("presentation");
     return {
       token: String(form.get("auth_token") ?? ""),
-      diagram: diagramText ? (JSON.parse(diagramText) as unknown) : undefined,
+      diagram: diagramText ? JSON.parse(diagramText) : undefined,
       fileName,
       name: String(form.get("name") ?? ""),
       presentation: parsePresentation(hasPresentation ? form.get("presentation") : undefined, hasPresentation),
     };
   }
 
-  const parsed = JSON.parse(raw.toString("utf8")) as unknown;
-  if (!parsed || typeof parsed !== "object") throw new Error("Request body must contain a JSON diagram.");
-  const record = parsed as Record<string, unknown>;
+  const parsed: unknown = JSON.parse(raw.toString("utf8"));
+  if (!isRecord(parsed)) {
+    throw new Error("Request body must contain a JSON diagram.");
+  }
+  const record = parsed;
   const hasPresentation = Object.getOwnPropertyDescriptor(record, "presentation") !== undefined;
   return {
     token: typeof record.auth_token === "string" ? record.auth_token : "",
@@ -134,29 +162,37 @@ async function parseUpload(req: ApiRequest, raw: Buffer): Promise<UploadPayload>
 }
 
 function validateDiagram(value: unknown) {
-  if (!value || typeof value !== "object") throw new Error("The uploaded file must contain a JSON diagram object.");
-  const record = value as Record<string, unknown>;
-  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges))
+  if (!isRecord(value)) {
+    throw new Error("The uploaded file must contain a JSON diagram object.");
+  }
+  const record = value;
+  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) {
     throw new Error("The diagram must contain nodes and edges arrays.");
-  if (record.nodes.length > 10_000 || record.edges.length > 20_000) throw new Error("The diagram is too large.");
+  }
+  if (record.nodes.length > 10_000 || record.edges.length > 20_000) {
+    throw new Error("The diagram is too large.");
+  }
   record.nodes.forEach((node, index) => {
-    if (!node || typeof node !== "object") throw new Error(`Node ${index + 1} must be an object.`);
-    const item = node as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id) throw new Error(`Node ${index + 1} is missing an id.`);
+    if (!node || typeof node !== "object") {
+      throw new Error(`Node ${index + 1} must be an object.`);
+    }
+    const item = metadataSchema.parse(node);
+    if (typeof item.id !== "string" || !item.id) {
+      throw new Error(`Node ${index + 1} is missing an id.`);
+    }
     const position = item.position;
-    if (
-      !position ||
-      typeof position !== "object" ||
-      typeof (position as Record<string, unknown>).x !== "number" ||
-      typeof (position as Record<string, unknown>).y !== "number"
-    )
+    if (!isRecord(position) || typeof position.x !== "number" || typeof position.y !== "number") {
       throw new Error(`Node ${index + 1} has an invalid position.`);
+    }
   });
   record.edges.forEach((edge, index) => {
-    if (!edge || typeof edge !== "object") throw new Error(`Edge ${index + 1} must be an object.`);
-    const item = edge as Record<string, unknown>;
-    if (typeof item.source !== "string" || typeof item.target !== "string")
+    if (!edge || typeof edge !== "object") {
+      throw new Error(`Edge ${index + 1} must be an object.`);
+    }
+    const item = metadataSchema.parse(edge);
+    if (typeof item.source !== "string" || typeof item.target !== "string") {
       throw new Error(`Edge ${index + 1} is missing source or target.`);
+    }
   });
   return { nodes: record.nodes, edges: record.edges };
 }
@@ -176,40 +212,45 @@ function wantsJson(req: ApiRequest) {
 
 async function handlePut(req: ApiRequest, res: ApiResponse) {
   const raw = await readBody(req);
-  if (raw.length > maxUploadBytes)
+  if (raw.length > maxUploadBytes) {
     return sendJson(res, 413, { ok: false, error: "The uploaded file must be 5 MB or smaller." });
+  }
 
   let upload: UploadPayload;
   try {
     upload = await parseUpload(req, raw);
   } catch (error) {
-    return sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : "Invalid request body." });
+    return sendJson(res, 400, { ok: false, error: isError(error) ? error.message : "Invalid request body." });
   }
   const bearer = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
   const token = upload.token || queryValue(req, "auth_token") || header(req, "x-auth-token") || bearer;
-  if (!token) return sendJson(res, 401, { ok: false, error: "Missing auth_token." });
+  if (!token) {
+    return sendJson(res, 401, { ok: false, error: "Missing auth_token." });
+  }
 
   if (!isDev) {
     try {
-      if (!(await isValidAuthToken(token))) return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
+      if (!(await isValidAuthToken(token))) {
+        return sendJson(res, 401, { ok: false, error: "Invalid auth_token." });
+      }
     } catch (error) {
       return sendJson(res, 500, {
         ok: false,
-        error: error instanceof Error ? error.message : "Could not validate auth_token.",
+        error: isError(error) ? error.message : "Could not validate auth_token.",
       });
     }
   }
 
-  let diagram: { nodes: unknown[]; edges: unknown[] };
+  let diagram: { nodes: Array<unknown>; edges: Array<unknown> };
   try {
     diagram = validateDiagram(upload.diagram);
   } catch (error) {
-    return sendJson(res, 400, { ok: false, error: error instanceof Error ? error.message : "Invalid diagram." });
+    return sendJson(res, 400, { ok: false, error: isError(error) ? error.message : "Invalid diagram." });
   }
 
   const name = displayName(upload.fileName, upload.name);
   const viewUrl = `/view-archboard-dig#data=${encodeViewPayload({ name, presentation: upload.presentation, ...diagram })}`;
-  if (wantsJson(req))
+  if (wantsJson(req)) {
     return sendJson(res, 200, {
       ok: true,
       name,
@@ -218,6 +259,7 @@ async function handlePut(req: ApiRequest, res: ApiResponse) {
       edges: diagram.edges.length,
       viewUrl,
     });
+  }
   setCors(res);
   res.statusCode = 303;
   res.setHeader("Location", viewUrl);
@@ -257,6 +299,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     res.setHeader("Allow", "GET, PUT, OPTIONS");
     sendJson(res, 405, { ok: false, error: "Method not allowed. Use PUT to upload a diagram." });
   } catch (error) {
-    sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : "Unexpected server error." });
+    sendJson(res, 500, { ok: false, error: isError(error) ? error.message : "Unexpected server error." });
   }
 }

@@ -18,8 +18,12 @@ import {
 } from "lucide-react";
 import md5 from "md5";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { z } from "zod";
+
 import GradientWaves from "../../components/react-bits/GradientWaves/GradientWaves";
 import TechText from "../../components/react-bits/TechText/TechText";
+import { isDomNode, isElement, isHtmlElement } from "../../lib/dom";
+import { isError, metadataSchema } from "../../lib/validation";
 import { ARCHBOARD_VERSION } from "../../version";
 import { AssistantSettings } from "../assistant/AssistantSettings";
 import { normalizeDiagramEdges, normalizeDiagramNodes, useInitialFocus } from "../diagram/editorModel";
@@ -46,8 +50,8 @@ import type { ProjectDialog, ProjectSummary, WorkspaceState } from "./types";
 
 function formatStorageSize(bytes: number) {
   const units = ["B", "KB", "MB", "GB"];
-  let value = bytes,
-    unit = 0;
+  let value = bytes;
+  let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
@@ -56,13 +60,23 @@ function formatStorageSize(bytes: number) {
 }
 function relativeUpdatedLabel(timestamp: number) {
   const days = Math.floor(Math.max(0, Date.now() - timestamp) / 86_400_000);
-  if (days === 0) return "Updated recently";
-  if (days === 1) return "1 day ago";
-  if (days < 7) return `${days} days ago`;
+  if (days === 0) {
+    return "Updated recently";
+  }
+  if (days === 1) {
+    return "1 day ago";
+  }
+  if (days < 7) {
+    return `${days} days ago`;
+  }
   const weeks = Math.floor(days / 7);
-  if (weeks < 5) return `${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
+  if (weeks < 5) {
+    return `${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
+  }
   const months = Math.floor(days / 30);
-  if (months < 12) return `${months} ${months === 1 ? "month" : "months"} ago`;
+  if (months < 12) {
+    return `${months} ${months === 1 ? "month" : "months"} ago`;
+  }
   const years = Math.floor(days / 365);
   return `${years} ${years === 1 ? "year" : "years"} ago`;
 }
@@ -191,34 +205,50 @@ export function ProfileScreen({
   isDev: boolean;
 }) {
   const [authToken, setAuthToken] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isDev);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [assistantNotice, setAssistantNotice] = useState("");
-  useEffect(() => {
+  const [profileRequest, setProfileRequest] = useState({ isDev, profileHash, getAccessToken });
+  if (
+    profileRequest.isDev !== isDev ||
+    profileRequest.profileHash !== profileHash ||
+    profileRequest.getAccessToken !== getAccessToken
+  ) {
+    setProfileRequest({ isDev, profileHash, getAccessToken });
+    setError("");
+    setLoading(!isDev);
     if (isDev) {
       setAuthToken("");
-      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    if (isDev) {
       return;
     }
     let cancelled = false;
-    setError("");
-    setLoading(true);
-    void authenticatedProjectRequest<{ ok: true; profile: { authToken: string | null } }>(
+    void authenticatedProjectRequest(
+      z.looseObject({ ok: z.literal(true), profile: z.looseObject({ authToken: z.union([z.string(), z.null()]) }) }),
       getAccessToken,
       `/${profileHash}/profile`,
       { headers: { "X-Archboard-Email": userEmail } },
     )
       .then((response) => {
-        if (!cancelled) setAuthToken(response.profile.authToken ?? "");
+        if (!cancelled) {
+          setAuthToken(response.profile.authToken ?? "");
+        }
       })
-      .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "Could not load your profile.");
+      .catch((error_: unknown) => {
+        if (!cancelled) {
+          setError(error_ instanceof Error ? error_.message : "Could not load your profile.");
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -228,20 +258,23 @@ export function ProfileScreen({
     setCreating(true);
     setError("");
     try {
-      const response = await authenticatedProjectRequest<{ ok: true; authToken: string }>(
+      const response = await authenticatedProjectRequest(
+        z.looseObject({ ok: z.literal(true), authToken: z.string() }),
         getAccessToken,
         `/${profileHash}/profile`,
         { method: "POST", headers: { "X-Archboard-Email": userEmail } },
       );
       setAuthToken(response.authToken);
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not create your auth token.");
+    } catch (error_: unknown) {
+      setError(error_ instanceof Error ? error_.message : "Could not create your auth token.");
     } finally {
       setCreating(false);
     }
   };
   const copyToken = async () => {
-    if (!authToken) return;
+    if (!authToken) {
+      return;
+    }
     try {
       await navigator.clipboard.writeText(authToken);
       setCopied(true);
@@ -251,25 +284,34 @@ export function ProfileScreen({
     }
   };
   const deleteToken = async () => {
-    if (!authToken || !window.confirm("Revoke your auth token? Integrations using it will stop working.")) return;
+    if (!authToken || !window.confirm("Revoke your auth token? Integrations using it will stop working.")) {
+      return;
+    }
     setDeleting(true);
     setError("");
     try {
-      await authenticatedProjectRequest<{ ok: true; deleted: boolean }>(getAccessToken, `/${profileHash}/profile`, {
-        method: "DELETE",
-        headers: { "X-Archboard-Email": userEmail },
-      });
+      await authenticatedProjectRequest(
+        z.looseObject({ ok: z.literal(true), deleted: z.boolean() }),
+        getAccessToken,
+        `/${profileHash}/profile`,
+        {
+          method: "DELETE",
+          headers: { "X-Archboard-Email": userEmail },
+        },
+      );
       setAuthToken("");
       setCopied(false);
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not revoke your auth token.");
+    } catch (error_: unknown) {
+      setError(error_ instanceof Error ? error_.message : "Could not revoke your auth token.");
     } finally {
       setDeleting(false);
     }
   };
   useEffect(() => {
     const scrollToAssistantSettings = () => {
-      if (window.location.hash !== "#assistant-settings") return;
+      if (window.location.hash !== "#assistant-settings") {
+        return;
+      }
       document.getElementById("assistant-settings")?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
     const timer = window.setTimeout(scrollToAssistantSettings, 60);
@@ -280,8 +322,11 @@ export function ProfileScreen({
     };
   }, []);
   const forgetAssistantHistory = async () => {
-    if (!window.confirm("Delete saved assistant conversations for every project? API keys and provider settings stay."))
+    if (
+      !window.confirm("Delete saved assistant conversations for every project? API keys and provider settings stay.")
+    ) {
       return;
+    }
     setAssistantNotice("");
     try {
       const module = await import("../assistant/assistantAgent");
@@ -291,8 +336,8 @@ export function ProfileScreen({
           ? `Cleared ${removed} saved conversation${removed === 1 ? "" : "s"}.`
           : "No saved assistant conversations were found.",
       );
-    } catch (reason) {
-      setAssistantNotice(reason instanceof Error ? reason.message : "Assistant history could not be deleted.");
+    } catch (error_) {
+      setAssistantNotice(error_ instanceof Error ? error_.message : "Assistant history could not be deleted.");
     }
   };
   const maskedToken = authToken ? `sk_${"*".repeat(32)}` : "";
@@ -450,7 +495,7 @@ export function HomeScreen({
   getAccessToken,
   isDev,
 }: {
-  projects: ProjectSummary[];
+  projects: Array<ProjectSummary>;
   refresh: () => void;
   userName?: string;
   userEmail?: string;
@@ -471,10 +516,10 @@ export function HomeScreen({
   const [homeMenu, setHomeMenu] = useState<{ x: number; y: number; projectId?: string; workspaceId?: string } | null>(
     null,
   );
-  const [moveDialog, setMoveDialog] = useState<{ projectIds: string[] } | null>(null);
+  const [moveDialog, setMoveDialog] = useState<{ projectIds: Array<string> } | null>(null);
   const [moveTarget, setMoveTarget] = useState("");
   const [moveNewName, setMoveNewName] = useState("");
-  const [draggingIds, setDraggingIds] = useState<string[]>([]);
+  const [draggingIds, setDraggingIds] = useState<Array<string>>([]);
   const [dragOverWorkspace, setDragOverWorkspace] = useState("");
   const [dragOverRoot, setDragOverRoot] = useState(false);
   const [dragOverOut, setDragOverOut] = useState(false);
@@ -511,8 +556,10 @@ export function HomeScreen({
   const syncWorkspaces = () => setWorkspaceState(readWorkspaces());
   const draggedProjectIds = (event: React.DragEvent) => {
     try {
-      const parsed = JSON.parse(event.dataTransfer.getData("application/archboard-projects") || "null");
-      if (Array.isArray(parsed)) return parsed.filter((id): id is string => typeof id === "string");
+      const parsed: unknown = JSON.parse(event.dataTransfer.getData("application/archboard-projects") || "null");
+      if (Array.isArray(parsed)) {
+        return parsed.filter((id): id is string => typeof id === "string");
+      }
     } catch {
       /* Fall back to the in-memory drag state. */
     }
@@ -531,15 +578,17 @@ export function HomeScreen({
     setDragOverRoot(false);
     setDragOverOut(false);
   };
-  const syncProjectsToRemote = (ids: string[], workspaceId: string | null) => {
+  const syncProjectsToRemote = (ids: Array<string>, workspaceId: string | null) => {
     for (const id of ids) {
       const project = readProject(id);
-      if (!project) continue;
+      if (!project) {
+        continue;
+      }
       void saveRemoteProject(getAccessToken, {
         ...compressProject(project),
         workspaceId,
-      }).catch((error) =>
-        setImportNotice(error instanceof Error ? error.message : "Could not sync workspace membership."),
+      }).catch((error: unknown) =>
+        setImportNotice(isError(error) ? error.message : "Could not sync workspace membership."),
       );
     }
   };
@@ -555,7 +604,9 @@ export function HomeScreen({
     finishProjectDrag();
   };
   const moveDraggingProjectsToRoot = () => {
-    if (!draggingIds.length) return;
+    if (!draggingIds.length) {
+      return;
+    }
     moveProjectsToWorkspace(draggingIds, null);
     syncProjectsToRemote(draggingIds, null);
     syncWorkspaces();
@@ -564,19 +615,29 @@ export function HomeScreen({
   const toggleProjectSelection = (id: string) => {
     setSelectedIds((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
       return next;
     });
   };
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
   const selectAllProjects = () => setSelectedIds(new Set(projects.map((project) => project.id)));
   const deleteSelectedProjects = () => {
-    if (selectedProjects.length) setDialog({ type: "delete", projects: selectedProjects });
+    if (selectedProjects.length) {
+      setDialog({ type: "delete", projects: selectedProjects });
+    }
   };
-  const openMoveDialog = (projectIds: string[]) => {
-    if (!projectIds.length) return;
-    const current = projectIds.map((id) => workspaceState.membership[id]).filter((id): id is string => !!id);
+  const openMoveDialog = (projectIds: Array<string>) => {
+    if (!projectIds.length) {
+      return;
+    }
+    const current = projectIds.flatMap((id) => {
+      const folderId = workspaceState.membership[id];
+      return folderId ? [folderId] : [];
+    });
     const shared = current.length === projectIds.length && new Set(current).size === 1 ? (current[0] ?? "") : "";
     setMoveTarget(shared);
     setMoveNewName("");
@@ -584,11 +645,15 @@ export function HomeScreen({
     setHomeMenu(null);
   };
   const submitMove = () => {
-    if (!moveDialog) return;
+    if (!moveDialog) {
+      return;
+    }
     let folderId: string | null = moveTarget === "__new__" ? null : moveTarget || null;
     if (moveTarget === "__new__") {
       const name = moveNewName.trim();
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       folderId = createWorkspaceRecord(name);
     }
     moveProjectsToWorkspace(moveDialog.projectIds, folderId);
@@ -598,15 +663,18 @@ export function HomeScreen({
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (dialog || moveDialog) return;
+      if (dialog || moveDialog) {
+        return;
+      }
       const target = event.target;
       if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        (target instanceof HTMLElement && target.isContentEditable)
-      )
+        (isHtmlElement(target) && target.tagName === "INPUT") ||
+        (isHtmlElement(target) && target.tagName === "TEXTAREA") ||
+        (isHtmlElement(target) && target.tagName === "SELECT") ||
+        (isHtmlElement(target) && target.isContentEditable)
+      ) {
         return;
+      }
       if (event.key === "Escape") {
         if (openWorkspaceId) {
           setOpenWorkspaceId("");
@@ -625,14 +693,20 @@ export function HomeScreen({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dialog, moveDialog, openWorkspaceId, selectedProjects, clearSelection]);
   useEffect(() => {
-    if (!homeMenu) return;
+    if (!homeMenu) {
+      return;
+    }
     const onPointerDown = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest(".home-context-menu")) return;
+      if (isDomNode(event.target) && isElement(event.target) && event.target.closest(".home-context-menu")) {
+        return;
+      }
       setHomeMenu(null);
     };
     const onScroll = () => setHomeMenu(null);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setHomeMenu(null);
+      if (event.key === "Escape") {
+        setHomeMenu(null);
+      }
     };
     window.addEventListener("mousedown", onPointerDown);
     window.addEventListener("scroll", onScroll, true);
@@ -650,11 +724,12 @@ export function HomeScreen({
     }
     const id = createProjectRecord();
     const project = readProject(id);
-    if (project)
+    if (project) {
       void saveRemoteProject(getAccessToken, {
         ...compressProject(project),
         workspaceId: null,
-      }).catch((error) => setImportNotice(error instanceof Error ? error.message : "Could not save project."));
+      }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not save project."));
+    }
     refresh();
     navigate(profileHash ? `/${profileHash}/projects/${projectRouteHash(id)}` : `/project/${id}`);
   };
@@ -670,31 +745,37 @@ export function HomeScreen({
     const copyId = duplicateProjectRecord(project.id);
     if (copyId) {
       const copy = readProject(copyId);
-      if (copy)
+      if (copy) {
         void saveRemoteProject(getAccessToken, {
           ...compressProject(copy),
           workspaceId: readWorkspaces().membership[copy.id] ?? null,
-        }).catch((error) => setImportNotice(error instanceof Error ? error.message : "Could not duplicate project."));
+        }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not duplicate project."));
+      }
     }
     refresh();
     syncWorkspaces();
   };
   const deleteProject = (project: ProjectSummary) => setDialog({ type: "delete", projects: [project] });
   const importProjects = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (importingRef.current) return;
+    if (importingRef.current) {
+      return;
+    }
     const files = Array.from(event.target.files ?? []);
-    if (!files.length) return;
+    if (!files.length) {
+      return;
+    }
     importingRef.current = true;
     setImporting(true);
     try {
-      const imported: Project[] = [];
-      const failures: string[] = [];
-      const saved: Project[] = [];
+      const imported: Array<Project> = [];
+      const failures: Array<string> = [];
+      const saved: Array<Project> = [];
       for (const [index, file] of files.entries()) {
         try {
-          const parsed = JSON.parse(await file.text()) as { nodes?: unknown[]; edges?: unknown[] };
-          if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges))
+          const parsed = metadataSchema.parse(JSON.parse(await file.text()));
+          if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
             throw new Error("missing nodes or edges arrays");
+          }
           const now = Date.now() + index;
           imported.push({
             id: `project-${now}`,
@@ -705,7 +786,7 @@ export function HomeScreen({
             updatedAt: now,
           });
         } catch (error) {
-          failures.push(`${file.name}: ${error instanceof Error ? error.message : "invalid JSON"}`);
+          failures.push(`${file.name}: ${isError(error) ? error.message : "invalid JSON"}`);
         }
       }
       if (imported.length) {
@@ -717,7 +798,7 @@ export function HomeScreen({
             });
             saved.push(project);
           } catch (error) {
-            failures.push(`${project.name}: ${error instanceof Error ? error.message : "Could not save project"}`);
+            failures.push(`${project.name}: ${isError(error) ? error.message : "Could not save project"}`);
           }
         }
         if (saved.length) {
@@ -736,40 +817,51 @@ export function HomeScreen({
   };
   const closeDialog = () => setDialog(null);
   const submitDialog = () => {
-    if (!dialog) return;
+    if (!dialog) {
+      return;
+    }
     if (dialog.type === "rename") {
       const name = draftName.trim();
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       renameProjectRecord(dialog.project.id, name);
       const renamed = readProject(dialog.project.id);
-      if (renamed)
+      if (renamed) {
         void saveRemoteProject(getAccessToken, {
           ...compressProject(renamed),
           name,
           workspaceId: readWorkspaces().membership[renamed.id] ?? null,
-        }).catch((error) => setImportNotice(error instanceof Error ? error.message : "Could not rename project."));
+        }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not rename project."));
+      }
     } else if (dialog.type === "delete") {
       const deletedIds = new Set(dialog.projects.map((project) => project.id));
       const ids = [...deletedIds];
       deleteProjectRecords(ids);
-      void deleteRemoteProjects(getAccessToken, ids).catch((error) =>
-        setImportNotice(error instanceof Error ? error.message : "Could not delete project from storage."),
+      void deleteRemoteProjects(getAccessToken, ids).catch((error: unknown) =>
+        setImportNotice(isError(error) ? error.message : "Could not delete project from storage."),
       );
       setSelectedIds((current) => new Set([...current].filter((id) => !deletedIds.has(id))));
       syncWorkspaces();
     } else if (dialog.type === "workspace-create") {
       const name = draftName.trim();
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       createWorkspaceRecord(name);
       syncWorkspaces();
     } else if (dialog.type === "workspace-rename") {
       const name = draftName.trim();
-      if (!name) return;
+      if (!name) {
+        return;
+      }
       renameWorkspaceRecord(dialog.folder.id, name);
       syncWorkspaces();
     } else {
       deleteWorkspaceRecord(dialog.folder.id);
-      if (openWorkspaceId === dialog.folder.id) setOpenWorkspaceId("");
+      if (openWorkspaceId === dialog.folder.id) {
+        setOpenWorkspaceId("");
+      }
       syncWorkspaces();
     }
     refresh();
@@ -924,8 +1016,13 @@ export function HomeScreen({
     <main
       className="project-home"
       onContextMenu={(event) => {
-        if (event.target instanceof Element && event.target.closest(".project-dialog-backdrop, .home-context-menu"))
+        if (
+          isDomNode(event.target) &&
+          isElement(event.target) &&
+          event.target.closest(".project-dialog-backdrop, .home-context-menu")
+        ) {
           return;
+        }
         event.preventDefault();
         setHomeMenu({ x: event.clientX, y: event.clientY });
       }}

@@ -1,6 +1,6 @@
 ---
 name: code-quality
-description: Production-grade code quality rules for this React 19 + TypeScript + Vite + Biome codebase (Archboard). Use this skill whenever you write, edit, review, refactor, split, or move any .ts or .tsx file; add a component, hook, Zustand store slice, schema, or utility; change tsconfig, biome.json, vite.config.ts, or package.json scripts; or when the user mentions code quality, clean code, readable code, lint, format, strict types, `any`, file structure, folder structure, refactor, tech debt, or "production ready" — even if they do not name this skill. Read it BEFORE writing code, not after, and run its verification gate BEFORE reporting any task as done.
+description: Production-grade code quality rules for this React 19 + TypeScript + Vite+ + Oxlint/Oxfmt codebase (Archboard). Use this skill whenever you write, edit, review, refactor, split, or move any .ts or .tsx file; add a component, hook, Zustand store slice, schema, or utility; change tsconfig, vite.config.ts, or package.json scripts; or when the user mentions code quality, clean code, readable code, lint, format, strict types, `any`, file structure, folder structure, refactor, tech debt, or "production ready" — even if they do not name this skill. Read it BEFORE writing code, not after, and run its verification gate BEFORE reporting any task as done.
 ---
 
 # Code Quality
@@ -14,23 +14,23 @@ Each rule below has a short reason. If a rule ever seems wrong for a specific ca
 Run these from the repo root, in this order, and do not report completion unless all pass:
 
 ```bash
-npm run check        # Biome: lint + format + import order, read-only
+npm run check        # Vite+: Cloudflare Oxlint + Oxfmt, read-only
 npm run typecheck    # must type-check EVERY tsconfig project, not just the root
-npm run test         # Vitest (if present)
-npm run build        # tsc -b && vite build
+npm run test         # Vite+ bundled Vitest
+npm run build        # MCP viewer + tsc -b + vp build
 ```
 
 Why this order: the cheapest, fastest signal comes first, and `build` is the final proof that production output works.
 
 If a script does not exist or does not do what its name says (for example, `tsc --noEmit` against a solution-style root `tsconfig.json` that has `"files": []` checks nothing), fix the script first. A gate that cannot fail is not a gate. Verify by introducing a deliberate type error, confirming the command fails, then reverting it.
 
-Never "fix" a failure by weakening config, adding `// @ts-ignore`, `// @ts-expect-error` without a reason, `biome-ignore` without a reason, or `as any`. Fix the code.
+Never "fix" a failure by weakening config, adding `// @ts-ignore`, `// @ts-expect-error` without a reason, `oxlint-disable` without a reason, or `as any`. Fix the code.
 
 ## 1. Type safety
 
 The compiler is the first reviewer. Keep it fully informed.
 
-- **No `any`. Ever.** Not in parameters, returns, catch clauses, event handlers, third-party glue, or tests. Biome's `suspicious/noExplicitAny` is set to `error`.
+- **No `any`. Ever.** Not in parameters, returns, catch clauses, event handlers, third-party glue, or tests. Oxlint's `typescript/no-explicit-any` is set to `error`.
   - Truly unknown data → `unknown`, then narrow with a type guard or a zod schema.
   - Generic helpers → real type parameters with constraints (`<T extends Record<string, unknown>>`).
   - Library types that look hard → import them (`Node`, `Edge`, `NodeProps`, `Connection` from `@xyflow/react`) instead of casting.
@@ -38,7 +38,7 @@ The compiler is the first reviewer. Keep it fully informed.
 - **Parse at the boundary, trust inside.** Everything that enters the app from outside is `unknown` until validated: `localStorage`, imported JSON files, URL params, `fetch` responses, MCP/API request bodies, `postMessage`. Validate with zod (already a dependency) and derive the TypeScript type from the schema with `z.infer` so the schema and the type cannot drift.
 - **Model states, not booleans.** Prefer discriminated unions (`{ status: 'idle' } | { status: 'loading' } | { status: 'error'; error: AppError }`) over several booleans that can contradict each other. Use an exhaustive `switch` with a `never` check so adding a variant breaks the build where it must be handled.
 - **Use `type` for unions and aliases, `interface` for object shapes that may be extended.** Be consistent within a file.
-- **Type-only imports use `import type`** (enforced by `verbatimModuleSyntax` and Biome `useImportType`). It keeps runtime bundles honest.
+- **Type-only imports use `import type`** (enforced by `verbatimModuleSyntax` and Oxlint `typescript/consistent-type-imports`). It keeps runtime bundles honest.
 - **Prefer `readonly` and `as const`** for constant tables and configuration, so they cannot be mutated by accident.
 - **Public functions declare explicit return types** when the return is non-obvious or exported across a module boundary. Let inference handle trivial local functions.
 - **No enums.** Use `as const` objects or string-literal unions; they tree-shake and play well with `isolatedModules`.
@@ -102,15 +102,15 @@ Source of truth: the "Rules of React" on react.dev.
 
 - **Components and hooks are pure.** Rendering must not mutate props, state, or module-level variables, and must not perform side effects (network, storage, timers, DOM writes). Side effects belong in event handlers or, as a last resort, effects.
 - **Never mutate state or props.** Create new objects/arrays (`{ ...node, data: { ...node.data, label } }`). React and Zustand both rely on reference changes. If you need ergonomic immutable updates for deeply nested data, use `immer` middleware deliberately rather than mutating.
-- **Call hooks only at the top level** of components or custom hooks, never in loops, conditions, or nested functions. Biome's `useHookAtTopLevel` is `error`.
+- **Call hooks only at the top level** of components or custom hooks, never in loops, conditions, or nested functions. Oxlint's `react/rules-of-hooks` is `error`.
 - **Never call a component as a function**; render it in JSX.
 - **Keys are stable ids**, never array indexes, for any list that can reorder or change.
 - **Props are typed by an explicit `type XProps`** declared above the component. No `React.FC`. Destructure props in the signature. In React 19, `ref` is a regular prop; do not wrap new components in `forwardRef`.
 - **Keep components small and single-purpose.** Split presentational components (render from props) from container logic (hooks, store access). A component that reads the store, handles keyboard shortcuts, and renders forty elements needs to be three things.
 - **Define components at module level**, never inside another component (it remounts every render and loses state).
 - **Lazy-load heavy, rarely-used UI** (code editor, export dialogs) with `React.lazy` + `Suspense`.
-- **Accessibility is part of "done":** interactive elements are real `<button>`/`<a>`, icon-only buttons have `aria-label`, inputs have labels, focus is visible, dialogs trap focus and close on Escape. Biome's a11y rules stay on.
-- **Wrap `dangerouslySetInnerHTML` in exactly one component** (for example `SanitizedHtml`) that always runs DOMPurify, with a single documented `biome-ignore` explaining why it is safe. No other file may call `dangerouslySetInnerHTML`.
+- **Accessibility is part of "done":** interactive elements are real `<button>`/`<a>`, icon-only buttons have `aria-label`, inputs have labels, focus is visible, dialogs trap focus and close on Escape. Oxlint's a11y rules stay on.
+- **Wrap `dangerouslySetInnerHTML` in exactly one component** (for example `SanitizedHtml`) that always runs DOMPurify, with a single documented `oxlint-disable-next-line` explaining why it is safe. No other file may call `dangerouslySetInnerHTML`.
 
 ## 5. Hooks and effects
 
@@ -120,7 +120,7 @@ Source: "You Might Not Need an Effect" on react.dev. Effects are an escape hatch
 - **Handle user actions in event handlers**, not in effects that watch state.
 - **Reset state with a `key`**, not with an effect that reacts to a prop change.
 - **Every effect that subscribes must clean up** (remove listeners, clear timers, abort fetches, disconnect observers).
-- **Dependency arrays are honest.** Satisfy Biome's `useExhaustiveDependencies`; never silence it. If the rule demands an awkward dependency, the design needs to change (stable callback via store action, `useEffectEvent` if available in your React version, or move logic out of the effect).
+- **Dependency arrays are honest.** Satisfy Oxlint's `react-hooks/exhaustive-deps`; never silence it. If the rule demands an awkward dependency, the design needs to change (stable callback via store action, `useEffectEvent` if available in your React version, or move logic out of the effect).
 - **Do not add `useMemo`/`useCallback`/`memo` by reflex.** Add them when (a) a measured render cost justifies it, or (b) referential stability is required (props to a memoized child, dependency of an effect, React Flow `nodeTypes`). Leave a short comment saying which.
 - **Custom hooks** start with `use`, do one job (`useKeyboardShortcuts`, `useAutosave`, `useFitView`), take typed arguments, and return a typed, minimal API.
 
@@ -164,14 +164,15 @@ Source: Vite docs "Building for Production" and "Env Variables and Modes".
 - Do not import server-only packages (`sharp`, MCP server SDKs, database clients) from anything under `src/`. Keep browser and server code in separate TypeScript projects.
 - Keep `vite.config.ts` minimal and typed; no `any`, no ad-hoc plugins without a comment.
 
-## 10. Tooling and formatting (Biome)
+## 10. Tooling and formatting (Vite+)
 
-Biome is the single linter and formatter. Do not add ESLint or Prettier alongside it.
+Vite+ supplies Oxlint, its type-aware backend, Oxfmt, Vite, and Vitest. Use the project-local CLI through the package scripts; use a supported Node runtime from `package.json` and `.node-version`.
 
-- **Never hand-format.** Run `npm run lint:fix` (or `biome check --write .`); the formatter's output is the standard. Style debates end at the config file.
-- Rules that must be `error`: `suspicious/noExplicitAny`, `correctness/noUnusedImports`, `correctness/noUnusedVariables`, `correctness/useExhaustiveDependencies`, `correctness/useHookAtTopLevel`, `style/useImportType`. Keep the recommended a11y rules on. Turn on `complexity/noExcessiveCognitiveComplexity` at a sane threshold (about 15) as a `warn`.
-- Imports are organized automatically by Biome's assist (`organizeImports`). Do not reorder them by hand.
-- A `biome-ignore` comment is allowed only with a specific reason and the narrowest possible scope.
+- `vite.config.ts` owns the Cloudflare preset, project rules, and formatting settings. Keep the preset's enabled rules as errors and type-aware linting on.
+- Keep the separate `tsc -b` gate: it checks every referenced project, including API code. Node tests use `vitest.config.ts` to avoid starting application API middleware.
+- Run `npm run lint:fix` for automatic lint fixes and formatting; run `npm run format` for formatting alone. Oxfmt owns import organization and source style.
+- A narrowly scoped `oxlint-disable` needs a concrete reason. Existing exceptions preserve browser history/storage synchronization, centralized diagnostics, and the MCP viewer's IIFE startup contract. Fix ordinary violations in code.
+- Preserve generated-artifact exclusions and the distinction between source and build output. Validate builds in an isolated output directory when daily-driver output must be preserved.
 - Config changes need a reason in the commit message. Loosening a rule to make a file pass is not a reason.
 
 ## 11. Refactoring protocol (behavior-preserving)
@@ -190,7 +191,7 @@ When restructuring existing code (for example, breaking up a large `App.tsx`):
 Before reporting a task complete, confirm every line:
 
 - [ ] Gate passes: `check`, `typecheck`, `test`, `build`.
-- [ ] Zero `any`, zero unexplained `as` / `!` / `@ts-*` / `biome-ignore` in the files you touched.
+- [ ] Zero `any`, zero unexplained `as` / `!` / `@ts-*` / `oxlint-disable-next-line` in the files you touched.
 - [ ] External data is validated (zod) before it reaches typed code.
 - [ ] No file exceeds the size budget without a stated reason; `App.tsx` is still a thin composition root.
 - [ ] No effect that could be a derivation or an event handler; every subscription cleans up.

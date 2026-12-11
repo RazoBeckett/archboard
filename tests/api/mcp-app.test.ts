@@ -1,21 +1,26 @@
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
-import { createArchboardMcpHandler } from "../../api/mcp.js";
 
-async function callMcp(
-  method: string,
-  id: number,
-  params: Record<string, unknown> = {},
-): Promise<Record<string, unknown>> {
+import { describe, expect, it } from "vite-plus/test";
+import { z } from "zod";
+
+import { createArchboardMcpHandler } from "../../api/mcp.js";
+import type { Metadata } from "../../src/lib/validation";
+import { metadataSchema } from "../../src/lib/validation";
+
+async function callMcp(method: string, id: number, params: Metadata = {}): Promise<Metadata> {
   const body = JSON.stringify({
     jsonrpc: "2.0",
     id,
     method,
     params:
       method === "initialize"
-        ? { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1.0.0" } }
+        ? {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "test", version: "1.0.0" },
+          }
         : params,
   });
   const request = Object.assign(Readable.from([body]), {
@@ -23,7 +28,7 @@ async function callMcp(
     url: "/api/mcp",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
   });
-  const chunks: Uint8Array[] = [];
+  const chunks: Array<Uint8Array> = [];
   const response = Object.assign(new EventEmitter(), {
     writeHead: () => undefined,
     write(chunk: string | Uint8Array) {
@@ -31,13 +36,17 @@ async function callMcp(
       return true;
     },
     end(chunk?: string | Uint8Array) {
-      if (chunk !== undefined) this.write(chunk);
+      if (chunk !== undefined) {
+        this.write(chunk);
+      }
     },
   });
   await createArchboardMcpHandler()(request, response);
   const payload = Buffer.concat(chunks).toString("utf8");
   const direct = parseJsonRecord(payload);
-  if (direct) return direct;
+  if (direct) {
+    return direct;
+  }
   const dataPayload = payload
     .split(/\r?\n\r?\n/)
     .reverse()
@@ -49,14 +58,16 @@ async function callMcp(
     )
     .join("\n");
   const parsed = parseJsonRecord(dataPayload);
-  if (!parsed) throw new Error("MCP response did not contain a JSON or SSE data payload.");
+  if (!parsed) {
+    throw new Error("MCP response did not contain a JSON or SSE data payload.");
+  }
   return parsed;
 }
 
-function parseJsonRecord(value: string): Record<string, unknown> | null {
+function parseJsonRecord(value: string): Metadata | null {
   try {
     const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? metadataSchema.parse(parsed) : null;
   } catch {
     return null;
   }
@@ -66,15 +77,22 @@ describe("MCP Apps diagram resource", () => {
   it("advertises the app resource on the diagram tool", async () => {
     await callMcp("initialize", 1);
     const response = await callMcp("tools/list", 2);
-    const tools = (
-      response.result as {
-        tools: Array<{
-          name: string;
-          description?: string;
-          _meta?: { ui?: { resourceUri?: string }; "openai/outputTemplate"?: string };
-        }>;
-      }
-    ).tools;
+    const tools = z
+      .looseObject({
+        tools: z.array(
+          z.looseObject({
+            name: z.string(),
+            description: z.string().optional(),
+            _meta: z
+              .looseObject({
+                ui: z.looseObject({ resourceUri: z.string().optional() }).optional(),
+                "openai/outputTemplate": z.string().optional(),
+              })
+              .optional(),
+          }),
+        ),
+      })
+      .parse(response.result).tools;
     const tool = tools.find((item) => item.name === "generate_architecture_diagram");
     expect(tool).toMatchObject({
       _meta: {
@@ -90,7 +108,7 @@ describe("MCP Apps diagram resource", () => {
 
   it("requires the skill resource before diagram generation", async () => {
     const response = await callMcp("initialize", 1);
-    const result = response.result as { instructions?: string };
+    const result = z.looseObject({ instructions: z.string().optional() }).parse(response.result);
     expect(result.instructions).toContain(
       "Before generating a diagram, read archboard://skill with resources/read when available",
     );
@@ -104,7 +122,9 @@ describe("MCP Apps diagram resource", () => {
 
   it("exposes the skill as a tool for clients without resource reading", async () => {
     const response = await callMcp("tools/list", 2);
-    const tools = (response.result as { tools: Array<{ name: string; description?: string }> }).tools;
+    const tools = z
+      .looseObject({ tools: z.array(z.looseObject({ name: z.string(), description: z.string().optional() })) })
+      .parse(response.result).tools;
     const skillTool = tools.find((tool) => tool.name === "read_archboard_skill");
     expect(skillTool?.description).toContain("Required first step");
 
@@ -137,10 +157,21 @@ describe("MCP Apps diagram resource", () => {
         png_bytes: "base64",
       },
     });
-    const result = response.result as {
-      content: Array<{ type: string; data?: string; mimeType?: string }>;
-      structuredContent?: { format?: unknown; width?: unknown; height?: unknown; warnings?: unknown };
-    };
+    const result = z
+      .looseObject({
+        content: z.array(
+          z.looseObject({ type: z.string(), data: z.string().optional(), mimeType: z.string().optional() }),
+        ),
+        structuredContent: z
+          .looseObject({
+            format: z.unknown().optional(),
+            width: z.unknown().optional(),
+            height: z.unknown().optional(),
+            warnings: z.unknown().optional(),
+          })
+          .optional(),
+      })
+      .parse(response.result);
     const image = result.content.find((item) => item.type === "image");
     expect(result.structuredContent).toMatchObject({
       format: "png",
@@ -166,7 +197,9 @@ describe("MCP Apps diagram resource", () => {
 
   it("lists and reads the MCP Apps HTML resource", async () => {
     const listing = await callMcp("resources/list", 3);
-    const resources = (listing.result as { resources: Array<{ uri: string; mimeType?: string }> }).resources;
+    const resources = z
+      .looseObject({ resources: z.array(z.looseObject({ uri: z.string(), mimeType: z.string().optional() })) })
+      .parse(listing.result).resources;
     expect(resources.find((resource) => resource.uri === "ui://archboard/diagram.html")).toMatchObject({
       uri: "ui://archboard/diagram.html",
       mimeType: "text/html;profile=mcp-app",

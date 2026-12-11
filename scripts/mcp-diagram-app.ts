@@ -1,5 +1,7 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 
+import type { Metadata } from "../src/lib/validation";
+
 const app = new App({ name: "Archboard diagram", version: "1.0.0" }, {});
 const root = document.querySelector<HTMLElement>("#app");
 
@@ -8,7 +10,7 @@ type ViewState =
   | {
       status: "ready";
       dataUrl: string;
-      assets: readonly DownloadAsset[];
+      assets: ReadonlyArray<DownloadAsset>;
     }
   | { status: "error"; message: string };
 
@@ -25,12 +27,14 @@ type ResourceContent = {
   resource: { uri: string; mimeType: string; text?: string; blob?: string };
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Metadata {
   return typeof value === "object" && value !== null;
 }
 
 function setView(state: ViewState): void {
-  if (!root) return;
+  if (!root) {
+    return;
+  }
   root.replaceChildren();
   if (state.status === "loading") {
     const message = document.createElement("p");
@@ -69,12 +73,16 @@ function setView(state: ViewState): void {
 }
 
 function isImageContent(value: unknown): value is ImageContent {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) {
+    return false;
+  }
   return value.type === "image" && typeof value.mimeType === "string" && typeof value.data === "string";
 }
 
 function isResourceContent(value: unknown): value is ResourceContent {
-  if (!isRecord(value) || value.type !== "resource" || !isRecord(value.resource)) return false;
+  if (!isRecord(value) || value.type !== "resource" || !isRecord(value.resource)) {
+    return false;
+  }
   const resource = value.resource;
   return (
     typeof resource.uri === "string" &&
@@ -102,7 +110,9 @@ function imageDownloadInfo(mimeType: string): {
 
 function resourceFilename(uri: string, fallback: string): string {
   const raw = uri.slice(uri.lastIndexOf("/") + 1);
-  if (!raw) return fallback;
+  if (!raw) {
+    return fallback;
+  }
   try {
     return decodeURIComponent(raw);
   } catch {
@@ -110,22 +120,36 @@ function resourceFilename(uri: string, fallback: string): string {
   }
 }
 
-function resourceAssets(content: readonly unknown[]): DownloadAsset[] {
-  return content.filter(isResourceContent).map(({ resource }) => {
+function resourceAssets(content: ReadonlyArray<unknown>): Array<DownloadAsset> {
+  return content.flatMap<DownloadAsset>((part) => {
+    if (!isResourceContent(part)) {
+      return [];
+    }
+    const { resource } = part;
     const asset = {
       filename: resourceFilename(resource.uri, "archboard-export"),
       mimeType: resource.mimeType,
     };
-    if (resource.text !== undefined) return { ...asset, text: resource.text };
-    return { ...asset, blob: resource.blob ?? "" };
+    if (resource.text !== undefined) {
+      return [{ ...asset, text: resource.text }];
+    }
+    return [{ ...asset, blob: resource.blob ?? "" }];
   });
 }
 
 function downloadLabel(asset: DownloadAsset): string {
-  if (asset.mimeType === "image/png") return "Download PNG";
-  if (asset.mimeType === "image/svg+xml") return "Download SVG";
-  if (asset.mimeType === "application/json") return "Download JSON";
-  if (asset.mimeType === "image/jpeg") return "Download JPEG";
+  if (asset.mimeType === "image/png") {
+    return "Download PNG";
+  }
+  if (asset.mimeType === "image/svg+xml") {
+    return "Download SVG";
+  }
+  if (asset.mimeType === "application/json") {
+    return "Download JSON";
+  }
+  if (asset.mimeType === "image/jpeg") {
+    return "Download JPEG";
+  }
   return `Download ${asset.filename}`;
 }
 
@@ -173,17 +197,24 @@ async function downloadAsset(asset: DownloadAsset, status: HTMLElement): Promise
   }
 }
 
-function imageState(content: readonly unknown[]): ViewState {
+function imageState(content: ReadonlyArray<unknown>): ViewState {
   const image = content.find(isImageContent);
-  if (!image) return { status: "error", message: "The tool returned no image." };
-  if (!isBase64(image.data)) return { status: "error", message: "The tool returned a malformed image payload." };
+  if (!image) {
+    return { status: "error", message: "The tool returned no image." };
+  }
+  if (!isBase64(image.data)) {
+    return { status: "error", message: "The tool returned a malformed image payload." };
+  }
   const downloadInfo = imageDownloadInfo(image.mimeType);
-  if (!downloadInfo) return { status: "error", message: "The tool returned an unsupported image format." };
+  if (!downloadInfo) {
+    return { status: "error", message: "The tool returned an unsupported image format." };
+  }
   try {
     atob(image.data);
     const assets = resourceAssets(content);
-    if (!assets.some((asset) => asset.mimeType === downloadInfo.mimeType))
+    if (!assets.some((asset) => asset.mimeType === downloadInfo.mimeType)) {
       assets.unshift({ filename: downloadInfo.filename, mimeType: downloadInfo.mimeType, blob: image.data });
+    }
     return {
       status: "ready",
       dataUrl: `data:${image.mimeType};base64,${image.data}`,
@@ -194,17 +225,25 @@ function imageState(content: readonly unknown[]): ViewState {
   }
 }
 
-function errorText(content: readonly unknown[]): string {
+function errorText(content: ReadonlyArray<unknown>): string {
   const text = content.find((item): item is { type: "text"; text: string } => {
-    if (!item || typeof item !== "object") return false;
-    const candidate = item as { type?: unknown; text?: unknown };
-    return candidate.type === "text" && typeof candidate.text === "string";
+    return (
+      item !== null &&
+      typeof item === "object" &&
+      "type" in item &&
+      "text" in item &&
+      item.type === "text" &&
+      typeof item.text === "string"
+    );
   });
-  if (!text) return "The diagram tool reported a validation error.";
+  if (!text) {
+    return "The diagram tool reported a validation error.";
+  }
   try {
     const parsed: unknown = JSON.parse(text.text);
-    if (parsed && typeof parsed === "object" && "message" in parsed && typeof parsed.message === "string")
+    if (parsed && typeof parsed === "object" && "message" in parsed && typeof parsed.message === "string") {
       return parsed.message;
+    }
   } catch {
     return text.text;
   }
@@ -217,4 +256,5 @@ app.ontoolresult = (params) => {
     params.isError ? { status: "error", message: errorText(params.content ?? []) } : imageState(params.content ?? []),
   );
 };
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- The MCP HTML bundles this script as an IIFE for host compatibility.
 app.connect().catch(() => setView({ status: "error", message: "Could not connect to the MCP Apps host." }));

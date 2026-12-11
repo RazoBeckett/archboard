@@ -1,12 +1,17 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { AssistantProvider } from "./assistantAgent";
+import { z } from "zod";
 
-type AssistantModule = typeof import("./assistantAgent");
+import { useLatestValue } from "../../components/useLatestValue";
+import { isError, isRecord } from "../../lib/validation";
+import type { AssistantProvider } from "./assistantAgent";
+import { loadAssistantModule } from "./assistantLoader";
+
+type AssistantModule = Awaited<ReturnType<typeof loadAssistantModule>>;
 type Selection = { provider: AssistantProvider; model: string };
 
-const providers: AssistantProvider[] = ["openai"];
-const emptyModels = (): Record<AssistantProvider, string[]> => ({ openai: [] });
+const providers: Array<AssistantProvider> = ["openai"];
+const emptyModels = (): Record<AssistantProvider, Array<string>> => ({ openai: [] });
 const emptyKeys = (): Record<AssistantProvider, boolean> => ({ openai: false });
 const emptyDrafts = (): Record<AssistantProvider, string> => ({ openai: "" });
 const chatGPTCallbackPorts = [1456, 1457, 1458, 1459, 1460];
@@ -25,11 +30,17 @@ async function callbackHelperAt(url: string) {
       cache: "no-store",
       signal: controller.signal,
     });
-    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) return "";
-    const data = (await response.json()) as { available?: unknown; redirectUri?: unknown };
-    if (data.available !== true || typeof data.redirectUri !== "string") return "";
+    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) {
+      return "";
+    }
+    const data = z.object({ available: z.unknown(), redirectUri: z.unknown() }).parse(await response.json());
+    if (data.available !== true || typeof data.redirectUri !== "string") {
+      return "";
+    }
     const redirect = new URL(data.redirectUri);
-    if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") return "";
+    if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") {
+      return "";
+    }
     return data.redirectUri;
   } catch {
     return "";
@@ -40,8 +51,12 @@ async function callbackHelperAt(url: string) {
 
 async function discoverChatGPTCallbackHelper() {
   const sameOrigin = await callbackHelperAt(chatGPTCallbackStatusPath);
-  if (sameOrigin) return sameOrigin;
-  if (!isLocalHost(window.location.hostname)) return "";
+  if (sameOrigin) {
+    return sameOrigin;
+  }
+  if (!isLocalHost(window.location.hostname)) {
+    return "";
+  }
   const candidates = await Promise.all(
     chatGPTCallbackPorts.map((port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)),
   );
@@ -70,7 +85,7 @@ export function AssistantSettings({
   className?: string;
 }) {
   const moduleRef = useRef<AssistantModule | null>(null);
-  const [models, setModels] = useState<Record<AssistantProvider, string[]>>(emptyModels);
+  const [models, setModels] = useState<Record<AssistantProvider, Array<string>>>(emptyModels);
   const [modelByProvider, setModelByProvider] = useState<Record<AssistantProvider, string>>({ openai: "" });
   const [savedKeys, setSavedKeys] = useState<Record<AssistantProvider, boolean>>(emptyKeys);
   const [keyDrafts, setKeyDrafts] = useState<Record<AssistantProvider, string>>(emptyDrafts);
@@ -92,16 +107,16 @@ export function AssistantSettings({
   const [forgetBusy, setForgetBusy] = useState(false);
   const [error, setError] = useState("");
   const selectionRef = useRef({ provider: activeProvider ?? "openai", model: activeModel ?? "" });
-  selectionRef.current = { provider: selectedProvider, model: selectedModel };
+  useLatestValue(selectionRef, { provider: selectedProvider, model: selectedModel });
   const activeProviderRef = useRef(activeProvider);
-  activeProviderRef.current = activeProvider;
+  useLatestValue(activeProviderRef, activeProvider);
   const spendRef = useRef(spend);
-  spendRef.current = spend;
+  useLatestValue(spendRef, spend);
   const popupRef = useRef<Window | null>(null);
   const modelByProviderRef = useRef(modelByProvider);
-  modelByProviderRef.current = modelByProvider;
+  useLatestValue(modelByProviderRef, modelByProvider);
   const helperRedirectRef = useRef("");
-  helperRedirectRef.current = helperRedirect;
+  useLatestValue(helperRedirectRef, helperRedirect);
   const applySignInRef = useRef<(url: string) => void>(() => {});
   const applyCallbackRef = useRef<(url: string) => void>(() => {});
   const pendingStateRef = useRef("");
@@ -109,21 +124,25 @@ export function AssistantSettings({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
     void (async () => {
       try {
-        const module = await import("./assistantAgent");
-        if (cancelled) return;
+        const module = await loadAssistantModule();
+        if (cancelled) {
+          return;
+        }
         moduleRef.current = module;
         const lists = emptyModels();
-        for (const provider of providers) lists[provider] = module.availableAssistantModels(provider);
-        const defaults = Object.fromEntries(
-          providers.map((provider) => {
-            const stored = module.savedAssistantModel(provider);
-            return [provider, lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider)];
-          }),
-        ) as Record<AssistantProvider, string>;
+        for (const provider of providers) {
+          lists[provider] = module.availableAssistantModels(provider);
+        }
+        const defaults = z.object({ openai: z.string() }).parse(
+          Object.fromEntries(
+            providers.map((provider) => {
+              const stored = module.savedAssistantModel(provider);
+              return [provider, lists[provider].includes(stored) ? stored : module.assistantDefaultModel(provider)];
+            }),
+          ),
+        );
         const connection = module.chatGPTConnection();
         const method = module.openAIAuthMethod();
         let openAIModels = lists.openai;
@@ -134,29 +153,36 @@ export function AssistantSettings({
             const [firstModel] = accountModels;
             if (firstModel !== undefined) {
               openAIModels = accountModels;
-              if (!accountModels.includes(defaults.openai)) defaults.openai = firstModel;
+              if (!accountModels.includes(defaults.openai)) {
+                defaults.openai = firstModel;
+              }
             } else {
               accountError =
                 "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
             }
-          } catch (reason) {
-            accountError =
-              reason instanceof Error ? reason.message : "Couldn't load the models for this ChatGPT account.";
+          } catch (error_) {
+            accountError = isError(error_) ? error_.message : "Couldn't load the models for this ChatGPT account.";
           }
         }
-        if (cancelled) return;
+        if (cancelled) {
+          return;
+        }
         const nextModels = { ...lists, openai: openAIModels };
         setModels(nextModels);
         setModelByProvider(defaults);
         setSavedKeys(
-          Object.fromEntries(
-            providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))]),
-          ) as Record<AssistantProvider, boolean>,
+          z
+            .object({ openai: z.boolean() })
+            .parse(
+              Object.fromEntries(providers.map((provider) => [provider, Boolean(module.savedAssistantKey(provider))])),
+            ),
         );
         setChatGPTConnected(connection.connected);
         setChatGPTEmail(connection.email);
         setAuthMethod(method);
-        if (accountError) setError(accountError);
+        if (accountError) {
+          setError(accountError);
+        }
         const current = selectionRef.current;
         const preferredProvider = activeProviderRef.current ?? module.savedAssistantProvider();
         const preferredModel = current.provider === preferredProvider ? current.model : "";
@@ -165,12 +191,18 @@ export function AssistantSettings({
         setSelectedModel(valid.includes(preferredModel) ? preferredModel : defaults[preferredProvider]);
         if (spendRef.current) {
           const total = await spendRef.current();
-          if (!cancelled) setSpendValue(total);
+          if (!cancelled) {
+            setSpendValue(total);
+          }
         }
-      } catch (reason) {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "Assistant settings could not be loaded.");
+      } catch (error_) {
+        if (!cancelled) {
+          setError(isError(error_) ? error_.message : "Assistant settings could not be loaded.");
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     })();
     return () => {
@@ -178,12 +210,16 @@ export function AssistantSettings({
     };
   }, []);
 
-  useEffect(() => {
-    if (activeProvider) setSelectedProvider(activeProvider);
-  }, [activeProvider]);
-  useEffect(() => {
-    if (activeModel) setSelectedModel(activeModel);
-  }, [activeModel]);
+  const [previousSelection, setPreviousSelection] = useState({ activeProvider, activeModel });
+  if (previousSelection.activeProvider !== activeProvider || previousSelection.activeModel !== activeModel) {
+    setPreviousSelection({ activeProvider, activeModel });
+    if (previousSelection.activeProvider !== activeProvider && activeProvider) {
+      setSelectedProvider(activeProvider);
+    }
+    if (previousSelection.activeModel !== activeModel && activeModel) {
+      setSelectedModel(activeModel);
+    }
+  }
 
   const notify = (selection: Selection) => {
     moduleRef.current?.saveAssistantProvider(selection.provider);
@@ -212,7 +248,9 @@ export function AssistantSettings({
     setSavedKeys((current) => ({ ...current, [provider]: Boolean(keyDrafts[provider].trim()) }));
     setKeyDrafts((current) => ({ ...current, [provider]: "" }));
     setError("");
-    if (provider === selectionRef.current.provider) notify({ provider, model: modelByProvider[provider] });
+    if (provider === selectionRef.current.provider) {
+      notify({ provider, model: modelByProvider[provider] });
+    }
   };
 
   const removeProviderKey = (provider: AssistantProvider) => {
@@ -223,7 +261,9 @@ export function AssistantSettings({
     setSavedKeys((current) => ({ ...current, [provider]: false }));
     setKeyDrafts((current) => ({ ...current, [provider]: "" }));
     setError("");
-    if (provider === selectionRef.current.provider) notify({ provider, model: modelByProvider[provider] });
+    if (provider === selectionRef.current.provider) {
+      notify({ provider, model: modelByProvider[provider] });
+    }
   };
 
   const chooseAuthMethod = (method: "api_key" | "chatgpt") => {
@@ -241,14 +281,20 @@ export function AssistantSettings({
     let cancelled = false;
     const discover = async () => {
       const redirect = await discoverChatGPTCallbackHelper();
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       setCallbackServerChecked(true);
-      if (redirect) setHelperRedirect(redirect);
+      if (redirect) {
+        setHelperRedirect(redirect);
+      }
     };
     void discover();
     const timer = window.setInterval(() => {
-      if (!helperRedirectRef.current) void discover();
-    }, 1_200);
+      if (!helperRedirectRef.current) {
+        void discover();
+      }
+    }, 1200);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -258,7 +304,9 @@ export function AssistantSettings({
   // The identity provider may sever window.opener, so the same tab that the
   // sign-in window posts to is also polled through the local listener.
   useEffect(() => {
-    if (!helperRedirect) return;
+    if (!helperRedirect) {
+      return;
+    }
     let cancelled = false;
     const tick = async () => {
       try {
@@ -266,10 +314,14 @@ export function AssistantSettings({
           headers: { accept: "application/json" },
           cache: "no-store",
         });
-        if (!response.ok) return;
-        const data = (await response.json()) as { callback?: unknown };
-        const callback = data.callback as { url?: unknown } | null;
-        if (cancelled || !callback || typeof callback.url !== "string") return;
+        if (!response.ok) {
+          return;
+        }
+        const data = z.object({ callback: z.unknown() }).parse(await response.json());
+        const callback = isRecord(data.callback) ? data.callback : null;
+        if (cancelled || !callback || typeof callback.url !== "string") {
+          return;
+        }
         applyCallbackRef.current(callback.url);
       } catch {
         /* transient polling failures are retried on the next tick */
@@ -288,16 +340,22 @@ export function AssistantSettings({
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const target = helperRedirectRef.current;
-      if (!target) return;
-      let origin = "";
+      if (!target) {
+        return;
+      }
+      let origin: string;
       try {
         origin = new URL(target).origin;
       } catch {
         return;
       }
-      if (event.origin !== origin) return;
-      const data = event.data as { type?: unknown; url?: unknown } | null;
-      if (data?.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") return;
+      if (event.origin !== origin) {
+        return;
+      }
+      const data: unknown = event.data;
+      if (!isRecord(data) || data.type !== "archboard-chatgpt-callback" || typeof data.url !== "string") {
+        return;
+      }
       applyCallbackRef.current(data.url);
     };
     window.addEventListener("message", onMessage);
@@ -305,7 +363,9 @@ export function AssistantSettings({
   }, []);
 
   useEffect(() => {
-    if (!waitingForBrowser) return;
+    if (!waitingForBrowser) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       setWaitingForBrowser(false);
       setFlowNotice("Still waiting — if the ChatGPT window closed, use the link below.");
@@ -314,21 +374,25 @@ export function AssistantSettings({
   }, [waitingForBrowser]);
 
   const applySignIn = async (redirectUrl: string) => {
-    if (!pendingStateRef.current) return;
-    let state = "";
+    if (!pendingStateRef.current) {
+      return;
+    }
+    let state: string;
     try {
       state = new URL(redirectUrl).searchParams.get("state") ?? "";
     } catch {
       return;
     }
-    if (state !== pendingStateRef.current || redirectUrl === handledCallbackRef.current) return;
+    if (state !== pendingStateRef.current || redirectUrl === handledCallbackRef.current) {
+      return;
+    }
     handledCallbackRef.current = redirectUrl;
     setFlowBusy(true);
     setError("");
     setFlowNotice("Finishing sign-in…");
     setWaitingForBrowser(false);
     try {
-      const module = moduleRef.current ?? (await import("./assistantAgent"));
+      const module = moduleRef.current ?? (await loadAssistantModule());
       moduleRef.current = module;
       const result = await module.completeChatGPTSignIn(redirectUrl);
       popupRef.current?.close();
@@ -355,29 +419,31 @@ export function AssistantSettings({
       setModels((current) => ({ ...current, openai: accountModels }));
       setModelByProvider((current) => ({ ...current, openai: selected }));
       notify({ provider: "openai", model: selected });
-    } catch (reason) {
+    } catch (error_) {
       setFlowNotice("");
-      setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't be completed.");
+      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't be completed.");
     } finally {
       setFlowBusy(false);
     }
   };
-  applySignInRef.current = (url) => {
+  useLatestValue(applySignInRef, (url) => {
     void applySignIn(url);
-  };
-  applyCallbackRef.current = (url) => {
+  });
+  useLatestValue(applyCallbackRef, (url) => {
     void applySignIn(url);
-  };
+  });
 
   const prepareChatGPTSignIn = async () => {
     setFlowBusy(true);
     setError("");
     setFlowNotice("");
     try {
-      const module = moduleRef.current ?? (await import("./assistantAgent"));
+      const module = moduleRef.current ?? (await loadAssistantModule());
       moduleRef.current = module;
       const discoveredRedirect = helperRedirectRef.current || (await discoverChatGPTCallbackHelper());
-      if (discoveredRedirect && !helperRedirectRef.current) setHelperRedirect(discoveredRedirect);
+      if (discoveredRedirect && !helperRedirectRef.current) {
+        setHelperRedirect(discoveredRedirect);
+      }
       const redirect = discoveredRedirect || module.defaultChatGPTSignInRedirect;
       const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
       pendingStateRef.current = new URL(authorizationUrl).searchParams.get("state") ?? "";
@@ -395,8 +461,8 @@ export function AssistantSettings({
           setFlowNotice("Your browser blocked the sign-in window. Use the link below.");
         }
       }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "ChatGPT sign-in couldn't start.");
+    } catch (error_) {
+      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't start.");
     } finally {
       setFlowBusy(false);
     }
@@ -439,17 +505,21 @@ export function AssistantSettings({
     setRedirectUri("");
     setCallbackUrl("");
     setError("");
-    if (selectionRef.current.provider === "openai") notify({ provider: "openai", model: fallback });
+    if (selectionRef.current.provider === "openai") {
+      notify({ provider: "openai", model: fallback });
+    }
   };
 
   const forgetHistory = async () => {
-    if (!onForget || forgetBusy) return;
+    if (!onForget || forgetBusy) {
+      return;
+    }
     setForgetBusy(true);
     setError("");
     try {
       await onForget();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Assistant history could not be deleted.");
+    } catch (error_) {
+      setError(isError(error_) ? error_.message : "Assistant history could not be deleted.");
     } finally {
       setForgetBusy(false);
     }
@@ -606,8 +676,9 @@ export function AssistantSettings({
                             "If the sign-in window was blocked, approve access and use the redirect URL below as a fallback."
                           ) : (
                             <>
-                              After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that can't
-                              load. That's expected — copy the full URL from its address bar, then paste it below.
+                              After approving access the sign-in tab lands on a <code>127.0.0.1</code> page that
+                              can&apos;t load. That&apos;s expected — copy the full URL from its address bar, then paste
+                              it below.
                             </>
                           )}
                         </p>

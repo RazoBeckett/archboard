@@ -1,10 +1,9 @@
 import { constants } from "node:fs";
 import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+const moduleDirectory = import.meta.dirname;
 const bundledFontDirectory = join(moduleDirectory, "../api/fonts");
 const bundledConfigPath = join(bundledFontDirectory, "fonts.conf");
 let fontConfigPromise: Promise<void> | undefined;
@@ -19,15 +18,19 @@ async function isPathAccessible(path: string, mode: number): Promise<boolean> {
 }
 
 function escapeConfigPath(path: string): string {
-  return path.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  return path.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 }
 
 async function configureBundledFonts(): Promise<void> {
   const configuredFile = process.env.FONTCONFIG_FILE;
-  if (configuredFile && (await isPathAccessible(configuredFile, constants.R_OK))) return;
+  if (configuredFile && (await isPathAccessible(configuredFile, constants.R_OK))) {
+    return;
+  }
 
   const configuredPath = process.env.FONTCONFIG_PATH;
-  if (configuredPath && (await isPathAccessible(configuredPath, constants.R_OK | constants.X_OK))) return;
+  if (configuredPath && (await isPathAccessible(configuredPath, constants.R_OK | constants.X_OK))) {
+    return;
+  }
 
   const configDirectory = await mkdtemp(join(tmpdir(), "archboard-mcp-fontconfig-"));
   const template = await readFile(bundledConfigPath, "utf8");

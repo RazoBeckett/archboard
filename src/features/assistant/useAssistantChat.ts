@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  type AssistantProvider,
-  assistantContentParts,
-  assistantTextParts,
-  defaultAssistantModel,
-} from "../projects/projectStorage";
-import type { ChatAttachment, ChatMessage, ChatPart } from "./AssistantChat";
+import { z } from "zod";
 
-export type AssistantDispatch = (name: string, args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+import type { Metadata } from "../../lib/validation";
+import { isError } from "../../lib/validation";
+import type { AssistantProvider } from "../projects/projectStorage";
+import { assistantContentParts, assistantTextParts, defaultAssistantModel } from "../projects/projectStorage";
+import type { ChatAttachment, ChatMessage, ChatPart } from "./AssistantChat";
+import { loadAssistantModule } from "./assistantLoader";
+
+const assistantMessageSchema = z.object({
+  role: z.string(),
+  content: z.unknown(),
+  errorMessage: z.string().optional(),
+  toolCallId: z.string().optional(),
+  toolName: z.string().optional(),
+  isError: z.boolean().optional(),
+});
+
+export type AssistantDispatch = (name: string, args: Metadata) => Promise<Metadata>;
 
 type AssistantControllerOptions = {
   projectId: string;
@@ -16,22 +26,22 @@ type AssistantControllerOptions = {
 };
 
 export function useAssistantChat({ projectId, projectName, dispatch }: AssistantControllerOptions) {
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatMessages, setChatMessages] = useState<Array<ChatMessage>>([]);
   const [chatInput, setChatInput] = useState("");
-  const [chatAttachments, setChatAttachments] = useState<ChatAttachment[]>([]);
+  const [chatAttachments, setChatAttachments] = useState<Array<ChatAttachment>>([]);
   const [chatProvider] = useState<AssistantProvider>("openai");
   const [chatModel, setChatModel] = useState(defaultAssistantModel);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");
   const assistantRef = useRef<{
-    send(content: string, provider: AssistantProvider, modelId: string): Promise<unknown>;
+    send(content: string, provider: AssistantProvider, modelId: string): Promise<void>;
     spendToDate(): Promise<number>;
     reset(): Promise<void>;
     forget(): Promise<void>;
     stop(): Promise<void>;
     close(): Promise<void>;
   } | null>(null);
-  const assistantModuleRef = useRef<typeof import("./assistantAgent") | null>(null);
+  const assistantModuleRef = useRef<Awaited<ReturnType<typeof loadAssistantModule>> | null>(null);
   const chatRequestActive = useRef(false);
   const chatRequestEpoch = useRef(0);
   const stopAssistantRequest = useCallback((reason?: string, updateUi = true) => {
@@ -39,18 +49,21 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     if (updateUi && chatRequestActive.current) {
       chatRequestActive.current = false;
       setChatBusy(false);
-      if (reason)
+      if (reason) {
         setChatMessages((items) => {
           let index = items.length - 1;
-          while (index >= 0 && items[index]?.role !== "user") index -= 1;
+          while (index >= 0 && items[index]?.role !== "user") {
+            index -= 1;
+          }
           return index < 0
             ? items
             : items.map((item, itemIndex) => (itemIndex === index ? { ...item, status: reason } : item));
         });
+      }
       void assistantRef.current
         ?.stop()
         .catch((error: unknown) =>
-          setChatError(error instanceof Error ? error.message : "The assistant could not stop cleanly."),
+          setChatError(isError(error) ? error.message : "The assistant could not stop cleanly."),
         );
     }
   }, []);
@@ -62,29 +75,24 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     [stopAssistantRequest],
   );
   const initializeAssistant = async () => {
-    if (assistantRef.current) return assistantRef.current;
+    if (assistantRef.current) {
+      return assistantRef.current;
+    }
     try {
-      const module = assistantModuleRef.current ?? (await import("./assistantAgent"));
+      const module = assistantModuleRef.current ?? (await loadAssistantModule());
       assistantModuleRef.current = module;
       const agent = await module.openArchboardAssistant({
-        projectId: projectId,
-        projectName: projectName,
+        projectId,
+        projectName,
         dispatch: (name, args) => dispatch(name, args),
         onView: (view) => {
-          const next: ChatMessage[] = [];
+          const next: Array<ChatMessage> = [];
           for (const entry of view.entries) {
             for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
-              const message = rawMessage as {
-                role: string;
-                content: unknown;
-                errorMessage?: string;
-                toolCallId?: string;
-                toolName?: string;
-                isError?: boolean;
-              };
+              const message = assistantMessageSchema.parse(rawMessage);
               const rawParts = assistantContentParts(message.content);
               if (message.role === "user" || message.role === "assistant") {
-                const parts: ChatPart[] = [];
+                const parts: Array<ChatPart> = [];
                 if (typeof message.content === "string") {
                   parts.push(...assistantTextParts(message.content));
                 } else {
@@ -113,12 +121,15 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                       });
                     } else if (part.type === "file") {
                       const size = Number(part.size);
-                      parts.push({
+                      const filePart: ChatPart = {
                         type: "file",
                         name: String(part.name ?? "Attachment"),
                         mimeType: String(part.mimeType ?? ""),
-                        ...(size ? { size } : {}),
-                      });
+                      };
+                      if (size) {
+                        filePart.size = size;
+                      }
+                      parts.push(filePart);
                     }
                   }
                 }
@@ -128,13 +139,17 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                     text: `The assistant could not complete this response: ${message.errorMessage}`,
                   });
                 }
-                if (parts.length) next.push({ id: `${entry.id}-${messageIndex}`, role: message.role, parts });
+                if (parts.length) {
+                  next.push({ id: `${entry.id}-${messageIndex}`, role: message.role, parts });
+                }
                 continue;
               }
               if (message.role === "toolResult" || message.role === "tool_result" || message.role === "tool") {
-                const result: ChatPart[] = rawParts.flatMap((part): ChatPart[] => {
-                  if (part.type === "text" && typeof part.text === "string") return [{ type: "text", text: part.text }];
-                  if (part.type === "image" && typeof part.data === "string")
+                const result: Array<ChatPart> = rawParts.flatMap((part): Array<ChatPart> => {
+                  if (part.type === "text" && typeof part.text === "string") {
+                    return [{ type: "text", text: part.text }];
+                  }
+                  if (part.type === "image" && typeof part.data === "string") {
                     return [
                       {
                         type: "image",
@@ -143,15 +158,18 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                         alt: "Diagram export",
                       },
                     ];
+                  }
                   return [];
                 });
-                if (!result.length && typeof message.content === "string")
+                if (!result.length && typeof message.content === "string") {
                   result.push({ type: "text", text: message.content });
-                if (!result.length && (message.errorMessage || message.isError))
+                }
+                if (!result.length && (message.errorMessage || message.isError)) {
                   result.push({
                     type: "text",
                     text: message.errorMessage ?? "The diagram tool failed without returning a result.",
                   });
+                }
                 const toolFailed =
                   Boolean(message.isError) ||
                   result.some((part) => part.type === "text" && /"ok"\s*:\s*false/.test(part.text));
@@ -159,16 +177,20 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                 let found = false;
                 for (let index = next.length - 1; index >= 0 && !found; index--) {
                   const assistant = next[index];
-                  if (assistant?.role !== "assistant") continue;
+                  if (assistant?.role !== "assistant") {
+                    continue;
+                  }
                   const callIndex = assistant.parts.findIndex(
                     (part) => part.type === "tool-call" && part.id === callId,
                   );
                   const call = assistant.parts[callIndex];
-                  if (call?.type !== "tool-call") continue;
+                  if (call?.type !== "tool-call") {
+                    continue;
+                  }
                   assistant.parts[callIndex] = { ...call, result, status: toolFailed ? "error" : "done" };
                   found = true;
                 }
-                if (!found)
+                if (!found) {
                   next.push({
                     id: `${entry.id}-${messageIndex}`,
                     role: "assistant",
@@ -183,6 +205,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
                       },
                     ],
                   });
+                }
               }
             }
           }
@@ -210,22 +233,26 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
         try {
           const accountModels = await module.availableChatGPTAssistantModels();
           const [firstModel] = accountModels;
-          if (firstModel !== undefined && !accountModels.includes(nextModel)) nextModel = firstModel;
+          if (firstModel !== undefined && !accountModels.includes(nextModel)) {
+            nextModel = firstModel;
+          }
         } catch (error) {
-          setChatError(error instanceof Error ? error.message : "Couldn't load models for this ChatGPT account.");
+          setChatError(isError(error) ? error.message : "Couldn't load models for this ChatGPT account.");
         }
       }
       setChatModel(nextModel);
       return agent;
     } catch (error) {
-      setChatError(error instanceof Error ? error.message : "The assistant could not start.");
+      setChatError(isError(error) ? error.message : "The assistant could not start.");
       throw error;
     }
   };
   const sendChatMessage = async (rawText = chatInput, includedAttachments = chatAttachments) => {
     const prompt = rawText.trim();
-    if ((!prompt && includedAttachments.length === 0) || chatBusy) return;
-    const settingsModule = assistantModuleRef.current ?? (await import("./assistantAgent"));
+    if ((!prompt && includedAttachments.length === 0) || chatBusy) {
+      return;
+    }
+    const settingsModule = assistantModuleRef.current ?? (await loadAssistantModule());
     assistantModuleRef.current = settingsModule;
     const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
     const chatGPT = settingsModule.chatGPTConnection();
@@ -240,7 +267,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
     const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
     if (images.length) {
-      const module = assistantModuleRef.current ?? (await import("./assistantAgent"));
+      const module = assistantModuleRef.current ?? (await loadAssistantModule());
       if (!module.assistantModelSupportsImages(chatProvider, chatModel)) {
         setChatError(
           `${chatModel} does not accept image attachments. Choose a vision-capable model or remove the image.`,
@@ -264,24 +291,23 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
           })),
         ]
       : requestText;
-    const messageParts: ChatPart[] = [
+    const messageParts: Array<ChatPart> = [
       ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
-      ...includedAttachments.map(
-        (attachment): ChatPart =>
-          attachment.mimeType.startsWith("image/")
-            ? {
-                type: "image",
-                data: attachment.dataUrl.split(",")[1] ?? "",
-                mimeType: attachment.mimeType,
-                alt: attachment.name,
-              }
-            : {
-                type: "file",
-                name: attachment.name,
-                mimeType: attachment.mimeType,
-                size: attachment.size,
-                dataUrl: attachment.dataUrl,
-              },
+      ...includedAttachments.map((attachment): ChatPart =>
+        attachment.mimeType.startsWith("image/")
+          ? {
+              type: "image",
+              data: attachment.dataUrl.split(",")[1] ?? "",
+              mimeType: attachment.mimeType,
+              alt: attachment.name,
+            }
+          : {
+              type: "file",
+              name: attachment.name,
+              mimeType: attachment.mimeType,
+              size: attachment.size,
+              dataUrl: attachment.dataUrl,
+            },
       ),
     ];
     const epoch = ++chatRequestEpoch.current;
@@ -293,11 +319,13 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     setChatBusy(true);
     try {
       const agent = await initializeAssistant();
-      if (epoch !== chatRequestEpoch.current) return;
+      if (epoch !== chatRequestEpoch.current) {
+        return;
+      }
       await agent.send(requestContent, chatProvider, chatModel);
     } catch (error) {
       if (epoch === chatRequestEpoch.current) {
-        setChatError(error instanceof Error ? error.message : "The request failed.");
+        setChatError(isError(error) ? error.message : "The request failed.");
         setChatMessages((items) =>
           items.map((item, index) =>
             index === items.length - 1 && item.role === "user"

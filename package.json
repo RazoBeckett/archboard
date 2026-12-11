@@ -1,24 +1,24 @@
 {
   "name": "archboard",
-  "private": true,
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "mcp:dev": "tsx scripts/mcp-local.ts",
+    "dev": "vp dev",
+    "mcp:dev": "vpx scripts/mcp-local.ts",
     "chatgpt-helper": "node scripts/chatgpt-helper.mjs",
-    "build": "npm run build:mcp-app && tsc -b && vite build",
+    "build": "npm run build:mcp-app && tsc -b && vp build",
     "build:mcp-app": "node scripts/build-mcp-app.mjs",
-    "lint": "biome lint .",
-    "lint:fix": "biome check --write .",
-    "format": "biome format --write .",
-    "format:check": "biome format .",
-    "check": "biome check .",
+    "lint": "vp lint",
+    "lint:fix": "vp check --fix",
+    "format": "vp fmt",
+    "format:check": "vp fmt --check",
+    "check": "vp check",
     "typecheck": "tsc -b",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vp test run",
+    "test:watch": "vp test",
     "verify": "npm run check && npm run typecheck && npm run test && npm run build",
-    "preview": "vite preview"
+    "preview": "vp preview"
   },
   "dependencies": {
     "@earendil-works/chord": "1.1.0",
@@ -46,17 +46,22 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@cloudflare/oxlint-config": "^0.2.0",
     "@types/dompurify": "^3.2.0",
     "@types/md5": "^2.3.6",
     "@types/node": "^26.6.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^5.2.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5",
-    "vitest": "^4.1.12"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+    "vite-plus": "1.10.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
+  },
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   }
 }

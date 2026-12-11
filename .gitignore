@@ -7,3 +7,4 @@ dev.db
 .DS_Store
 .branding/
 .logger.log
+.vitest/

@@ -14,12 +14,12 @@ export type StoreIcon = {
   id: string;
   name: string;
   category: IconCategory;
-  aliases: string[];
+  aliases: Array<string>;
   source: NonNullable<NodeData["imageAssetSource"]>;
   url: string;
 };
-export const iconCategories: IconCategory[] = [
-  "All" as IconCategory,
+export const iconCategories: Array<IconCategory | "All"> = [
+  "All",
   "Programming Languages",
   "Frameworks",
   "Databases",
@@ -34,7 +34,7 @@ export const simpleIcon = (
   id: string,
   name: string,
   category: IconCategory,
-  aliases: string[] = [],
+  aliases: Array<string> = [],
   color?: string,
 ): StoreIcon => ({
   id: `simple-icons:${id}`,
@@ -44,7 +44,7 @@ export const simpleIcon = (
   source: "simple-icons",
   url: `https://cdn.simpleicons.org/${id}${color ? `/${color}` : ""}`,
 });
-export const iconManifest: StoreIcon[] = [
+export const iconManifest: Array<StoreIcon> = [
   simpleIcon("python", "Python", "Programming Languages", ["py"]),
   simpleIcon("javascript", "JavaScript", "Programming Languages", ["js", "ecmascript"]),
   simpleIcon("typescript", "TypeScript", "Programming Languages", ["ts"]),
@@ -116,16 +116,29 @@ export const iconManifest: StoreIcon[] = [
 ];
 export function inferIconCategory(identifier: string): IconCategory {
   const value = identifier.toLowerCase();
-  if (/(python|javascript|typescript|golang|rust|ruby|php|java|kotlin|swift|csharp|cpp)/.test(value))
+  if (/(python|javascript|typescript|golang|rust|ruby|php|java|kotlin|swift|csharp|cpp)/.test(value)) {
     return "Programming Languages";
-  if (/(react|vue|angular|svelte|next|nuxt|django|rails|laravel|spring|flutter|tailwind)/.test(value))
+  }
+  if (/(react|vue|angular|svelte|next|nuxt|django|rails|laravel|spring|flutter|tailwind)/.test(value)) {
     return "Frameworks";
-  if (/(postgres|mysql|mongo|redis|sqlite|database|databricks|supabase|firebase)/.test(value)) return "Databases";
-  if (/(aws|amazon|azure|google-cloud|googlecloud|gcp|oracle-cloud|digitalocean)/.test(value)) return "Cloud Providers";
-  if (/(vercel|netlify|render|heroku|fly|cloudflare-pages)/.test(value)) return "Hosting";
-  if (/(docker|kubernetes|jenkins|terraform|ansible|gitlab|github-actions|circleci)/.test(value)) return "DevOps";
-  if (/(npm|yarn|vite|webpack|git|github|gitlab|storybook|eslint|prettier|pillow)/.test(value))
+  }
+  if (/(postgres|mysql|mongo|redis|sqlite|database|databricks|supabase|firebase)/.test(value)) {
+    return "Databases";
+  }
+  if (/(aws|amazon|azure|google-cloud|googlecloud|gcp|oracle-cloud|digitalocean)/.test(value)) {
+    return "Cloud Providers";
+  }
+  if (/(vercel|netlify|render|heroku|fly|cloudflare-pages)/.test(value)) {
+    return "Hosting";
+  }
+  if (/(docker|kubernetes|jenkins|terraform|ansible|gitlab|github-actions|circleci)/.test(value)) {
+    return "DevOps";
+  }
+  if (/(npm|yarn|vite|webpack|git|github|gitlab|storybook|eslint|prettier|pillow)/.test(value)) {
     return "Developer Tools";
-  if (/(nginx|apache|graphql|grpc|mqtt|tcp|router|network)/.test(value)) return "Networking";
+  }
+  if (/(nginx|apache|graphql|grpc|mqtt|tcp|router|network)/.test(value)) {
+    return "Networking";
+  }
   return "General Icons";
 }

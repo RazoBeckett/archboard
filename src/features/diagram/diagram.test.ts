@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { applyDiagramPatch, type Diagram, readDiagram } from "./diagram";
+import { describe, expect, it } from "vite-plus/test";
+
+import type { Diagram } from "./diagram";
+import { applyDiagramPatch, readDiagram } from "./diagram";
 
 function exampleDiagram(): Diagram {
   return {
@@ -80,7 +82,10 @@ describe("applyDiagramPatch", () => {
     const diagram = exampleDiagram();
     const result = applyDiagramPatch(diagram, [{ op: "remove", path: "/nodes/1" }]);
 
-    expect(result).toMatchObject({ ok: false, errors: [expect.stringContaining('target "api" does not exist')] });
+    expect(result).toMatchObject({
+      ok: false,
+      errors: [expect.stringContaining('target "api" does not exist')],
+    });
     expect(diagram).toStrictEqual(exampleDiagram());
   });
 });

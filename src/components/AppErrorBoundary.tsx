@@ -1,4 +1,5 @@
-import { Component, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Component } from "react";
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   override state = { hasError: false };
@@ -8,7 +9,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError
   }
 
   override render() {
-    if (!this.state.hasError) return this.props.children;
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
 
     return (
       <main

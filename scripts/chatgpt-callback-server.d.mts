@@ -6,10 +6,10 @@ export type ChatGPTCallbackStatus = {
 
 export const CHATGPT_CALLBACK_PATH: string;
 export const CHATGPT_CALLBACK_HOST: string;
-export const CHATGPT_CALLBACK_PORTS: number[];
+export const CHATGPT_CALLBACK_PORTS: Array<number>;
 export const CHATGPT_STATUS_PATH: string;
 
-export function startChatGPTCallbackServer(options?: { ports?: number[] }): Promise<{
+export function startChatGPTCallbackServer(options?: { ports?: Array<number> }): Promise<{
   port: number;
   redirectUri: string;
   readStatus: () => ChatGPTCallbackStatus;

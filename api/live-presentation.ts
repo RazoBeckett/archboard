@@ -1,19 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+
 import { inflateSync, strFromU8 } from "fflate";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { z } from "zod";
+
+import { discoverySchema, errorStatus, isError, metadataSchema } from "../src/lib/validation.js";
 import { execute, row } from "./db.js";
 import { devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
+import type { RequestStream } from "./request-stream.js";
+import { requestChunks } from "./request-stream.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
-type HeaderValue = string | string[] | undefined;
-type ApiRequest = {
-  method?: string;
-  url?: string;
+type HeaderValue = string | Array<string> | undefined;
+type ApiRequest = RequestStream & {
+  method?: string | undefined;
+  url?: string | undefined;
   headers: Record<string, HeaderValue>;
   body?: unknown;
-  query?: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | Array<string> | undefined>;
 };
 type ApiResponse = {
   statusCode: number;
@@ -32,16 +38,22 @@ let jwksCache: {
 async function workosJwks() {
   const clientId = workosClientId;
   const hostname = new URL(workosApiBaseUrl).hostname;
-  if (!clientId) return null;
+  if (!clientId) {
+    return null;
+  }
   if (!jwksCache || jwksCache.clientId !== clientId || jwksCache.hostname !== hostname) {
     let issuer = `https://${hostname}/`;
     let jwksUrl = `https://${hostname}/sso/jwks/${clientId}`;
     try {
       const discovery = await fetch(`https://${hostname}/user_management/${clientId}/.well-known/openid-configuration`);
       if (discovery.ok) {
-        const metadata = (await discovery.json()) as { issuer?: string; jwks_uri?: string };
-        if (metadata.issuer) issuer = metadata.issuer;
-        if (metadata.jwks_uri) jwksUrl = metadata.jwks_uri;
+        const metadata = discoverySchema.parse(await discovery.json());
+        if (metadata.issuer) {
+          issuer = metadata.issuer;
+        }
+        if (metadata.jwks_uri) {
+          jwksUrl = metadata.jwks_uri;
+        }
       }
     } catch {
       /* Fallback to the environment API origin and legacy JWKS URL. */
@@ -75,20 +87,31 @@ function sendHtml(res: ApiResponse, status: number, html: string) {
 }
 
 async function readBody(req: ApiRequest): Promise<Buffer> {
-  if (Buffer.isBuffer(req.body)) return req.body;
-  if (typeof req.body === "string") return Buffer.from(req.body);
-  if (req.body && typeof req.body === "object") return Buffer.from(JSON.stringify(req.body));
-  const chunks: Buffer[] = [];
-  for await (const chunk of req as unknown as AsyncIterable<Buffer | string>)
+  if (Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === "string") {
+    return Buffer.from(req.body);
+  }
+  if (req.body && typeof req.body === "object") {
+    return Buffer.from(JSON.stringify(req.body));
+  }
+  const chunks: Array<Buffer> = [];
+  for await (const chunk of requestChunks(req)) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
   return Buffer.concat(chunks);
 }
 
 async function authenticate(req: ApiRequest) {
   const config = await workosJwks();
-  if (!config) throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
+  if (!config) {
+    throw Object.assign(new Error("WorkOS client is not configured."), { status: 500 });
+  }
   const accessToken = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!accessToken) throw Object.assign(new Error("Authentication required."), { status: 401 });
+  if (!accessToken) {
+    throw Object.assign(new Error("Authentication required."), { status: 401 });
+  }
   const verified = await jwtVerify(accessToken, config.jwks);
   const tokenAudience = Array.isArray(verified.payload.aud)
     ? verified.payload.aud.find((value): value is string => typeof value === "string")
@@ -105,9 +128,13 @@ async function authenticate(req: ApiRequest) {
     throw Object.assign(new Error("Access token was issued for a different WorkOS application."), { status: 401 });
   }
   const userId = typeof verified.payload.sub === "string" ? verified.payload.sub : "";
-  if (!userId) throw Object.assign(new Error("Access token has no subject."), { status: 401 });
+  if (!userId) {
+    throw Object.assign(new Error("Access token has no subject."), { status: 401 });
+  }
   let email = typeof verified.payload.email === "string" ? verified.payload.email : null;
-  if (!email) email = await resolveWorkOSUserEmail(config.baseUrl, userId);
+  if (!email) {
+    email = await resolveWorkOSUserEmail(config.baseUrl, userId);
+  }
   const now = Date.now();
   await execute(
     `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email, users.email), updated_at=excluded.updated_at`,
@@ -151,20 +178,21 @@ function settingsPayload(row: { share_id: string; enabled: number; tools: number
 }
 
 async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: string) {
-  let auth: { userId: string };
+  let auth: Pick<Awaited<ReturnType<typeof authenticate>>, "userId">;
   if (isDev) {
     auth = { userId: devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
-        error: error instanceof Error ? error.message : "Authentication failed.",
+        error: isError(error) ? error.message : "Authentication failed.",
       });
     }
   }
-  const share = row<{ share_id: string; enabled: number; tools: number }>(
+  const share = row(
+    z.object({ share_id: z.string(), enabled: z.number(), tools: z.number() }),
     (
       await execute("SELECT share_id, enabled, tools FROM project_live_shares WHERE project_id = ? AND user_id = ?", [
         projectId,
@@ -176,16 +204,16 @@ async function handleSettingsGet(req: ApiRequest, res: ApiResponse, projectId: s
 }
 
 async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
-  let auth: { userId: string };
+  let auth: Pick<Awaited<ReturnType<typeof authenticate>>, "userId">;
   if (isDev) {
     auth = { userId: devUserId };
   } else {
     try {
       auth = await authenticate(req);
     } catch (error) {
-      return sendJson(res, (error as { status?: number }).status ?? 401, {
+      return sendJson(res, errorStatus(error, 401), {
         ok: false,
-        error: error instanceof Error ? error.message : "Authentication failed.",
+        error: isError(error) ? error.message : "Authentication failed.",
       });
     }
   }
@@ -193,8 +221,10 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   let body: { projectId?: unknown; enabled?: unknown; tools?: unknown };
   try {
     const raw = await readBody(req);
-    if (raw.length > 64 * 1024) return sendJson(res, 413, { ok: false, error: "Settings payload is too large." });
-    body = JSON.parse(raw.toString("utf8")) as typeof body;
+    if (raw.length > 64 * 1024) {
+      return sendJson(res, 413, { ok: false, error: "Settings payload is too large." });
+    }
+    body = metadataSchema.parse(JSON.parse(raw.toString("utf8")));
   } catch {
     return sendJson(res, 400, { ok: false, error: "Invalid settings body." });
   }
@@ -204,9 +234,12 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
   }
   const project = (await execute("SELECT id FROM projects WHERE id = ? AND user_id = ?", [projectId, auth.userId]))
     .rows[0];
-  if (!project) return sendJson(res, 404, { ok: false, error: "Project not found." });
+  if (!project) {
+    return sendJson(res, 404, { ok: false, error: "Project not found." });
+  }
 
-  const existing = row<{ share_id: string }>(
+  const existing = row(
+    z.object({ share_id: z.string() }),
     (await execute("SELECT share_id FROM project_live_shares WHERE project_id = ?", [projectId])).rows[0],
   );
   const shareId = existing?.share_id ?? randomUUID();
@@ -224,7 +257,8 @@ async function handleSettingsPost(req: ApiRequest, res: ApiResponse) {
 }
 
 async function handlePublicPresentation(res: ApiResponse, shareId: string) {
-  const share = row<{ enabled: number; tools: number; name: string; compression_data: string }>(
+  const share = row(
+    z.object({ enabled: z.number(), tools: z.number(), name: z.string(), compression_data: z.string() }),
     (
       await execute(
         `SELECT s.enabled, s.tools, p.name, p.compression_data
@@ -233,10 +267,12 @@ async function handlePublicPresentation(res: ApiResponse, shareId: string) {
       )
     ).rows[0],
   );
-  if (share?.enabled !== 1) return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
+  if (share?.enabled !== 1) {
+    return sendJson(res, 404, { ok: false, error: "This presentation link is not available." });
+  }
   let diagram: { nodes?: unknown; edges?: unknown };
   try {
-    diagram = JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))) as typeof diagram;
+    diagram = metadataSchema.parse(JSON.parse(strFromU8(inflateSync(Buffer.from(share.compression_data, "base64")))));
   } catch {
     return sendJson(res, 500, { ok: false, error: "The shared diagram could not be read." });
   }
@@ -279,19 +315,27 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   try {
     if (req.method === "GET") {
       const projectId = requestUrl(req).searchParams.get("projectId");
-      if (projectId) return await handleSettingsGet(req, res, projectId);
+      if (projectId) {
+        return await handleSettingsGet(req, res, projectId);
+      }
       const shareId = shareIdFromRequest(req);
-      if (!shareId) return sendJson(res, 400, { ok: false, error: "A share id is required." });
-      if (wantsJson(req)) return await handlePublicPresentation(res, shareId);
+      if (!shareId) {
+        return sendJson(res, 400, { ok: false, error: "A share id is required." });
+      }
+      if (wantsJson(req)) {
+        return await handlePublicPresentation(res, shareId);
+      }
       return await handleHtml(res);
     }
-    if (req.method === "POST") return await handleSettingsPost(req, res);
+    if (req.method === "POST") {
+      return await handleSettingsPost(req, res);
+    }
     res.setHeader("Allow", "GET, POST, OPTIONS");
     return sendJson(res, 405, { ok: false, error: "Method not allowed." });
   } catch (error) {
     return sendJson(res, 500, {
       ok: false,
-      error: error instanceof Error ? error.message : "Unexpected server error.",
+      error: isError(error) ? error.message : "Unexpected server error.",
     });
   }
 }

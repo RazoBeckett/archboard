@@ -1,6 +1,10 @@
 import type { Edge, Node } from "@xyflow/react";
 import md5 from "md5";
+import { z } from "zod";
 import { create } from "zustand";
+
+import type { Metadata } from "../../lib/validation";
+import { isRecord, metadataSchema } from "../../lib/validation";
 import type { ChatPart } from "../assistant/AssistantChat";
 import { deflateCompress, deflateDecompress } from "../diagram/compression";
 import type { DiagramState } from "../diagram/editorModel";
@@ -33,8 +37,10 @@ export type AssistantRenderOptions = {
 
 export function loadSavedDiagram() {
   try {
-    const saved = JSON.parse(localStorage.getItem(scopedStorageKey(legacyDiagramKey)) || "null");
-    if (!saved?.nodes || !saved?.edges) return { nodes: initialNodes, edges: initialEdges };
+    const saved: unknown = JSON.parse(localStorage.getItem(scopedStorageKey(legacyDiagramKey)) || "null");
+    if (!isRecord(saved) || !Array.isArray(saved.nodes) || !Array.isArray(saved.edges)) {
+      return { nodes: initialNodes, edges: initialEdges };
+    }
     return {
       nodes: normalizeLoadedNodes(normalizeDiagramNodes(saved.nodes)),
       edges: normalizeDiagramEdges(saved.edges),
@@ -56,7 +62,9 @@ export function scopedStorageKey(key: string) {
   return `${key}:${projectStorageScope}`;
 }
 export function clearProjectStorage(userId: string | null) {
-  if (!userId) return;
+  if (!userId) {
+    return;
+  }
   const scope = md5(userId);
   [projectsKey, workspacesKey, activeProjectKey, legacyDiagramKey, seedVersionKey].forEach((key) => {
     localStorage.removeItem(`${key}:${scope}`);
@@ -78,18 +86,18 @@ export type ExportSettings = {
   margin: number;
 };
 export function escapeHtmlAttribute(value: string) {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 export const exportSettingsKey = "archboard-export-settings";
 const defaultExportSettings: ExportSettings = { format: "png", transparent: false, quality: 90, dpi: 144, margin: 40 };
 export const clampExportMargin = (value: number) => Math.max(0, Math.min(400, Math.round(value)));
 export function readExportSettings(): ExportSettings {
   try {
-    const saved = JSON.parse(localStorage.getItem(exportSettingsKey) || "null") as Partial<ExportSettings> | null;
+    const saved = metadataSchema.nullable().parse(JSON.parse(localStorage.getItem(exportSettingsKey) || "null"));
     const format = saved?.format;
-    const quality = Number(saved?.quality),
-      dpi = Number(saved?.dpi),
-      margin = Number(saved?.margin);
+    const quality = Number(saved?.quality);
+    const dpi = Number(saved?.dpi);
+    const margin = Number(saved?.margin);
     return {
       format:
         format === "png" || format === "svg" || format === "jpg" || format === "json"
@@ -119,15 +127,21 @@ export async function downloadSkillFile() {
 export const inspectorTabKey = "archboard-inspector-tab";
 export type AssistantProvider = "openai";
 export const defaultAssistantModel = "gpt-4o-mini";
-export function assistantTextParts(text: string): ChatPart[] {
+export function assistantTextParts(text: string): Array<ChatPart> {
   const blocks = text.split(/\n\[Attached file: ([^\]]+)\]\n/);
-  if (blocks.length === 1) return text ? [{ type: "text", text }] : [];
-  const parts: ChatPart[] = [];
-  if (blocks[0]) parts.push({ type: "text", text: blocks[0].replace(/\n+$/, "") });
+  if (blocks.length === 1) {
+    return text ? [{ type: "text", text }] : [];
+  }
+  const parts: Array<ChatPart> = [];
+  if (blocks[0]) {
+    parts.push({ type: "text", text: blocks[0].replace(/\n+$/, "") });
+  }
   for (let index = 1; index + 1 < blocks.length; index += 2) {
     const name = blocks[index];
     const content = blocks[index + 1];
-    if (name === undefined || content === undefined) continue;
+    if (name === undefined || content === undefined) {
+      continue;
+    }
     const [fileText = ""] = content.split(/\n\[End attached file\]/);
     parts.push({
       type: "file",
@@ -138,14 +152,15 @@ export function assistantTextParts(text: string): ChatPart[] {
   }
   return parts;
 }
-export function assistantContentParts(content: unknown): Array<Record<string, unknown>> {
-  if (Array.isArray(content))
-    return content.filter((part): part is Record<string, unknown> => Boolean(part && typeof part === "object"));
-  return content && typeof content === "object" ? [content as Record<string, unknown>] : [];
+export function assistantContentParts(content: unknown): Array<Metadata> {
+  if (Array.isArray(content)) {
+    return content.filter((part): part is Metadata => Boolean(part && typeof part === "object"));
+  }
+  return isRecord(content) ? [content] : [];
 }
 export const inspectorScrollKey = "archboard-inspector-scroll";
 export type InspectorTab = "text" | "appearance" | "themes" | "connector";
-const inspectorTabValues: InspectorTab[] = ["text", "appearance", "themes", "connector"];
+const inspectorTabValues: Array<InspectorTab> = ["text", "appearance", "themes", "connector"];
 function isInspectorTab(value: unknown): value is InspectorTab {
   return value === "text" || value === "appearance" || value === "themes" || value === "connector";
 }
@@ -168,11 +183,15 @@ export type InspectorScrollPositions = Partial<Record<InspectorTab, number>>;
 export function readInspectorScrollPositions(): InspectorScrollPositions {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(inspectorScrollKey) || "null");
-    if (!saved || typeof saved !== "object") return {};
+    if (!isRecord(saved)) {
+      return {};
+    }
     const positions: InspectorScrollPositions = {};
     for (const tab of inspectorTabValues) {
-      const value = Number((saved as Record<string, unknown>)[tab]);
-      if (Number.isFinite(value) && value >= 0) positions[tab] = value;
+      const value = Number(saved[tab]);
+      if (Number.isFinite(value) && value >= 0) {
+        positions[tab] = value;
+      }
     }
     return positions;
   } catch {
@@ -186,7 +205,7 @@ export function writeInspectorScrollPositions(positions: InspectorScrollPosition
     /* Ignore unavailable storage. */
   }
 }
-export function hasSummaryMetadata(value: Partial<ProjectSummary>): boolean {
+export function hasSummaryMetadata(value: Metadata): boolean {
   return (
     typeof value.id === "string" &&
     typeof value.name === "string" &&
@@ -196,24 +215,28 @@ export function hasSummaryMetadata(value: Partial<ProjectSummary>): boolean {
   );
 }
 export function isProjectSummary(value: unknown): value is ProjectSummary {
-  if (!value || typeof value !== "object") return false;
-  const project = value as Partial<ProjectSummary>,
-    compression = project.compression;
+  if (!isRecord(value)) {
+    return false;
+  }
+  const project = value;
+  const compression = project.compression;
   return (
     hasSummaryMetadata(project) &&
-    !!compression &&
+    isRecord(compression) &&
     compression.codec === "deflate" &&
     typeof compression.data === "string" &&
     typeof compression.originalSize === "number"
   );
 }
 export function isLegacyProjectSummary(value: unknown): value is LegacyProjectSummary {
-  if (!value || typeof value !== "object") return false;
-  const project = value as Partial<LegacyProjectSummary>,
-    huffman = project.huffman;
+  if (!isRecord(value)) {
+    return false;
+  }
+  const project = value;
+  const huffman = project.huffman;
   return (
     hasSummaryMetadata(project) &&
-    !!huffman &&
+    isRecord(huffman) &&
     typeof huffman.tree === "string" &&
     typeof huffman.data === "string" &&
     typeof huffman.bitLength === "number" &&
@@ -221,8 +244,10 @@ export function isLegacyProjectSummary(value: unknown): value is LegacyProjectSu
   );
 }
 export function isLegacyProject(value: unknown): value is Project {
-  if (!value || typeof value !== "object") return false;
-  const project = value as Partial<Project>;
+  if (!isRecord(value)) {
+    return false;
+  }
+  const project = value;
   return (
     typeof project.id === "string" &&
     typeof project.name === "string" &&
@@ -233,38 +258,47 @@ export function isLegacyProject(value: unknown): value is Project {
   );
 }
 export function compressProject(project: Project): ProjectSummary {
-  return {
+  const result: ProjectSummary = {
     id: project.id,
     name: project.name,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
-    ...(project.presentation === undefined ? {} : { presentation: project.presentation }),
     nodeCount: project.nodes.length,
     compression: deflateCompress(JSON.stringify({ nodes: project.nodes, edges: project.edges })),
   };
+  if (project.presentation !== undefined) {
+    result.presentation = project.presentation;
+  }
+  return result;
 }
 export function remoteProjectSummary(project: RemoteProject): ProjectSummary {
-  return {
+  const result: ProjectSummary = {
     id: project.id,
     name: project.name,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
-    ...(project.presentation === undefined ? {} : { presentation: project.presentation }),
     nodeCount: project.nodeCount,
     compression: project.compression,
   };
+  if (project.presentation !== undefined) {
+    result.presentation = project.presentation;
+  }
+  return result;
 }
 export function migrateLegacySummary(summary: LegacyProjectSummary): ProjectSummary | null {
   try {
-    return {
+    const result: ProjectSummary = {
       id: summary.id,
       name: summary.name,
       createdAt: summary.createdAt,
       updatedAt: summary.updatedAt,
-      ...(summary.presentation === undefined ? {} : { presentation: summary.presentation }),
       nodeCount: summary.nodeCount,
       compression: deflateCompress(huffmanDecompress(summary.huffman)),
     };
+    if (summary.presentation !== undefined) {
+      result.presentation = summary.presentation;
+    }
+    return result;
   } catch {
     return null;
   }
@@ -278,37 +312,46 @@ function setProjectStorageItem(key: string, value: string) {
   }
 }
 
-export function writeProjectSummaries(projects: ProjectSummary[]) {
+export function writeProjectSummaries(projects: Array<ProjectSummary>) {
   return setProjectStorageItem(scopedStorageKey(projectsKey), JSON.stringify(projects));
 }
-export function readProjectSummaries(createDefault = false): ProjectSummary[] {
-  let saved: unknown = null;
+export function readProjectSummaries(createDefault = false): Array<ProjectSummary> {
+  let saved: unknown;
   try {
     saved = JSON.parse(localStorage.getItem(scopedStorageKey(projectsKey)) || "null");
   } catch {
     /* Recover from the legacy project data below. */
   }
   if (Array.isArray(saved)) {
-    const summaries: ProjectSummary[] = [];
+    const summaries: Array<ProjectSummary> = [];
     let changed = false;
     for (const item of saved) {
-      if (isProjectSummary(item)) summaries.push(item);
-      else if (isLegacyProjectSummary(item)) {
+      if (isProjectSummary(item)) {
+        summaries.push(item);
+      } else if (isLegacyProjectSummary(item)) {
         const migrated = migrateLegacySummary(item);
-        if (migrated) summaries.push(migrated);
+        if (migrated) {
+          summaries.push(migrated);
+        }
         changed = true;
       } else if (isLegacyProject(item)) {
         summaries.push(compressProject(item));
         changed = true;
-      } else changed = true;
+      } else {
+        changed = true;
+      }
     }
-    if (changed) writeProjectSummaries(summaries);
+    if (changed) {
+      writeProjectSummaries(summaries);
+    }
     localStorage.removeItem(scopedStorageKey(legacyDiagramKey));
     return summaries;
   }
-  if (!createDefault && !localStorage.getItem(scopedStorageKey(legacyDiagramKey))) return [];
-  const diagram = loadSavedDiagram(),
-    now = Date.now();
+  if (!createDefault && !localStorage.getItem(scopedStorageKey(legacyDiagramKey))) {
+    return [];
+  }
+  const diagram = loadSavedDiagram();
+  const now = Date.now();
   const project: Project = {
     id: `project-${now}`,
     name: sampleProjectName,
@@ -323,16 +366,10 @@ export function readProjectSummaries(createDefault = false): ProjectSummary[] {
 }
 export function readActiveProject(): ActiveProjectRecord | null {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(scopedStorageKey(activeProjectKey)) || "null",
-    ) as ActiveProjectRecord | null;
-    if (
-      saved?.project &&
-      typeof saved.project.id === "string" &&
-      Array.isArray(saved.project.nodes) &&
-      Array.isArray(saved.project.edges)
-    )
-      return saved;
+    const saved: unknown = JSON.parse(localStorage.getItem(scopedStorageKey(activeProjectKey)) || "null");
+    if (isRecord(saved) && isLegacyProject(saved.project) && typeof saved.savedAt === "number") {
+      return { project: saved.project, savedAt: saved.savedAt };
+    }
   } catch {
     /* Treat invalid active data as absent. */
   }
@@ -349,17 +386,22 @@ export function clearActiveProject() {
 }
 export function decompressProject(summary: ProjectSummary): Project | null {
   try {
-    const diagram = JSON.parse(deflateDecompress(summary.compression)) as { nodes?: unknown[]; edges?: unknown[] };
-    if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) return null;
-    return {
+    const diagram = metadataSchema.parse(JSON.parse(deflateDecompress(summary.compression)));
+    if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) {
+      return null;
+    }
+    const result: Project = {
       id: summary.id,
       name: summary.name,
       createdAt: summary.createdAt,
       updatedAt: summary.updatedAt,
-      ...(summary.presentation === undefined ? {} : { presentation: summary.presentation }),
       nodes: normalizeLoadedNodes(normalizeDiagramNodes(diagram.nodes)),
       edges: normalizeDiagramEdges(diagram.edges),
     };
+    if (summary.presentation !== undefined) {
+      result.presentation = summary.presentation;
+    }
+    return result;
   } catch {
     return null;
   }
@@ -369,38 +411,53 @@ export const sampleProjectName = "Client-Server Architecture";
 /** Swaps untouched starter diagrams from earlier releases for the current sample, so existing installs see it too. */
 export function readProject(id: string): Project | null {
   const active = readActiveProject();
-  if (active?.project.id === id) return active.project;
+  if (active?.project.id === id) {
+    return active.project;
+  }
   const summary = readProjectSummaries(false).find((project) => project.id === id);
   return summary ? decompressProject(summary) : null;
 }
 export function openProject(id: string): Project | null {
   const active = readActiveProject();
-  if (active && active.project.id !== id && !closeActiveProject()) return null;
+  if (active && active.project.id !== id && !closeActiveProject()) {
+    return null;
+  }
   const project = readProject(id);
   return project && writeActiveProject(project) ? project : null;
 }
 export function closeActiveProject() {
   const active = readActiveProject();
-  if (!active) return true;
+  if (!active) {
+    return true;
+  }
   const summaries = readProjectSummaries(false);
   const summary = compressProject(active.project);
   const index = summaries.findIndex((project) => project.id === active.project.id);
-  if (index >= 0) summaries[index] = summary;
-  else summaries.unshift(summary);
+  if (index >= 0) {
+    summaries[index] = summary;
+  } else {
+    summaries.unshift(summary);
+  }
   if (!writeProjectSummaries(summaries)) {
     const activeKey = scopedStorageKey(activeProjectKey);
     const activeValue = localStorage.getItem(activeKey);
     localStorage.removeItem(activeKey);
     const saved = writeProjectSummaries(summaries);
-    if (!saved && activeValue !== null) setProjectStorageItem(activeKey, activeValue);
-    if (!saved) return false;
+    if (!saved && activeValue !== null) {
+      setProjectStorageItem(activeKey, activeValue);
+    }
+    if (!saved) {
+      return false;
+    }
   }
   clearActiveProject();
   return true;
 }
-export function saveActiveDiagram(id: string, nodes: Node<NodeData>[], edges: Edge<EdgeData>[]) {
+export function saveActiveDiagram(id: string, nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) {
   const active = readActiveProject();
-  if (!active || active.project.id !== id) return;
+  if (!active || active.project.id !== id) {
+    return;
+  }
   writeActiveProject({
     ...active.project,
     nodes: nodes.map(normalizeNodeDimensions),
@@ -408,8 +465,10 @@ export function saveActiveDiagram(id: string, nodes: Node<NodeData>[], edges: Ed
     updatedAt: Date.now(),
   });
 }
-export function storeProjectRecords(projects: Project[]) {
-  if (!projects.length) return;
+export function storeProjectRecords(projects: Array<Project>) {
+  if (!projects.length) {
+    return;
+  }
   writeProjectSummaries([...projects.map(compressProject), ...readProjectSummaries(false)]);
 }
 export function createProjectRecord() {
@@ -427,7 +486,9 @@ export function createProjectRecord() {
 }
 export function duplicateProjectRecord(id: string) {
   const source = readProject(id);
-  if (!source) return null;
+  if (!source) {
+    return null;
+  }
   const now = Date.now();
   const copy: Project = {
     ...source,
@@ -446,13 +507,17 @@ export function duplicateProjectRecord(id: string) {
   };
   storeProjectRecords([copy]);
   const folderId = readWorkspaces().membership[id];
-  if (folderId) moveProjectsToWorkspace([copy.id], folderId);
+  if (folderId) {
+    moveProjectsToWorkspace([copy.id], folderId);
+  }
   return copy.id;
 }
 export function renameProjectRecord(id: string, name: string) {
   const now = Date.now();
   const active = readActiveProject();
-  if (active?.project.id === id) writeActiveProject({ ...active.project, name, updatedAt: now });
+  if (active?.project.id === id) {
+    writeActiveProject({ ...active.project, name, updatedAt: now });
+  }
   const summaries = readProjectSummaries(false);
   const index = summaries.findIndex((project) => project.id === id);
   const summary = summaries[index];
@@ -461,11 +526,13 @@ export function renameProjectRecord(id: string, name: string) {
     writeProjectSummaries(summaries);
   }
 }
-export function deleteProjectRecords(ids: string[]) {
+export function deleteProjectRecords(ids: Array<string>) {
   const deleted = new Set(ids);
   writeProjectSummaries(readProjectSummaries(false).filter((project) => !deleted.has(project.id)));
   const active = readActiveProject();
-  if (active && deleted.has(active.project.id)) clearActiveProject();
+  if (active && deleted.has(active.project.id)) {
+    clearActiveProject();
+  }
   const workspaces = readWorkspaces();
   const membership = Object.fromEntries(
     Object.entries(workspaces.membership).filter(([projectId]) => !deleted.has(projectId)),
@@ -473,27 +540,31 @@ export function deleteProjectRecords(ids: string[]) {
   writeWorkspaces({ ...workspaces, membership });
 }
 export function isWorkspaceFolder(value: unknown): value is WorkspaceFolder {
-  if (!value || typeof value !== "object") return false;
-  const folder = value as Partial<WorkspaceFolder>;
+  if (!isRecord(value)) {
+    return false;
+  }
+  const folder = value;
   return typeof folder.id === "string" && typeof folder.name === "string" && typeof folder.createdAt === "number";
 }
 export function readWorkspaces(): WorkspaceState {
-  let saved: unknown = null;
+  let saved: unknown;
   try {
     saved = JSON.parse(localStorage.getItem(scopedStorageKey(workspacesKey)) || "null");
   } catch {
     /* Treat invalid workspace data as absent. */
   }
-  if (!saved || typeof saved !== "object") return { folders: [], membership: {} };
-  const folders = Array.isArray((saved as WorkspaceState).folders)
-    ? (saved as WorkspaceState).folders.filter(isWorkspaceFolder)
-    : [];
+  if (!isRecord(saved)) {
+    return { folders: [], membership: {} };
+  }
+  const folders = Array.isArray(saved.folders) ? saved.folders.filter(isWorkspaceFolder) : [];
   const ids = new Set(folders.map((folder) => folder.id));
   const membership: Record<string, string> = {};
-  const stored = (saved as WorkspaceState).membership;
-  if (stored && typeof stored === "object") {
+  const stored = saved.membership;
+  if (isRecord(stored)) {
     for (const [projectId, folderId] of Object.entries(stored)) {
-      if (typeof folderId === "string" && ids.has(folderId)) membership[projectId] = folderId;
+      if (typeof folderId === "string" && ids.has(folderId)) {
+        membership[projectId] = folderId;
+      }
     }
   }
   return { folders, membership };
@@ -519,13 +590,18 @@ export function deleteWorkspaceRecord(id: string) {
   const membership = Object.fromEntries(Object.entries(state.membership).filter(([, folderId]) => folderId !== id));
   writeWorkspaces({ folders: state.folders.filter((folder) => folder.id !== id), membership });
 }
-export function moveProjectsToWorkspace(projectIds: string[], folderId: string | null) {
-  if (!projectIds.length) return;
+export function moveProjectsToWorkspace(projectIds: Array<string>, folderId: string | null) {
+  if (!projectIds.length) {
+    return;
+  }
   const state = readWorkspaces();
   const membership = { ...state.membership };
   for (const projectId of projectIds) {
-    if (folderId) membership[projectId] = folderId;
-    else delete membership[projectId];
+    if (folderId) {
+      membership[projectId] = folderId;
+    } else {
+      delete membership[projectId];
+    }
   }
   writeWorkspaces({ ...state, membership });
 }
@@ -543,22 +619,24 @@ export function navigate(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 export function decodeViewPayload(value: string) {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
   const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+  return z.json().parse(JSON.parse(new TextDecoder().decode(bytes)));
 }
 export function projectFromViewPayload(payload: unknown, id: string): Project | null {
-  if (!payload || typeof payload !== "object") return null;
-  const record = payload as { name?: unknown; presentation?: unknown; nodes?: unknown; edges?: unknown };
-  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) return null;
+  if (!isRecord(payload)) {
+    return null;
+  }
+  const record = payload;
+  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) {
+    return null;
+  }
   const nodes = normalizeLoadedNodes(normalizeDiagramNodes(record.nodes));
   const edges = normalizeDiagramEdges(
-    record.edges.map((edge, index) =>
-      edge && typeof edge === "object" && typeof (edge as { id?: unknown }).id !== "string"
-        ? { ...edge, id: `view-edge-${index}` }
-        : edge,
+    record.edges.map((edge: unknown, index) =>
+      isRecord(edge) && typeof edge.id !== "string" ? { ...edge, id: `view-edge-${index}` } : edge,
     ),
   );
   const name = typeof record.name === "string" && record.name.trim() ? record.name.trim() : "Uploaded architecture";
@@ -574,7 +652,9 @@ export function projectFromViewPayload(payload: unknown, id: string): Project | 
 }
 export function readViewProject(hash: string): Project | null {
   const encoded = new URLSearchParams(hash.replace(/^#/, "")).get("data");
-  if (!encoded) return null;
+  if (!encoded) {
+    return null;
+  }
   try {
     return projectFromViewPayload(decodeViewPayload(encoded), "view-archboard-dig");
   } catch {
@@ -602,7 +682,9 @@ export const useDiagram = create<DiagramState>((set, get) => ({
   undo: () => {
     const s = get();
     const previous = s.past.at(-1);
-    if (!previous) return null;
+    if (!previous) {
+      return null;
+    }
     set({
       nodes: previous.nodes,
       edges: previous.edges,
@@ -615,7 +697,9 @@ export const useDiagram = create<DiagramState>((set, get) => ({
   redo: () => {
     const s = get();
     const next = s.future[0];
-    if (!next) return null;
+    if (!next) {
+      return null;
+    }
     set({
       nodes: next.nodes,
       edges: next.edges,

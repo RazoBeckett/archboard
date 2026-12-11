@@ -1,6 +1,9 @@
 import sharp from "sharp";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { z } from "zod";
+
 import handler, { loadCanonicalSkill, renderArchitectureDiagram } from "../../api/mcp.js";
+import { metadataSchema } from "../../src/lib/validation";
 
 const input = {
   diagram: { nodes: [], edges: [] },
@@ -22,7 +25,10 @@ describe("MCP artifact path policy", () => {
     const write = vi.fn(async () => path);
     expect(await renderArchitectureDiagram({ ...input, filePath: "requested.svg" }, write)).toEqual({
       content: [
-        { type: "text", text: JSON.stringify({ format: "svg", width: 816, height: 576, warnings: [], path }, null, 2) },
+        {
+          type: "text",
+          text: JSON.stringify({ format: "svg", width: 816, height: 576, warnings: [], path }, null, 2),
+        },
       ],
     });
     expect(write).toHaveBeenCalledExactlyOnceWith("requested.svg", expect.any(Uint8Array));
@@ -32,7 +38,9 @@ describe("MCP artifact path policy", () => {
     "does not write invalid local filename %s",
     async (filePath) => {
       const write = vi.fn(async () => "/tmp/archboard-mcp-test/requested.svg");
-      expect(await renderArchitectureDiagram({ ...input, filePath }, write)).toMatchObject({ isError: true });
+      expect(await renderArchitectureDiagram({ ...input, filePath }, write)).toMatchObject({
+        isError: true,
+      });
       expect(write).not.toHaveBeenCalled();
     },
   );
@@ -87,10 +95,15 @@ describe("MCP contract and artifacts", () => {
   });
 
   it("rejects malformed diagrams with repairable paths before rendering", async () => {
-    const result = await renderArchitectureDiagram({ ...input, diagram: { nodes: [{ id: "bad" }], edges: [] } });
+    const result = await renderArchitectureDiagram({
+      ...input,
+      diagram: { nodes: [{ id: "bad" }], edges: [] },
+    });
     expect(result).toMatchObject({ isError: true });
     const content = result.content[0];
-    if (content?.type !== "text") throw new Error("Expected a validation report.");
+    if (content?.type !== "text") {
+      throw new Error("Expected a validation report.");
+    }
     expect(JSON.parse(content.text).issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "nodes.0.type" }),
@@ -107,7 +120,9 @@ describe("MCP contract and artifacts", () => {
 
   it("accepts connector typography fields without unsupported-field warnings", async () => {
     const edge = validDiagram.edges[0];
-    if (!edge) throw new Error("Expected a valid diagram edge.");
+    if (!edge) {
+      throw new Error("Expected a valid diagram edge.");
+    }
     const diagram = {
       ...validDiagram,
       edges: [
@@ -123,7 +138,10 @@ describe("MCP contract and artifacts", () => {
       ],
     };
     const report = await renderArchitectureDiagram({ ...input, diagram, mode: "validate" });
-    expect(report.content[0]).toMatchObject({ type: "text", text: expect.not.stringContaining("unsupported_field") });
+    expect(report.content[0]).toMatchObject({
+      type: "text",
+      text: expect.not.stringContaining("unsupported_field"),
+    });
     const svg = await renderArchitectureDiagram({ ...input, diagram });
     expect(svg.content[0]).toMatchObject({
       type: "text",
@@ -139,8 +157,9 @@ describe("MCP contract and artifacts", () => {
     });
     const image = result.content.find((item) => item.type === "image");
     expect(image).toMatchObject({ type: "image", mimeType: "image/png", data: expect.any(String) });
-    if (image?.type === "image")
+    if (image?.type === "image") {
       expect(Buffer.from(image.data, "base64").subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
+    }
   });
 
   it("returns downloadable SVG and JSON resources with raster output", async () => {
@@ -156,7 +175,11 @@ describe("MCP contract and artifacts", () => {
     const json = resources.find((item) => item.type === "resource" && item.resource.mimeType === "application/json");
     expect(png).toMatchObject({
       type: "resource",
-      resource: { uri: "file:///archboard-diagram.png", mimeType: "image/png", blob: expect.any(String) },
+      resource: {
+        uri: "file:///archboard-diagram.png",
+        mimeType: "image/png",
+        blob: expect.any(String),
+      },
     });
     expect(svg).toMatchObject({
       type: "resource",
@@ -170,11 +193,17 @@ describe("MCP contract and artifacts", () => {
       type: "resource",
       resource: { uri: "file:///archboard-diagram.json", mimeType: "application/json" },
     });
-    if (json?.type !== "resource" || !("text" in json.resource)) throw new Error("Expected JSON export text.");
+    if (json?.type !== "resource" || !("text" in json.resource)) {
+      throw new Error("Expected JSON export text.");
+    }
     expect(JSON.parse(json.resource.text)).toEqual(validDiagram);
-    if (png?.type !== "resource" || !("blob" in png.resource)) throw new Error("Expected PNG export bytes.");
+    if (png?.type !== "resource" || !("blob" in png.resource)) {
+      throw new Error("Expected PNG export bytes.");
+    }
     const image = result.content.find((item) => item.type === "image");
-    if (image?.type !== "image") throw new Error("Expected PNG preview.");
+    if (image?.type !== "image") {
+      throw new Error("Expected PNG preview.");
+    }
     const [previewMetadata, downloadMetadata] = await Promise.all([
       sharp(Buffer.from(image.data, "base64")).metadata(),
       sharp(Buffer.from(png.resource.blob, "base64")).metadata(),
@@ -184,7 +213,11 @@ describe("MCP contract and artifacts", () => {
   });
 
   it("rasterizes bundled-font text into pixels", async () => {
-    const withText = await renderArchitectureDiagram({ ...input, diagram: validDiagram, format: "png" });
+    const withText = await renderArchitectureDiagram({
+      ...input,
+      diagram: validDiagram,
+      format: "png",
+    });
     const withoutText = await renderArchitectureDiagram({
       ...input,
       diagram: {
@@ -197,13 +230,17 @@ describe("MCP contract and artifacts", () => {
     const emptyImage = withoutText.content.find((item) => item.type === "image");
     expect(textImage?.type).toBe("image");
     expect(emptyImage?.type).toBe("image");
-    if (textImage?.type === "image" && emptyImage?.type === "image") expect(textImage.data).not.toBe(emptyImage.data);
+    if (textImage?.type === "image" && emptyImage?.type === "image") {
+      expect(textImage.data).not.toBe(emptyImage.data);
+    }
   });
 
   it("applies tool defaults at the exported function boundary", async () => {
     const result = await renderArchitectureDiagram({ diagram: { nodes: [], edges: [] } });
     expect(result).not.toHaveProperty("isError");
-    expect(result.content.find((item) => item.type === "image")).toMatchObject({ mimeType: "image/png" });
+    expect(result.content.find((item) => item.type === "image")).toMatchObject({
+      mimeType: "image/png",
+    });
   });
 
   it.each([
@@ -213,7 +250,9 @@ describe("MCP contract and artifacts", () => {
     "file:///tmp/icon.png",
   ])("rejects unsafe image URL %s before rendering", async (imageUrl) => {
     const firstNode = validDiagram.nodes[0];
-    if (!firstNode) throw new Error("Expected a valid diagram node.");
+    if (!firstNode) {
+      throw new Error("Expected a valid diagram node.");
+    }
     const result = await renderArchitectureDiagram({
       ...input,
       diagram: {
@@ -223,7 +262,9 @@ describe("MCP contract and artifacts", () => {
     });
     expect(result).toMatchObject({ isError: true });
     const content = result.content[0];
-    if (content?.type !== "text") throw new Error("Expected a validation report.");
+    if (content?.type !== "text") {
+      throw new Error("Expected a validation report.");
+    }
     expect(JSON.parse(content.text).issues).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: "nodes.0.data.imageUrl" })]),
     );
@@ -236,9 +277,16 @@ describe("MCP contract and artifacts", () => {
     expect(await renderArchitectureDiagram({ ...input, diagram: validDiagram, format: "json" })).not.toHaveProperty(
       "isError",
     );
-    const report = await renderArchitectureDiagram({ ...input, diagram: validDiagram, mode: "validate" });
+    const report = await renderArchitectureDiagram({
+      ...input,
+      diagram: validDiagram,
+      mode: "validate",
+    });
     expect(report).not.toHaveProperty("isError");
-    expect(report.content[0]).toMatchObject({ type: "text", text: expect.stringContaining('"valid": true') });
+    expect(report.content[0]).toMatchObject({
+      type: "text",
+      text: expect.stringContaining('"valid": true'),
+    });
   });
 });
 
@@ -285,7 +333,11 @@ describe("MCP complexity limits", () => {
       position: { x: index * 300, y: 0 },
     }));
     const additions = [{ op: "add_node", node: { id: "extra" } }];
-    const result = await renderArchitectureDiagram({ ...input, diagram: { nodes, edges: [] }, operations: additions });
+    const result = await renderArchitectureDiagram({
+      ...input,
+      diagram: { nodes, edges: [] },
+      operations: additions,
+    });
     expect(result).toEqual({
       isError: true,
       content: [{ type: "text", text: "diagram must contain at most 200 nodes" }],
@@ -293,7 +345,10 @@ describe("MCP complexity limits", () => {
   });
 
   it("counts string diagram size in UTF-8 bytes", async () => {
-    const diagram = JSON.stringify({ nodes: [{ id: "node", data: { label: "é".repeat(256 * 1024) } }], edges: [] });
+    const diagram = JSON.stringify({
+      nodes: [{ id: "node", data: { label: "é".repeat(256 * 1024) } }],
+      edges: [],
+    });
     expect(await renderArchitectureDiagram({ ...input, diagram })).toEqual({
       isError: true,
       content: [{ type: "text", text: "Diagram JSON string exceeds 512 KiB." }],
@@ -302,11 +357,11 @@ describe("MCP complexity limits", () => {
 
   it.each(["png", "jpg"] as const)("caps %s dimensions and area", async (format) => {
     const tooWide = {
-      nodes: [{ ...validDiagram.nodes[0], id: "wide", position: { x: 5_000, y: 0 } }],
+      nodes: [{ ...validDiagram.nodes[0], id: "wide", position: { x: 5000, y: 0 } }],
       edges: [],
     };
     const tooManyPixels = {
-      nodes: [{ ...validDiagram.nodes[0], id: "large", position: { x: 3_000, y: 3_000 } }],
+      nodes: [{ ...validDiagram.nodes[0], id: "large", position: { x: 3000, y: 3000 } }],
       edges: [],
     };
     expect(await renderArchitectureDiagram({ ...input, diagram: tooWide, format })).toEqual({
@@ -338,7 +393,9 @@ describe("MCP complexity limits", () => {
     const unsafeResult = await renderArchitectureDiagram({ ...input, diagram: unsafe });
     expect(unsafeResult).toMatchObject({ isError: true });
     const content = unsafeResult.content[0];
-    if (content?.type !== "text") throw new Error("Expected a validation report.");
+    if (content?.type !== "text") {
+      throw new Error("Expected a validation report.");
+    }
     expect(JSON.parse(content.text).issues).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: "nodes.0.position.x" })]),
     );
@@ -353,8 +410,10 @@ describe("MCP complexity limits", () => {
     const result = await renderArchitectureDiagram({ ...input, diagram: { nodes, edges: [] } });
     expect(result.isError).toBe(true);
     const report = result.content[0];
-    if (report?.type !== "text") throw new Error("Expected a text repair report.");
-    const { warnings } = JSON.parse(report.text);
+    if (report?.type !== "text") {
+      throw new Error("Expected a text repair report.");
+    }
+    const { warnings } = z.object({ warnings: z.array(metadataSchema) }).parse(JSON.parse(report.text));
     expect(warnings).toHaveLength(501);
     expect(warnings.at(-1)).toMatchObject({ code: "warnings_truncated" });
   });

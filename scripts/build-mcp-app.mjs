@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+
 import { build } from "esbuild";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const root = resolve(import.meta.dirname, "..");
 const result = await build({
   absWorkingDir: root,
   entryPoints: ["scripts/mcp-diagram-app.ts"],
@@ -13,7 +13,7 @@ const result = await build({
   target: "es2020",
   write: false,
 });
-const script = new TextDecoder().decode(result.outputFiles[0].contents).replaceAll("</script", "<\\/script");
+const script = new TextDecoder().decode(result.outputFiles[0].contents).replaceAll("</script", String.raw`<\/script`);
 const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Archboard diagram</title>

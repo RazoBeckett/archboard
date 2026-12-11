@@ -14,7 +14,7 @@ type Glyph = Shape & {
   velocity: { x: number; y: number };
   outline: number;
   shown: number;
-  cells: Cell[] | null;
+  cells: Array<Cell> | null;
   assembled: number;
   index: number;
   fill: Art;
@@ -29,8 +29,8 @@ type Word = {
   right: number;
   top: number;
   bottom: number;
-  lines: Line[];
-  bands: Band[];
+  lines: Array<Line>;
+  bands: Array<Band>;
 };
 type Kick = { index: number; at: number; velocity: number };
 
@@ -84,15 +84,15 @@ const smoothstep = (edge0: number, edge1: number, value: number) => {
   return t * t * (3 - 2 * t);
 };
 
-const noise = (...values: number[]) => {
-  let h = 2166136261;
+const noise = (...values: Array<number>) => {
+  let h = 2_166_136_261;
   for (const value of values) {
-    h = Math.imul(h ^ (value | 0), 16777619);
+    h = Math.imul(h ^ (value | 0), 16_777_619);
     h ^= h >>> 13;
-    h = Math.imul(h, 0x5bd1e995);
+    h = Math.imul(h, 0x5b_d1_e9_95);
     h ^= h >>> 15;
   }
-  return (h >>> 0) / 4294967296;
+  return (h >>> 0) / 4_294_967_296;
 };
 
 const signed = (value: number) => (value > 0 ? `+${value}` : value < 0 ? `−${-value}` : "0");
@@ -162,7 +162,34 @@ const TechText = ({
       guides,
     };
     wakeRef.current();
-  });
+  }, [
+    text,
+    fontFamily,
+    fontWeight,
+    fontSize,
+    letterSpacing,
+    color,
+    accentColor,
+    align,
+    reach,
+    softness,
+    dashLength,
+    dashGap,
+    strokeWidth,
+    lineStyle,
+    reveal,
+    specks,
+    selection,
+    labels,
+    draggable,
+    bounce,
+    sweep,
+    speed,
+    clickKick,
+    intro,
+    introDuration,
+    guides,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -170,7 +197,9 @@ const TechText = ({
     const ctx = canvas?.getContext("2d");
     const scratch = document.createElement("canvas");
     const scratchCtx = scratch.getContext("2d");
-    if (!container || !canvas || !ctx || !scratchCtx) return undefined;
+    if (!container || !canvas || !ctx || !scratchCtx) {
+      return undefined;
+    }
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     let width = 1;
@@ -184,7 +213,7 @@ const TechText = ({
     let sizeDirty = true;
     let requestedFont = "";
     let word: Word | null = null;
-    let glyphs: Glyph[] = [];
+    let glyphs: Array<Glyph> = [];
     let presence = 0;
     let clock = 0;
     let pulse = 0;
@@ -196,7 +225,7 @@ const TechText = ({
     let introducing = false;
     let fontsReady = !document.fonts;
     let guideAlpha = 0;
-    const kicks: Kick[] = [];
+    const kicks: Array<Kick> = [];
     const press = { x: 0, y: 0, time: 0, index: -1 };
     const pointer = { x: 0, y: 0, inside: false };
     const grab = { x: 0, y: 0 };
@@ -224,7 +253,9 @@ const TechText = ({
 
     const setFont = (target: CanvasRenderingContext2D, s: Settings, size: number) => {
       target.font = fontFor(s, size);
-      if ("letterSpacing" in target) target.letterSpacing = `${s.letterSpacing * size}px`;
+      if ("letterSpacing" in target) {
+        target.letterSpacing = `${s.letterSpacing * size}px`;
+      }
       target.textAlign = "left";
       target.textBaseline = "alphabetic";
     };
@@ -240,7 +271,9 @@ const TechText = ({
       image.width = Math.max(1, Math.ceil(w * dpr));
       image.height = Math.max(1, Math.ceil(h * dpr));
       const c = image.getContext("2d");
-      if (!c) return { image, left, top };
+      if (!c) {
+        return { image, left, top };
+      }
       c.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
       setFont(c, s, view.size);
       if (stroke) {
@@ -248,7 +281,9 @@ const TechText = ({
         c.lineWidth = s.strokeWidth * 2;
         c.lineCap = "butt";
         c.strokeStyle = ink;
-        if (s.lineStyle !== "solid") c.setLineDash([Math.max(1, s.dashLength), Math.max(1, s.dashGap)]);
+        if (s.lineStyle !== "solid") {
+          c.setLineDash([Math.max(1, s.dashLength), Math.max(1, s.dashGap)]);
+        }
         c.strokeText(glyph.char, glyph.x, glyph.baseline);
         c.setLineDash([]);
         c.globalCompositeOperation = "destination-out";
@@ -279,7 +314,9 @@ const TechText = ({
         height,
         dpr,
       ].join("|");
-      if (key === layoutKey && word) return word;
+      if (key === layoutKey && word) {
+        return word;
+      }
       layoutKey = key;
       const wanted = fontFor(s, 64);
       if (document.fonts && wanted !== requestedFont) {
@@ -334,8 +371,10 @@ const TechText = ({
         };
       });
       const firstLine = lineLayouts[0];
-      const lastLine = lineLayouts[lineLayouts.length - 1];
-      if (!firstLine || !lastLine) throw new Error("Text layout requires at least one line.");
+      const lastLine = lineLayouts.at(-1);
+      if (!firstLine || !lastLine) {
+        throw new Error("Text layout requires at least one line.");
+      }
       const left = Math.min(...lineLayouts.map((line) => line.left));
       const right = Math.max(...lineLayouts.map((line) => line.right));
       const top = Math.min(...lineLayouts.map((line) => line.top));
@@ -375,7 +414,9 @@ const TechText = ({
       let glyphIndex = 0;
       textLines.forEach((line, lineIndex) => {
         const lineLayout = lineLayouts[lineIndex];
-        if (!lineLayout) return;
+        if (!lineLayout) {
+          return;
+        }
         let prefix = "";
         Array.from(line).forEach((char) => {
           const index = glyphIndex;
@@ -383,7 +424,9 @@ const TechText = ({
           prefix += char;
           const own = probe.measureText(char);
           const gx = lineLayout.x + probe.measureText(prefix).width - own.width;
-          if (!char.trim()) return;
+          if (!char.trim()) {
+            return;
+          }
           const base = {
             char,
             x: gx,
@@ -411,13 +454,19 @@ const TechText = ({
           });
         });
       });
-      if (dragging >= 0 && glyphs[dragging]?.index !== previous[dragging]?.index) dragging = -1;
-      if (frame.index >= 0 && glyphs[frame.index]?.char !== previous[frame.index]?.char) frame.index = -1;
+      if (dragging >= 0 && glyphs[dragging]?.index !== previous[dragging]?.index) {
+        dragging = -1;
+      }
+      if (frame.index >= 0 && glyphs[frame.index]?.char !== previous[frame.index]?.char) {
+        frame.index = -1;
+      }
       return next;
     };
 
     const glyphAt = (x: number, y: number) => {
-      if (!word || y < word.top - 24 || y > word.bottom + 24) return -1;
+      if (!word || y < word.top - 24 || y > word.bottom + 24) {
+        return -1;
+      }
       let best = -1;
       let bestDistance = Infinity;
       glyphs.forEach((glyph, i) => {
@@ -484,7 +533,9 @@ const TechText = ({
       const y0 = Math.max(0, Math.floor(cy - radius));
       const x1 = Math.min(canvas.width, Math.ceil(cx + radius));
       const y1 = Math.min(canvas.height, Math.ceil(cy + radius));
-      if (x1 <= x0 || y1 <= y0) return;
+      if (x1 <= x0 || y1 <= y0) {
+        return;
+      }
       const w = x1 - x0;
       const h = y1 - y0;
       if (scratch.width < w || scratch.height < h) {
@@ -494,7 +545,9 @@ const TechText = ({
       scratchCtx.setTransform(1, 0, 0, 1, 0, 0);
       scratchCtx.globalCompositeOperation = "source-over";
       scratchCtx.clearRect(0, 0, w, h);
-      for (const glyph of glyphs) blit(scratchCtx, glyph.dashes, glyph.offset.x, glyph.offset.y, x0, y0);
+      for (const glyph of glyphs) {
+        blit(scratchCtx, glyph.dashes, glyph.offset.x, glyph.offset.y, x0, y0);
+      }
       scratchCtx.globalCompositeOperation = "destination-in";
       scratchCtx.fillStyle = falloff(scratchCtx, cx - x0, cy - y0, radius, 1, s.softness);
       scratchCtx.fillRect(0, 0, w, h);
@@ -508,11 +561,17 @@ const TechText = ({
 
     const perimeterPoint = (distance: number, w: number, h: number): [number, number, number, number] => {
       let d = ((distance % (2 * (w + h))) + 2 * (w + h)) % (2 * (w + h));
-      if (d < w) return [frame.x1 + d, frame.y1, 0, -1];
+      if (d < w) {
+        return [frame.x1 + d, frame.y1, 0, -1];
+      }
       d -= w;
-      if (d < h) return [frame.x2, frame.y1 + d, 1, 0];
+      if (d < h) {
+        return [frame.x2, frame.y1 + d, 1, 0];
+      }
       d -= h;
-      if (d < w) return [frame.x2 - d, frame.y2, 0, 1];
+      if (d < w) {
+        return [frame.x2 - d, frame.y2, 0, 1];
+      }
       d -= w;
       return [frame.x1, frame.y2 - d, -1, 0];
     };
@@ -520,7 +579,9 @@ const TechText = ({
     const drawSpecks = (s: Settings, a: number, accent: string) => {
       const w = frame.x2 - frame.x1;
       const h = frame.y2 - frame.y1;
-      if (w < 2 || h < 2) return;
+      if (w < 2 || h < 2) {
+        return;
+      }
       const perimeter = 2 * (w + h);
       const seed = frame.index + 1;
       const grid = 3;
@@ -532,7 +593,9 @@ const TechText = ({
         const t = pulse / period + noise(seed, k, 17);
         const cycle = Math.floor(t);
         const life = t - cycle;
-        if (life > 0.7) continue;
+        if (life > 0.7) {
+          continue;
+        }
         const [px, py, nx, ny] = perimeterPoint(noise(seed, k, cycle) * perimeter, w, h);
         const pick = noise(seed, k, cycle, 2);
         const size = pick < 0.46 ? 2 : pick < 0.7 ? 3 : pick < 0.84 ? 5 : pick < 0.94 ? 8 : 11;
@@ -548,7 +611,9 @@ const TechText = ({
         ctx.globalAlpha = alpha;
         if (tone < 0.26 || (large && tone < 0.78)) {
           ctx.strokeRect(left + 0.5, top + 0.5, size, size);
-          if (large && tone > 0.5) ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+          if (large && tone > 0.5) {
+            ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+          }
         } else {
           ctx.fillRect(left, top, size, size);
         }
@@ -568,7 +633,9 @@ const TechText = ({
 
     const drawFrame = (s: Settings, accent: string) => {
       const glyph = glyphs[frame.index];
-      if (!glyph || frame.alpha < 0.01) return;
+      if (!glyph || frame.alpha < 0.01) {
+        return;
+      }
       const a = frame.alpha;
       const x1 = crisp(frame.x1);
       const y1 = crisp(frame.y1);
@@ -615,9 +682,13 @@ const TechText = ({
       ctx.fill();
       ctx.globalAlpha = 1;
 
-      if (s.specks > 0) drawSpecks(s, a, accent);
+      if (s.specks > 0) {
+        drawSpecks(s, a, accent);
+      }
 
-      if (!s.labels) return;
+      if (!s.labels) {
+        return;
+      }
       ctx.font = LABEL_FONT;
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
@@ -645,7 +716,9 @@ const TechText = ({
       ctx.textAlign = room ? "left" : "right";
       view.lines.forEach((line, k) => {
         const grow = growth(k);
-        if (grow <= 0.001) return;
+        if (grow <= 0.001) {
+          return;
+        }
         const y = crisp(line.y);
         const end = x1 + (x2 - x1) * grow;
         ctx.globalAlpha = alpha * 0.4;
@@ -666,17 +739,21 @@ const TechText = ({
       ctx.globalAlpha = 1;
     };
 
-    const ensureCells = (glyph: Glyph, view: Word): Cell[] => {
-      if (glyph.cells) return glyph.cells;
+    const ensureCells = (glyph: Glyph, view: Word): Array<Cell> => {
+      if (glyph.cells) {
+        return glyph.cells;
+      }
       const art = glyph.fill;
       const size = Math.max(3, Math.round(view.size / 26));
       const w = art.image.width;
       const h = art.image.height;
       const source = art.image.getContext("2d");
-      const cells: Cell[] = [];
+      const cells: Array<Cell> = [];
       glyph.cells = cells;
       glyph.assembled = 0;
-      if (!source || w < 2 || h < 2) return cells;
+      if (!source || w < 2 || h < 2) {
+        return cells;
+      }
       const data = source.getImageData(0, 0, w, h).data;
       const gx = Math.floor(art.left / size) * size;
       const gy = Math.floor(art.top / size) * size;
@@ -685,7 +762,9 @@ const TechText = ({
       const hit = new Uint8Array(cols * rows);
       for (let py = 0; py < h; py++) {
         for (let px = 0; px < w; px++) {
-          if ((data[(py * w + px) * 4 + 3] ?? 0) < 24) continue;
+          if ((data[(py * w + px) * 4 + 3] ?? 0) < 24) {
+            continue;
+          }
           const cx = Math.floor((art.left + px / dpr - gx) / size);
           const cy = Math.floor((art.top + py / dpr - gy) / size);
           hit[cy * cols + cx] = 1;
@@ -694,7 +773,9 @@ const TechText = ({
       const center = (glyph.box.x1 + glyph.box.x2) / 2;
       const along = clamp01((center - view.left) / Math.max(1, view.right - view.left));
       for (let k = 0; k < hit.length; k++) {
-        if (!hit[k]) continue;
+        if (!hit[k]) {
+          continue;
+        }
         const angle = noise(glyph.index, k, 1) * Math.PI * 2;
         const distance = view.size * (0.25 + 0.6 * noise(glyph.index, k, 2));
         const start = 0.03 + 0.36 * along + 0.12 * noise(glyph.index, k, 3);
@@ -725,7 +806,9 @@ const TechText = ({
       ctx.beginPath();
       let landed = 0;
       for (const cell of cells) {
-        if (progress < cell.land) continue;
+        if (progress < cell.land) {
+          continue;
+        }
         const [x, y, w, h] = cellRect(cell.x, cell.y, cell.size);
         ctx.rect(x, y, w, h);
         landed++;
@@ -737,7 +820,9 @@ const TechText = ({
       ctx.restore();
       ctx.fillStyle = accent;
       for (const cell of cells) {
-        if (progress < cell.start || progress >= cell.land) continue;
+        if (progress < cell.start || progress >= cell.land) {
+          continue;
+        }
         const u = (progress - cell.start) / (cell.land - cell.start);
         const eased = 1 - (1 - u) ** 4;
         const size = cell.size * (0.4 + 0.6 * eased);
@@ -757,21 +842,27 @@ const TechText = ({
       const w = art.image.width + 2;
       const h = art.image.height + 2;
       const fill = clamp01((progress - 0.24 - 0.28 * lead) / 0.48);
-      const rects: [number, number][] = [];
+      const rects: Array<[number, number]> = [];
       for (const band of view.bands) {
         const amount = smoothstep(0.3 * band.order, 0.3 * band.order + 0.4, fill);
-        if (amount <= 0) continue;
+        if (amount <= 0) {
+          continue;
+        }
         const span = (band.y1 - band.y0) * amount;
         const y0 = Math.round((band.up ? band.y1 - span : band.y0) * dpr);
         const y1 = Math.round((band.up ? band.y1 : band.y0 + span) * dpr);
-        if (y1 > y0) rects.push([y0, y1 - y0]);
+        if (y1 > y0) {
+          rects.push([y0, y1 - y0]);
+        }
       }
       const outline = smoothstep(0.08 + 0.2 * lead, 0.22 + 0.2 * lead, progress);
       if (outline > 0.001) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(left - 2, top - 2, w + 2, h + 2);
-        for (const [y, span] of rects) ctx.rect(left - 2, y, w + 2, span);
+        for (const [y, span] of rects) {
+          ctx.rect(left - 2, y, w + 2, span);
+        }
         ctx.clip("evenodd");
         ctx.globalAlpha = outline;
         blit(ctx, glyph.dashes, 0, 0, 0, 0);
@@ -780,7 +871,9 @@ const TechText = ({
       if (rects.length) {
         ctx.save();
         ctx.beginPath();
-        for (const [y, span] of rects) ctx.rect(left - 2, y, w + 2, span);
+        for (const [y, span] of rects) {
+          ctx.rect(left - 2, y, w + 2, span);
+        }
         ctx.clip();
         blit(ctx, glyph.fill, 0, 0, 0, 0);
         ctx.restore();
@@ -793,9 +886,13 @@ const TechText = ({
       kicks.push({ index, at: pulse, velocity: strength });
       for (let d = 1; d < glyphs.length; d++) {
         const velocity = strength * KICK_DECAY ** d;
-        if (velocity < 30) break;
+        if (velocity < 30) {
+          break;
+        }
         for (const j of [index - d, index + d]) {
-          if (j >= 0 && j < glyphs.length) kicks.push({ index: j, at: pulse + d * 0.055, velocity });
+          if (j >= 0 && j < glyphs.length) {
+            kicks.push({ index: j, at: pulse + d * 0.055, velocity });
+          }
         }
       }
       wakeRef.current();
@@ -804,7 +901,9 @@ const TechText = ({
     const tick = (now: number) => {
       raf = 0;
       const s = settingsRef.current;
-      if (!s) return;
+      if (!s) {
+        return;
+      }
       if (sizeDirty) {
         sizeDirty = false;
         width = Math.max(1, container.clientWidth);
@@ -812,8 +911,12 @@ const TechText = ({
         dpr = Math.min(window.devicePixelRatio || 1, 2);
         const pixelWidth = Math.round(width * dpr);
         const pixelHeight = Math.round(height * dpr);
-        if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-        if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+        if (canvas.width !== pixelWidth) {
+          canvas.width = pixelWidth;
+        }
+        if (canvas.height !== pixelHeight) {
+          canvas.height = pixelHeight;
+        }
       }
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
@@ -826,12 +929,16 @@ const TechText = ({
         introClock = 0;
       }
       const introOn = introKind !== "none" && !reducedMotion && glyphs.length > 0;
-      if (introOn && fontsReady) introClock += dt;
+      if (introOn && fontsReady) {
+        introClock += dt;
+      }
       const progress = introOn ? clamp01((introClock - INTRO_DELAY) / Math.max(0.3, s.introDuration)) : 1;
       introducing = introOn && progress < 1;
 
       const sweeping = !introducing && s.sweep && !reducedMotion && !pointer.inside && dragging < 0;
-      if (sweeping) clock += dt * s.speed;
+      if (sweeping) {
+        clock += dt * s.speed;
+      }
       pulse += dt;
       let targetX = pointer.x;
       let targetY = pointer.y;
@@ -854,9 +961,13 @@ const TechText = ({
 
       for (let k = kicks.length - 1; k >= 0; k--) {
         const kick = kicks[k];
-        if (!kick || kick.at > pulse) continue;
+        if (!kick || kick.at > pulse) {
+          continue;
+        }
         const glyph = glyphs[kick.index];
-        if (glyph) glyph.velocity.y -= kick.velocity;
+        if (glyph) {
+          glyph.velocity.y -= kick.velocity;
+        }
         kicks.splice(k, 1);
       }
 
@@ -929,10 +1040,15 @@ const TechText = ({
           : s.reveal === "letter" && i === focus && i !== dragging
             ? 1
             : 0;
-        if (introducing && glyph.shown === 0) glyph.outline = target;
+        if (introducing && glyph.shown === 0) {
+          glyph.outline = target;
+        }
         glyph.outline = approach(glyph.outline, target, dt, 0.09);
-        if (Math.abs(glyph.outline - target) > 0.002) moving = true;
-        else glyph.outline = target;
+        if (Math.abs(glyph.outline - target) > 0.002) {
+          moving = true;
+        } else {
+          glyph.outline = target;
+        }
       });
 
       guideAlpha = approach(guideAlpha, s.guides && !introducing && (focus >= 0 || presence > 0.4) ? 1 : 0, dt, 0.14);
@@ -979,7 +1095,9 @@ const TechText = ({
             return;
           }
         }
-        if (glyph.shown < 0.001) return;
+        if (glyph.shown < 0.001) {
+          return;
+        }
         if (glyph.outline < 0.999) {
           ctx.globalAlpha = (1 - glyph.outline) * glyph.shown;
           blit(ctx, glyph.fill, glyph.offset.x, glyph.offset.y, 0, 0);
@@ -990,7 +1108,9 @@ const TechText = ({
         }
         ctx.globalAlpha = 1;
       });
-      if (presence > 0.001) drawReveal(s);
+      if (presence > 0.001) {
+        drawReveal(s);
+      }
       drawFrame(s, accent);
 
       const settling =
@@ -1000,11 +1120,15 @@ const TechText = ({
         (guideAlpha > 0.005 && guideAlpha < 0.995) ||
         Math.abs(presence - (s.reveal === "area" && active && dragging < 0 ? 1 : 0)) > 0.002 ||
         (frame.alpha > 0.01 && frame.alpha < 0.99);
-      if ((active || settling) && visible && alive) raf = requestAnimationFrame(tick);
+      if ((active || settling) && visible && alive) {
+        raf = requestAnimationFrame(tick);
+      }
     };
 
     const wake = () => {
-      if (raf || !visible || !alive) return;
+      if (raf || !visible || !alive) {
+        return;
+      }
       last = performance.now();
       raf = requestAnimationFrame(tick);
     };
@@ -1026,7 +1150,9 @@ const TechText = ({
       wake();
     };
     const onLeave = () => {
-      if (dragging >= 0) return;
+      if (dragging >= 0) {
+        return;
+      }
       pointer.inside = false;
       wake();
     };
@@ -1065,7 +1191,9 @@ const TechText = ({
         performance.now() - press.time < 450
       ) {
         const rect = container.getBoundingClientRect();
-        if (Math.hypot(e.clientX - rect.left - press.x, e.clientY - rect.top - press.y) < 6) kick(press.index);
+        if (Math.hypot(e.clientX - rect.left - press.x, e.clientY - rect.top - press.y) < 6) {
+          kick(press.index);
+        }
       }
       press.index = -1;
       wake();
@@ -1083,18 +1211,24 @@ const TechText = ({
     resizeObserver.observe(container);
     window.addEventListener("resize", resize, { passive: true });
     const intersectionObserver = new IntersectionObserver(([entry]) => {
-      if (!entry) return;
+      if (!entry) {
+        return;
+      }
       visible = entry.isIntersecting;
       wake();
     });
     intersectionObserver.observe(container);
     const themeObserver = new MutationObserver(wake);
     for (const node of [document.documentElement, document.body]) {
-      if (node) themeObserver.observe(node, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+      if (node) {
+        themeObserver.observe(node, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+      }
     }
     const schemeQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
     schemeQuery?.addEventListener?.("change", wake);
-    if (document.fonts) document.fonts.ready.then(fontsLoaded, fontsLoaded);
+    if (document.fonts) {
+      document.fonts.ready.then(fontsLoaded, fontsLoaded);
+    }
 
     resize();
 

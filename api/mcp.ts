@@ -1,12 +1,15 @@
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { resolve } from "node:path";
+
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
+
 import { ensureBundledFonts } from "../scripts/mcp-fonts.js";
+import type { Metadata } from "../src/lib/validation.js";
+import { isError, isRecord } from "../src/lib/validation.js";
 
 type DiagramNode = {
   id: string;
@@ -16,8 +19,8 @@ type DiagramNode = {
   extent?: string | undefined;
   style: { width: number; height: number };
   zIndex?: number | undefined;
-  data: Record<string, unknown> & { kind: NodeKind };
-  handles?: unknown[] | undefined;
+  data: Metadata & { kind: NodeKind };
+  handles?: Array<unknown> | undefined;
 };
 type DiagramEdge = {
   id: string;
@@ -28,13 +31,13 @@ type DiagramEdge = {
   targetHandle?: string | undefined;
   markerStart?: Marker | undefined;
   markerEnd?: Marker | undefined;
-  data: Record<string, unknown>;
+  data: Metadata;
 };
-type Diagram = { nodes: DiagramNode[]; edges: DiagramEdge[] };
+type Diagram = { nodes: Array<DiagramNode>; edges: Array<DiagramEdge> };
 type NodeKind = "rectangle" | "rounded" | "ellipse" | "diamond" | "text" | "image" | "container";
 type Marker = { type: string; color?: string | undefined; width?: number | undefined; height?: number | undefined };
 type Warning = { code: string; path: string; message: string };
-type Point = { x: number; y: number };
+type Point = { x: number; y: number; side?: string | undefined };
 type Box = { x: number; y: number; width: number; height: number };
 type FlatNode = { node: DiagramNode; position: Point; width: number; height: number; box: Box };
 type LocalArtifactWriter = (filename: string, bytes: Uint8Array) => Promise<string>;
@@ -51,7 +54,7 @@ const MAX_EDGES = 400;
 const MAX_OPERATIONS = 100;
 const MAX_DIAGRAM_STRING_BYTES = 512 * 1024;
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
-const MAX_RASTER_AXIS = 4_096;
+const MAX_RASTER_AXIS = 4096;
 const MAX_RASTER_PIXELS = 8_000_000;
 const MAX_VECTOR_AXIS = 16_384;
 const MAX_VECTOR_PIXELS = 64_000_000;
@@ -313,7 +316,7 @@ const numberValue = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
 const stringValue = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
 const escapeXml = (value: unknown) =>
-  String(value ?? "").replace(
+  String(value ?? "").replaceAll(
     /[&<>"']/g,
     (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character] ?? character,
   );
@@ -324,33 +327,42 @@ const safeColor = (value: unknown, fallback: string) => {
     : fallback;
 };
 function stripHtml(value: string) {
-  const parts: string[] = [];
+  const parts: Array<string> = [];
   let start = 0;
   for (let open = value.indexOf("<"); open !== -1; open = value.indexOf("<", start)) {
     const close = value.indexOf(">", open + 1);
-    if (close === -1) break;
+    if (close === -1) {
+      break;
+    }
     parts.push(value.slice(start, open));
     start = close + 1;
   }
   parts.push(value.slice(start));
   return parts.join("");
 }
-const displayLabel = (value: unknown) => stripHtml(stringValue(value, "")).replace(/\\n/g, "\n");
+const displayLabel = (value: unknown) => stripHtml(stringValue(value, "")).replaceAll(String.raw`\n`, "\n");
 const labelLines = (value: string) => value.split(/\r?\n/);
-const longestLine = (lines: string[]) => lines.reduce((width, line) => Math.max(width, line.length), 0);
+const longestLine = (lines: Array<string>) => lines.reduce((width, line) => Math.max(width, line.length), 0);
 
 function assertDiagramSize(nodeCount: number, edgeCount: number) {
-  if (nodeCount > MAX_NODES) throw new Error(`diagram must contain at most ${MAX_NODES} nodes`);
-  if (edgeCount > MAX_EDGES) throw new Error(`diagram must contain at most ${MAX_EDGES} edges`);
+  if (nodeCount > MAX_NODES) {
+    throw new Error(`diagram must contain at most ${MAX_NODES} nodes`);
+  }
+  if (edgeCount > MAX_EDGES) {
+    throw new Error(`diagram must contain at most ${MAX_EDGES} edges`);
+  }
 }
 
 function assertInputLimits(input: unknown) {
-  if (!input || typeof input !== "object") return;
-  const candidate = input as { diagram?: unknown; operations?: unknown };
-  if (Array.isArray(candidate.operations) && candidate.operations.length > MAX_OPERATIONS)
+  if (!isRecord(input)) {
+    return;
+  }
+  const candidate = input;
+  if (Array.isArray(candidate.operations) && candidate.operations.length > MAX_OPERATIONS) {
     throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
-  if (candidate.diagram && typeof candidate.diagram === "object") {
-    const diagram = candidate.diagram as { nodes?: unknown; edges?: unknown };
+  }
+  if (isRecord(candidate.diagram)) {
+    const diagram = candidate.diagram;
     if (Array.isArray(diagram.nodes) && Array.isArray(diagram.edges)) {
       assertDiagramSize(diagram.nodes.length, diagram.edges.length);
     }
@@ -358,7 +370,7 @@ function assertInputLimits(input: unknown) {
 }
 
 class DiagramValidationError extends Error {
-  constructor(readonly issues: { path: string; message: string; repair: string }[]) {
+  constructor(readonly issues: Array<{ path: string; message: string; repair: string }>) {
     super("Diagram does not satisfy the Archboard MCP contract.");
   }
 }
@@ -380,7 +392,7 @@ function normalizeDiagram(value: unknown): Diagram {
     ]);
   }
   if (parsed && typeof parsed === "object" && "nodes" in parsed && "edges" in parsed) {
-    const candidate = parsed as { nodes?: unknown; edges?: unknown };
+    const candidate = parsed;
     if (Array.isArray(candidate.nodes) && Array.isArray(candidate.edges)) {
       assertDiagramSize(candidate.nodes.length, candidate.edges.length);
     }
@@ -399,9 +411,13 @@ function normalizeDiagram(value: unknown): Diagram {
   return result.data;
 }
 
-function applyOperations(diagram: Diagram, operations: Record<string, unknown>[] = []) {
-  if (operations.length > MAX_OPERATIONS) throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
-  if (operations.length === 0) return diagram;
+function applyOperations(diagram: Diagram, operations: Array<Metadata> = []) {
+  if (operations.length > MAX_OPERATIONS) {
+    throw new Error(`operations must contain at most ${MAX_OPERATIONS} entries`);
+  }
+  if (operations.length === 0) {
+    return diagram;
+  }
   const next: Diagram = {
     nodes: diagram.nodes.map((node) => ({ ...node, data: { ...node.data } })),
     edges: diagram.edges.map((edge) => ({ ...edge, data: { ...edge.data } })),
@@ -410,27 +426,34 @@ function applyOperations(diagram: Diagram, operations: Record<string, unknown>[]
     const op = stringValue(operation.op, "");
     if (op === "add_node" && operation.node && typeof operation.node === "object") {
       assertDiagramSize(next.nodes.length + 1, next.edges.length);
-      next.nodes.push(operation.node as DiagramNode);
+      next.nodes.push(diagramNodeSchema.parse(operation.node));
     } else if (op === "add_edge" && operation.edge && typeof operation.edge === "object") {
       assertDiagramSize(next.nodes.length, next.edges.length + 1);
-      next.edges.push(operation.edge as DiagramEdge);
+      next.edges.push(diagramEdgeSchema.parse(operation.edge));
     } else if (op === "move_node") {
       const node = next.nodes.find((item) => item.id === operation.id);
-      if (node)
+      if (node) {
         node.position = {
           x: numberValue(operation.x, node.position?.x ?? 0),
           y: numberValue(operation.y, node.position?.y ?? 0),
         };
+      }
     } else if (op === "update_node") {
       const node = next.nodes.find((item) => item.id === operation.id);
-      if (node && operation.patch && typeof operation.patch === "object") Object.assign(node, operation.patch);
+      if (node && operation.patch && typeof operation.patch === "object") {
+        Object.assign(node, operation.patch);
+      }
     } else if (op === "update_edge") {
       const edge = next.edges.find((item) => item.id === operation.id);
-      if (edge && operation.patch && typeof operation.patch === "object") Object.assign(edge, operation.patch);
+      if (edge && operation.patch && typeof operation.patch === "object") {
+        Object.assign(edge, operation.patch);
+      }
     } else if (op === "remove_node") {
       next.nodes = next.nodes.filter((node) => node.id !== operation.id);
       next.edges = next.edges.filter((edge) => edge.source !== operation.id && edge.target !== operation.id);
-    } else if (op === "remove_edge") next.edges = next.edges.filter((edge) => edge.id !== operation.id);
+    } else if (op === "remove_edge") {
+      next.edges = next.edges.filter((edge) => edge.id !== operation.id);
+    }
   }
   return next;
 }
@@ -438,13 +461,17 @@ function applyOperations(diagram: Diagram, operations: Record<string, unknown>[]
 function applyAutoLayout(diagram: Diagram, hints: z.input<NonNullable<typeof inputSchema.shape.layoutHints>> = {}) {
   const direction = hints.rankDirection ?? "LR";
   const ranks = new Map(diagram.nodes.map((node) => [node.id, 0]));
-  for (let pass = 0; pass < diagram.nodes.length; pass++)
-    for (const edge of diagram.edges)
+  for (let pass = 0; pass < diagram.nodes.length; pass++) {
+    for (const edge of diagram.edges) {
       ranks.set(edge.target, Math.max(ranks.get(edge.target) ?? 0, (ranks.get(edge.source) ?? 0) + 1));
-  const groups = new Map<string, DiagramNode[]>();
+    }
+  }
+  const groups = new Map<string, Array<DiagramNode>>();
   for (const node of diagram.nodes) {
     const key = String(ranks.get(node.id) ?? 0);
-    if (!groups.has(key)) groups.set(key, []);
+    if (!groups.has(key)) {
+      groups.set(key, []);
+    }
     groups.get(key)?.push(node);
   }
   const sortedGroups = [...groups.entries()].sort(([a], [b]) => Number(a) - Number(b));
@@ -475,13 +502,17 @@ function applyAutoLayout(diagram: Diagram, hints: z.input<NonNullable<typeof inp
   };
 }
 
-function flattenNodes(diagram: Diagram): FlatNode[] {
+function flattenNodes(diagram: Diagram): Array<FlatNode> {
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const absolutePosition = (node: DiagramNode, visiting = new Set<string>()): Point => {
     const local = { x: numberValue(node.position?.x, 0), y: numberValue(node.position?.y, 0) };
-    if (!node.parentId || visiting.has(node.id)) return local;
+    if (!node.parentId || visiting.has(node.id)) {
+      return local;
+    }
     const parent = byId.get(node.parentId);
-    if (!parent) return local;
+    if (!parent) {
+      return local;
+    }
     visiting.add(node.id);
     const parentPosition = absolutePosition(parent, visiting);
     return { x: parentPosition.x + local.x, y: parentPosition.y + local.y };
@@ -494,7 +525,7 @@ function flattenNodes(diagram: Diagram): FlatNode[] {
   });
 }
 
-function handlePoint(item: FlatNode, handle: string | undefined, target: boolean): Point & { side: string } {
+function handlePoint(item: FlatNode, handle: string | undefined, target: boolean): Point {
   const side =
     handle === "left" || handle === "left-target"
       ? "left"
@@ -514,26 +545,26 @@ function handlePoint(item: FlatNode, handle: string | undefined, target: boolean
         : { x: item.position.x + item.width / 2, y: item.position.y, side };
 }
 
-function offsetPoint(point: Point & { side: string }, amount: number): Point & { side: string } {
+function offsetPoint(point: Point, amount: number): Point {
   const offsets: Record<string, Point> & { top: Point } = {
     left: { x: -amount, y: 0 },
     right: { x: amount, y: 0 },
     top: { x: 0, y: -amount },
     bottom: { x: 0, y: amount },
   };
-  const offset = offsets[point.side] ?? offsets.top;
+  const offset = offsets[point.side ?? "top"] ?? offsets.top;
   return { x: point.x + offset.x, y: point.y + offset.y, side: point.side };
 }
 
-function curveControls(start: Point & { side: string }, end: Point & { side: string }) {
+function curveControls(start: Point, end: Point) {
   const outward: Record<string, Point> & { top: Point } = {
     left: { x: -1, y: 0 },
     right: { x: 1, y: 0 },
     top: { x: 0, y: -1 },
     bottom: { x: 0, y: 1 },
   };
-  const sourceOutward = outward[start.side] ?? outward.top,
-    targetOutward = outward[end.side] ?? outward.top;
+  const sourceOutward = outward[start.side ?? "top"] ?? outward.top,
+    targetOutward = outward[end.side ?? "top"] ?? outward.top;
   const distance = Math.max(56, Math.min(150, Math.hypot(end.x - start.x, end.y - start.y) * 0.34));
   return {
     controlOne: { x: start.x + sourceOutward.x * distance, y: start.y + sourceOutward.y * distance },
@@ -541,9 +572,9 @@ function curveControls(start: Point & { side: string }, end: Point & { side: str
   };
 }
 
-function routePoints(start: Point, end: Point, route: string): Point[] {
+function routePoints(start: Point, end: Point, route: string): Array<Point> {
   if (route === "orthogonal") {
-    const verticalTarget = ["top", "bottom"].includes((end as Point & { side?: string }).side ?? "");
+    const verticalTarget = ["top", "bottom"].includes(end.side ?? "");
     if (verticalTarget) {
       const midY = start.y + (end.y - start.y) / 2;
       return [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
@@ -552,10 +583,7 @@ function routePoints(start: Point, end: Point, route: string): Point[] {
     return [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end];
   }
   if (route === "free") {
-    const { controlOne, controlTwo } = curveControls(
-      start as Point & { side: string },
-      end as Point & { side: string },
-    );
+    const { controlOne, controlTwo } = curveControls(start, end);
     return Array.from({ length: 13 }, (_, index) => {
       const t = index / 12,
         inverse = 1 - t;
@@ -578,7 +606,7 @@ function routePoints(start: Point, end: Point, route: string): Point[] {
 
 function routePath(start: Point, end: Point, route: string) {
   if (route === "orthogonal") {
-    const verticalTarget = ["top", "bottom"].includes((end as Point & { side?: string }).side ?? "");
+    const verticalTarget = ["top", "bottom"].includes(end.side ?? "");
     if (verticalTarget) {
       const midY = start.y + (end.y - start.y) / 2;
       return `M ${start.x} ${start.y} L ${start.x} ${midY} L ${end.x} ${midY} L ${end.x} ${end.y}`;
@@ -587,17 +615,14 @@ function routePath(start: Point, end: Point, route: string) {
     return `M ${start.x} ${start.y} L ${midX} ${start.y} L ${midX} ${end.y} L ${end.x} ${end.y}`;
   }
   if (route === "free") {
-    const { controlOne, controlTwo } = curveControls(
-      start as Point & { side: string },
-      end as Point & { side: string },
-    );
+    const { controlOne, controlTwo } = curveControls(start, end);
     return `M ${start.x} ${start.y} C ${controlOne.x} ${controlOne.y}, ${controlTwo.x} ${controlTwo.y}, ${end.x} ${end.y}`;
   }
   return `M ${start.x} ${start.y} L ${end.x} ${end.y}`;
 }
 
-function routeSegments(points: Point[]) {
-  const segments: { from: Point; to: Point; length: number }[] = [];
+function routeSegments(points: Array<Point>) {
+  const segments: Array<{ from: Point; to: Point; length: number }> = [];
   let previous: Point | undefined;
   for (const point of points) {
     if (previous) {
@@ -637,8 +662,8 @@ function segmentHitsBox(a: Point, b: Point, box: Box) {
   return maxX >= box.x && minX <= box.x + box.width && maxY >= box.y && minY <= box.y + box.height;
 }
 
-function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
-  const warnings: Warning[] = [],
+function analyzeDiagram(diagram: Diagram, items: Array<FlatNode>) {
+  const warnings: Array<Warning> = [],
     byId = new Map(items.map((item) => [item.node.id, item]));
   function addWarning(warning: Warning) {
     if (warnings.length < MAX_WARNINGS) {
@@ -653,113 +678,136 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
   }
   const ids = new Set<string>();
   diagram.nodes.forEach((node, index) => {
-    if (!node.id) addWarning({ code: "missing_node_id", path: `nodes[${index}].id`, message: "Node id is required." });
-    if (ids.has(node.id))
+    if (!node.id) {
+      addWarning({ code: "missing_node_id", path: `nodes[${index}].id`, message: "Node id is required." });
+    }
+    if (ids.has(node.id)) {
       addWarning({
         code: "duplicate_node_id",
         path: `nodes[${index}].id`,
         message: `Duplicate node id: ${node.id}.`,
       });
+    }
     ids.add(node.id);
-    for (const key of Object.keys(node))
-      if (!supportedNodeFields.has(key))
+    for (const key of Object.keys(node)) {
+      if (!supportedNodeFields.has(key)) {
         addWarning({
           code: "unsupported_field",
           path: `nodes[${index}].${key}`,
           message: `${key} is not used by the MCP renderer.`,
         });
-    for (const key of Object.keys(node.data ?? {}))
-      if (!supportedDataFields.has(key))
+      }
+    }
+    for (const key of Object.keys(node.data ?? {})) {
+      if (!supportedDataFields.has(key)) {
         addWarning({
           code: "unsupported_field",
           path: `nodes[${index}].data.${key}`,
           message: `${key} is not used by the MCP renderer.`,
         });
+      }
+    }
     const label = displayLabel(node.data?.label),
       padding = numberValue(node.data?.padding, 12),
       availableWidth = numberValue(node.style?.width, numberValue(node.data?.width, 170)) - padding * 2,
       estimatedWidth = longestLine(labelLines(label)) * numberValue(node.data?.fontSize, 14) * 0.52 + padding * 2;
-    if (label && estimatedWidth > availableWidth)
+    if (label && estimatedWidth > availableWidth) {
       addWarning({
         code: "text_overflow",
         path: `nodes[${index}].data.label`,
         message: `Label is approximately ${Math.ceil(estimatedWidth)}px wide but the node content is only ${Math.max(0, Math.floor(availableWidth))}px wide; shorten the label, enlarge the node, or split the component.`,
       });
+    }
   });
-  for (const [first, a] of items.entries())
+  for (const [first, a] of items.entries()) {
     for (let second = first + 1; second < items.length && warnings.length <= MAX_WARNINGS; second++) {
       const b = items[second];
-      if (!b) continue;
-      if (a.node.data?.kind !== "container" && b.node.data?.kind !== "container" && rectsOverlap(a.box, b.box))
+      if (!b) {
+        continue;
+      }
+      if (a.node.data?.kind !== "container" && b.node.data?.kind !== "container" && rectsOverlap(a.box, b.box)) {
         addWarning({
           code: "node_overlap",
           path: "nodes",
           message: `Nodes ${a.node.id} and ${b.node.id} overlap; move them apart before rendering.`,
         });
+      }
     }
+  }
   const edgeGeometry = diagram.edges.map((edge, index) => {
-    for (const key of Object.keys(edge))
-      if (!supportedEdgeFields.has(key))
+    for (const key of Object.keys(edge)) {
+      if (!supportedEdgeFields.has(key)) {
         addWarning({
           code: "unsupported_field",
           path: `edges[${index}].${key}`,
           message: `${key} is not used by the MCP renderer.`,
         });
-    for (const key of Object.keys(edge.data ?? {}))
-      if (!supportedEdgeDataFields.has(key))
+      }
+    }
+    for (const key of Object.keys(edge.data ?? {})) {
+      if (!supportedEdgeDataFields.has(key)) {
         addWarning({
           code: "unsupported_field",
           path: `edges[${index}].data.${key}`,
           message: `${key} is not used by the MCP renderer.`,
         });
-    if (!byId.has(edge.source) || !byId.has(edge.target))
+      }
+    }
+    if (!byId.has(edge.source) || !byId.has(edge.target)) {
       addWarning({
         code: "missing_edge_node",
         path: `edges[${index}]`,
         message: `Edge references missing node: ${edge.source} -> ${edge.target}.`,
       });
-    if (edge.sourceHandle && !sourceHandles.has(edge.sourceHandle))
+    }
+    if (edge.sourceHandle && !sourceHandles.has(edge.sourceHandle)) {
       addWarning({
         code: "invalid_source_handle",
         path: `edges[${index}].sourceHandle`,
         message: `Invalid source handle: ${edge.sourceHandle}.`,
       });
-    if (edge.targetHandle && !targetHandles.has(edge.targetHandle))
+    }
+    if (edge.targetHandle && !targetHandles.has(edge.targetHandle)) {
       addWarning({
         code: "invalid_target_handle",
         path: `edges[${index}].targetHandle`,
         message: `Invalid target handle: ${edge.targetHandle}; omit it for a top target.`,
       });
+    }
     const source = byId.get(edge.source),
       target = byId.get(edge.target),
       data = edge.data ?? {},
       rawRoute = stringValue(data.route, "straight"),
       route = ["straight", "orthogonal", "free"].includes(rawRoute) ? rawRoute : "straight",
       arrow = stringValue(data.arrow, "single");
-    if (!["straight", "orthogonal", "free"].includes(rawRoute))
+    if (!["straight", "orthogonal", "free"].includes(rawRoute)) {
       addWarning({
         code: "invalid_route",
         path: `edges[${index}].data.route`,
         message: `Invalid route: ${rawRoute}. Use straight, orthogonal, or free.`,
       });
-    if (!["none", "single", "double"].includes(arrow))
+    }
+    if (!["none", "single", "double"].includes(arrow)) {
       addWarning({
         code: "invalid_arrow",
         path: `edges[${index}].data.arrow`,
         message: `Invalid arrow mode: ${arrow}. Use none, single, or double.`,
       });
-    if (edge.markerStart && arrow !== "double")
+    }
+    if (edge.markerStart && arrow !== "double") {
       addWarning({
         code: "marker_mismatch",
         path: `edges[${index}].markerStart`,
         message: "markerStart requires data.arrow: double; omit it for none or single.",
       });
-    if (edge.markerEnd && arrow === "none")
+    }
+    if (edge.markerEnd && arrow === "none") {
       addWarning({
         code: "marker_mismatch",
         path: `edges[${index}].markerEnd`,
         message: "markerEnd is not used when data.arrow is none.",
       });
+    }
     const start = source ? offsetPoint(handlePoint(source, edge.sourceHandle, false), 0) : { x: 0, y: 0, side: "top" },
       end = target ? offsetPoint(handlePoint(target, edge.targetHandle, true), 0) : { x: 0, y: 0, side: "top" },
       points = routePoints(start, end, route);
@@ -773,7 +821,7 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
             : rawAt === "target"
               ? 0.8
               : 0.5;
-    const anchor = pointOnRoute(segments, at, points[points.length - 1] ?? end),
+    const anchor = pointOnRoute(segments, at, points.at(-1) ?? end),
       label = displayLabel(data.label),
       lines = labelLines(label),
       labelFontSize = numberValue(data.labelFontSize, 10),
@@ -784,28 +832,35 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
         width: labelWidth,
         height: label ? lines.length * labelFontSize * 1.2 : 0,
       };
-    if (label)
+    if (label) {
       for (const item of items) {
-        if (warnings.length > MAX_WARNINGS) break;
-        if (rectsOverlap(labelBox, item.box, 12))
+        if (warnings.length > MAX_WARNINGS) {
+          break;
+        }
+        if (rectsOverlap(labelBox, item.box, 12)) {
           addWarning({
             code: "label_overlap",
             path: `edges[${index}].data.label`,
             message: `Label overlaps node ${item.node.id}; move it with data.labelAt, shorten it, or move the node.`,
           });
+        }
       }
+    }
     for (const item of items) {
-      if (warnings.length > MAX_WARNINGS) break;
+      if (warnings.length > MAX_WARNINGS) {
+        break;
+      }
       if (
         item.node.id !== edge.source &&
         item.node.id !== edge.target &&
         segments.some(({ from, to }) => segmentHitsBox(from, to, item.box))
-      )
+      ) {
         addWarning({
           code: "route_overlap",
           path: `edges[${index}]`,
           message: `Route intersects node ${item.node.id}; change handles, route, or node position.`,
         });
+      }
     }
     return {
       id: edge.id ?? `${edge.source}-${edge.target}`,
@@ -833,7 +888,7 @@ function analyzeDiagram(diagram: Diagram, items: FlatNode[]) {
   };
 }
 
-function canvasBounds(items: FlatNode[]) {
+function canvasBounds(items: Array<FlatNode>) {
   const padding = 48,
     maxX = Math.max(...items.map((item) => item.position.x + item.width), 720),
     maxY = Math.max(...items.map((item) => item.position.y + item.height), 480),
@@ -848,7 +903,7 @@ function canvasBounds(items: FlatNode[]) {
 
 function renderSvg(
   diagram: Diagram,
-  items: FlatNode[],
+  items: Array<FlatNode>,
   geometry: ReturnType<typeof analyzeDiagram>["geometry"],
   { width, height, tx, ty }: ReturnType<typeof canvasBounds>,
   scale = 1,
@@ -968,19 +1023,20 @@ function exportResources(
   diagram: Diagram,
   svg: string,
   raster?: { filename: string; mimeType: string; bytes: Uint8Array },
-): ToolContent[] {
-  const resources: ToolContent[] = [
+): Array<ToolContent> {
+  const resources: Array<ToolContent> = [
     embeddedResource("file:///archboard-diagram.svg", "image/svg+xml", { text: svg }),
     embeddedResource("file:///archboard-diagram.json", "application/json", {
       text: `${JSON.stringify(diagram, null, 2)}\n`,
     }),
   ];
-  if (raster)
+  if (raster) {
     resources.unshift(
       embeddedResource(`file:///${raster.filename}`, raster.mimeType, {
         blob: Buffer.from(raster.bytes).toString("base64"),
       }),
     );
+  }
   return resources;
 }
 
@@ -1015,7 +1071,7 @@ function validateArtifactFilename(filename: string, format: "png" | "jpg" | "svg
 export async function renderArchitectureDiagram(
   input: z.input<typeof inputSchema>,
   writeLocalArtifact?: LocalArtifactWriter,
-): Promise<{ content: ToolContent[]; isError?: boolean }> {
+): Promise<{ content: Array<ToolContent>; isError?: boolean }> {
   try {
     assertInputLimits(input);
     const parsedInput = inputSchema.safeParse(input);
@@ -1035,7 +1091,9 @@ export async function renderArchitectureDiagram(
     }
     let normalized = applyOperations(normalizeDiagram(diagram), operations);
     normalized = normalizeDiagram(normalized);
-    if (layout === "auto") normalized = applyAutoLayout(normalized, layoutHints);
+    if (layout === "auto") {
+      normalized = applyAutoLayout(normalized, layoutHints);
+    }
     const items = flattenNodes(normalized);
     const canvas = canvasBounds(items);
     const { width, height } = canvas;
@@ -1043,20 +1101,23 @@ export async function renderArchitectureDiagram(
       if (!(width > 0 && width <= MAX_RASTER_AXIS && height > 0 && height <= MAX_RASTER_AXIS)) {
         throw new Error(`Raster dimensions must be between 1 and ${MAX_RASTER_AXIS} pixels per axis.`);
       }
-      if (width * height > MAX_RASTER_PIXELS)
+      if (width * height > MAX_RASTER_PIXELS) {
         throw new Error(`Raster output exceeds the ${MAX_RASTER_PIXELS.toLocaleString("en-US")} pixel limit.`);
+      }
     }
     if (mode === "render" && format === "svg") {
       if (!(width > 0 && width <= MAX_VECTOR_AXIS && height > 0 && height <= MAX_VECTOR_AXIS)) {
         throw new Error(`SVG dimensions must be between 1 and ${MAX_VECTOR_AXIS} pixels per axis.`);
       }
-      if (width * height > MAX_VECTOR_PIXELS)
+      if (width * height > MAX_VECTOR_PIXELS) {
         throw new Error(`SVG output exceeds the ${MAX_VECTOR_PIXELS.toLocaleString("en-US")} pixel limit.`);
+      }
     }
     const { warnings, geometry } = analyzeDiagram(normalized, items);
-    if (mode === "validate")
+    if (mode === "validate") {
       return { content: [jsonText({ valid: warnings.length === 0, warnings, geometry, diagram: normalized })] };
-    if (strict && warnings.length)
+    }
+    if (strict && warnings.length) {
       return {
         isError: true,
         content: [
@@ -1069,8 +1130,11 @@ export async function renderArchitectureDiagram(
           }),
         ],
       };
+    }
 
-    if (format === "json") return { content: [jsonText({ diagram: normalized, warnings, width, height })] };
+    if (format === "json") {
+      return { content: [jsonText({ diagram: normalized, warnings, width, height })] };
+    }
 
     const filename =
       writeLocalArtifact && filePath !== undefined ? validateArtifactFilename(filePath, format) : undefined;
@@ -1104,8 +1168,9 @@ export async function renderArchitectureDiagram(
       pixelHeight: Math.floor(height * rasterScale),
       rasterScale,
     };
-    if (path && (format !== "png" || png_bytes !== "base64"))
+    if (path && (format !== "png" || png_bytes !== "base64")) {
       return { content: [jsonText({ ...rasterMetadata, path })] };
+    }
     const image = {
       type: "image" as const,
       data: previewBytes.toString("base64"),
@@ -1138,23 +1203,29 @@ export async function renderArchitectureDiagram(
     }
     return {
       isError: true,
-      content: [{ type: "text", text: error instanceof Error ? error.message : "Could not process diagram." }],
+      content: [{ type: "text", text: isError(error) ? error.message : "Could not process diagram." }],
     };
   }
 }
 
-type StructuredToolResult = Record<string, unknown>;
+type StructuredToolResult = Metadata;
 
 function structuredContentFromResult(
   result: Awaited<ReturnType<typeof renderArchitectureDiagram>>,
 ): StructuredToolResult | undefined {
-  if (result.isError) return undefined;
+  if (result.isError) {
+    return undefined;
+  }
   for (const item of result.content) {
-    if (item.type !== "text") continue;
+    if (item.type !== "text") {
+      continue;
+    }
     try {
       const parsed: unknown = JSON.parse(item.text);
       const structured = z.record(z.string(), z.unknown()).safeParse(parsed);
-      if (structured.success) return structured.data;
+      if (structured.success) {
+        return structured.data;
+      }
     } catch {
       // SVG content is text, so continue until the JSON metadata block.
     }
@@ -1171,18 +1242,18 @@ async function renderArchitectureDiagramForTool(
   return structuredContent === undefined ? result : { ...result, structuredContent };
 }
 
-function jsonText(value: object) {
+function jsonText(value: Metadata) {
   return { type: "text" as const, text: JSON.stringify(value, null, 2) };
 }
 
 export async function loadCanonicalSkill(): Promise<string> {
-  const skillFileCandidates = [resolve(dirname(fileURLToPath(import.meta.url)), "..", "SKILL.md")];
-  const failures: string[] = [];
+  const skillFileCandidates = [resolve(import.meta.dirname, "..", "SKILL.md")];
+  const failures: Array<string> = [];
   for (const filename of skillFileCandidates) {
     try {
       return await readFile(filename, "utf8");
     } catch (error) {
-      failures.push(`${filename}: ${error instanceof Error ? error.message : "read failed"}`);
+      failures.push(`${filename}: ${isError(error) ? error.message : "read failed"}`);
     }
   }
   throw new Error(
@@ -1191,12 +1262,13 @@ export async function loadCanonicalSkill(): Promise<string> {
 }
 
 async function loadDiagramApp(): Promise<string> {
-  const filename = resolve(dirname(fileURLToPath(import.meta.url)), "mcp-app.html");
+  const filename = resolve(import.meta.dirname, "mcp-app.html");
   try {
     return await readFile(filename, "utf8");
   } catch (error) {
     throw new Error(
-      `MCP App resource is unavailable: bundled api/mcp-app.html could not be loaded (${error instanceof Error ? error.message : "read failed"}).`,
+      `MCP App resource is unavailable: bundled api/mcp-app.html could not be loaded (${isError(error) ? error.message : "read failed"}).`,
+      { cause: error },
     );
   }
 }
@@ -1280,7 +1352,7 @@ export function createArchboardMcpHandler(writeLocalArtifact?: LocalArtifactWrit
             {
               jsonrpc: "2.0",
               error: {
-                code: -32000,
+                code: -32_000,
                 message: `Payload Too Large: Request body must not exceed ${MAX_REQUEST_BODY_BYTES} bytes`,
               },
               id: null,

@@ -1,16 +1,38 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
+
+import type { GoogleFont } from "./googleFonts";
 import {
   customGoogleFontFamilies,
   filterGoogleFonts,
-  type GoogleFont,
   googleFontsStylesheetUrl,
   visibleGoogleFonts,
 } from "./googleFonts";
 
-const fonts: GoogleFont[] = [
-  { family: "Inter", category: "sans-serif", variants: ["400"], subsets: ["latin"], popularity: 1, axes: [] },
-  { family: "Inknut Antiqua", category: "serif", variants: ["400"], subsets: ["latin"], popularity: 2, axes: [] },
-  { family: "Roboto Mono", category: "monospace", variants: ["400"], subsets: ["latin"], popularity: 3, axes: [] },
+const fonts: Array<GoogleFont> = [
+  {
+    family: "Inter",
+    category: "sans-serif",
+    variants: ["400"],
+    subsets: ["latin"],
+    popularity: 1,
+    axes: [],
+  },
+  {
+    family: "Inknut Antiqua",
+    category: "serif",
+    variants: ["400"],
+    subsets: ["latin"],
+    popularity: 2,
+    axes: [],
+  },
+  {
+    family: "Roboto Mono",
+    category: "monospace",
+    variants: ["400"],
+    subsets: ["latin"],
+    popularity: 3,
+    axes: [],
+  },
 ];
 
 it("filters Google Fonts by family name and category", () => {

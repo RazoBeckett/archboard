@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from "fflate";
+
 import { base64ToBytes, bytesToBase64 } from "./base64";
 
 export type CompressedProject = {

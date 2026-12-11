@@ -6431,45 +6431,45 @@ button:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
   border-color: var(--button-hover-border);
 }
 button:not(.profile-circle):not(.brand-mark-button):is(
-  .primary,
-  .home-create,
-  .auth-cta,
-  .profile-create-token,
-  .assistant-send-button:not(.stop)
-) {
+    .primary,
+    .home-create,
+    .auth-cta,
+    .profile-create-token,
+    .assistant-send-button:not(.stop)
+  ) {
   color: #fff;
   background: var(--button-primary-background);
   border-color: var(--button-primary-background);
 }
 button:not(.profile-circle):not(.brand-mark-button):is(
-  .primary,
-  .home-create,
-  .auth-cta,
-  .profile-create-token,
-  .assistant-send-button:not(.stop)
-):not(:disabled):hover {
+    .primary,
+    .home-create,
+    .auth-cta,
+    .profile-create-token,
+    .assistant-send-button:not(.stop)
+  ):not(:disabled):hover {
   color: #fff;
   background: var(--button-primary-hover-background);
   border-color: var(--button-primary-hover-background);
 }
 button:not(.profile-circle):not(.brand-mark-button):is(
-  .danger,
-  .profile-page-signout,
-  .profile-token-revoke,
-  .share-delete-button,
-  .assistant-send-button.stop
-) {
+    .danger,
+    .profile-page-signout,
+    .profile-token-revoke,
+    .share-delete-button,
+    .assistant-send-button.stop
+  ) {
   color: #fff;
   background: var(--button-danger-background);
   border-color: var(--button-danger-background);
 }
 button:not(.profile-circle):not(.brand-mark-button):is(
-  .danger,
-  .profile-page-signout,
-  .profile-token-revoke,
-  .share-delete-button,
-  .assistant-send-button.stop
-):not(:disabled):hover {
+    .danger,
+    .profile-page-signout,
+    .profile-token-revoke,
+    .share-delete-button,
+    .assistant-send-button.stop
+  ):not(:disabled):hover {
   color: #fff;
   background: var(--button-danger-hover-background);
   border-color: var(--button-danger-hover-background);

@@ -1,11 +1,8 @@
+import type { Edge, EdgeProps, Node, NodeProps } from "@xyflow/react";
 import {
   BaseEdge,
-  type Edge,
   EdgeLabelRenderer,
-  type EdgeProps,
   Handle,
-  type Node,
-  type NodeProps,
   NodeResizer,
   Position,
   useReactFlow,
@@ -25,19 +22,33 @@ import {
   Type,
 } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
+
 import { RichLabel } from "../../components/richText";
 import { useDiagram } from "../projects/projectStorage";
 import { connectionPointCount, connectionPointStyle, connectionPointsFor, connectionSidePosition } from "./editorModel";
 import type { EdgeData, NodeData, ShapeKind } from "./types";
 
+const outward = (position?: Position) =>
+  position === Position.Top
+    ? { x: 0, y: -1 }
+    : position === Position.Bottom
+      ? { x: 0, y: 1 }
+      : position === Position.Left
+        ? { x: -1, y: 0 }
+        : { x: 1, y: 0 };
+
 function rgba(hex: string | undefined, opacity = 100) {
-  if (hex === "transparent") return "transparent";
+  if (hex === "transparent") {
+    return "transparent";
+  }
   const clean = (hex || "#000000").replace("#", "").padEnd(6, "0");
-  return `rgba(${parseInt(clean.slice(0, 2), 16)}, ${parseInt(clean.slice(2, 4), 16)}, ${parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
+  return `rgba(${Number.parseInt(clean.slice(0, 2), 16)}, ${Number.parseInt(clean.slice(2, 4), 16)}, ${Number.parseInt(clean.slice(4, 6), 16)}, ${Math.max(0, Math.min(100, opacity)) / 100})`;
 }
 
 function required<T>(value: T | null | undefined, message: string): NonNullable<T> {
-  if (value === null || value === undefined) throw new Error(message);
+  if (value === null || value === undefined) {
+    throw new Error(message);
+  }
   return value;
 }
 
@@ -64,10 +75,19 @@ export function NodeLabelEditor({
   const input = useRef<HTMLTextAreaElement>(null);
   const cancelled = useRef(false);
 
+  const [previousEdit, setPreviousEdit] = useState({ editing, value });
+  if (previousEdit.editing !== editing || previousEdit.value !== value) {
+    setPreviousEdit({ editing, value });
+    if (editing) {
+      setDraft(value);
+    }
+  }
+
   useEffect(() => {
-    if (!editing) return;
+    if (!editing) {
+      return;
+    }
     cancelled.current = false;
-    setDraft(value);
     input.current?.focus();
     input.current?.select();
   }, [editing, value]);
@@ -91,11 +111,15 @@ export function NodeLabelEditor({
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
       onBlur={() => {
-        if (!cancelled.current) onCommit(draft);
+        if (!cancelled.current) {
+          onCommit(draft);
+        }
       }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.nativeEvent.isComposing) return;
+        if (event.nativeEvent.isComposing) {
+          return;
+        }
         if (event.key === "Escape") {
           cancelled.current = true;
           onCancel();
@@ -113,14 +137,16 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const snapshot = useDiagram((s) => s.snapshot);
   const editing = useDiagram((s) => s.editingNodeId === id);
   const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
-  const nodes = useDiagram((s) => s.nodes),
-    edges = useDiagram((s) => s.edges);
+  const nodes = useDiagram((s) => s.nodes);
+  const edges = useDiagram((s) => s.edges);
   const reactFlow = useReactFlow<Node<NodeData>, Edge<EdgeData>>();
   const updateNodeInternals = useUpdateNodeInternals();
   const connectionLayout = `${data.kind}:${connectionPointCount(data.connectionPoints)}`;
   const previousConnectionLayout = useRef(connectionLayout);
   useEffect(() => {
-    if (previousConnectionLayout.current === connectionLayout) return;
+    if (previousConnectionLayout.current === connectionLayout) {
+      return;
+    }
     previousConnectionLayout.current = connectionLayout;
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
@@ -140,12 +166,28 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
         : imagePosition === "bottom"
           ? "column-reverse"
           : "row";
-  const lineWidth = Number(data.width ?? 170),
-    lineArrowSize = 12,
-    lineStart = data.lineArrow === "double" ? lineArrowSize : 4,
-    lineEnd = data.lineArrow === "none" ? lineWidth - 4 : lineWidth - lineArrowSize;
+  const lineWidth = Number(data.width ?? 170);
+  const lineArrowSize = 12;
+  const lineStart = data.lineArrow === "double" ? lineArrowSize : 4;
+  const lineEnd = data.lineArrow === "none" ? lineWidth - 4 : lineWidth - lineArrowSize;
   const textAlignItems = data.vertical === "top" ? "flex-start" : data.vertical === "bottom" ? "flex-end" : "center";
   const textJustifyContent = data.align === "left" ? "flex-start" : data.align === "right" ? "flex-end" : "center";
+  const labelStyle: React.CSSProperties = {
+    whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
+    overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
+    lineHeight: data.lineHeight ?? 1.35,
+  };
+  if (data.kind === "image") {
+    Object.assign(labelStyle, {
+      display: "flex",
+      flex: "1 1 auto",
+      width: "auto",
+      minWidth: 0,
+      minHeight: 0,
+      alignItems: textAlignItems,
+      justifyContent: textJustifyContent,
+    });
+  }
   return (
     <div
       className={`diagram-node ${data.kind} ${data.kind === "image" ? "image-node" : ""} ${selected ? "is-selected" : ""}`}
@@ -306,7 +348,9 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           lineStyle={{ borderStyle: "dashed" }}
           onResizeEnd={(_, params) => {
             const node = nodes.find((item) => item.id === id);
-            if (!node) return;
+            if (!node) {
+              return;
+            }
             const width =
               node.data.kind === "diamond"
                 ? Math.max(
@@ -361,22 +405,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           editing={editing}
           label={`Label for ${data.kind}`}
           className="node-copy"
-          style={{
-            whiteSpace: data.wrapMode === "nowrap" ? "nowrap" : "pre-wrap",
-            overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
-            lineHeight: data.lineHeight ?? 1.35,
-            ...(data.kind === "image"
-              ? {
-                  display: "flex",
-                  flex: "1 1 auto",
-                  width: "auto",
-                  minWidth: 0,
-                  minHeight: 0,
-                  alignItems: textAlignItems,
-                  justifyContent: textJustifyContent,
-                }
-              : {}),
-          }}
+          style={labelStyle}
           onCommit={(value) => {
             snapshot();
             updateLabel(value);
@@ -399,23 +428,16 @@ export function SmartEdge({
   targetPosition,
   data,
 }: EdgeProps<Edge<EdgeData>>) {
-  const update = useDiagram((s) => s.setDiagram),
-    nodes = useDiagram((s) => s.nodes),
-    edges = useDiagram((s) => s.edges);
-  const outward = (position?: Position) =>
-    position === Position.Top
-      ? { x: 0, y: -1 }
-      : position === Position.Bottom
-        ? { x: 0, y: 1 }
-        : position === Position.Left
-          ? { x: -1, y: 0 }
-          : { x: 1, y: 0 };
-  const sourceOutward = outward(sourcePosition),
-    targetOutward = outward(targetPosition),
-    arrowTipGap = 0;
-  const lineSource = { x: sourceX, y: sourceY },
-    lineTarget = { x: targetX + targetOutward.x * arrowTipGap, y: targetY + targetOutward.y * arrowTipGap },
-    midX = lineSource.x + (lineTarget.x - lineSource.x) / 2;
+  const update = useDiagram((s) => s.setDiagram);
+  const nodes = useDiagram((s) => s.nodes);
+  const edges = useDiagram((s) => s.edges);
+
+  const sourceOutward = outward(sourcePosition);
+  const targetOutward = outward(targetPosition);
+  const arrowTipGap = 0;
+  const lineSource = { x: sourceX, y: sourceY };
+  const lineTarget = { x: targetX + targetOutward.x * arrowTipGap, y: targetY + targetOutward.y * arrowTipGap };
+  const midX = lineSource.x + (lineTarget.x - lineSource.x) / 2;
   const curveDistance = Math.max(
     56,
     Math.min(150, Math.hypot(lineTarget.x - lineSource.x, lineTarget.y - lineSource.y) * 0.34),
@@ -434,8 +456,8 @@ export function SmartEdge({
     ? [lineSource, { x: lineSource.x, y: midY }, { x: lineTarget.x, y: midY }, lineTarget]
     : [lineSource, { x: midX, y: lineSource.y }, { x: midX, y: lineTarget.y }, lineTarget];
   const bezierPoints = Array.from({ length: 33 }, (_, index) => {
-    const t = index / 32,
-      inverse = 1 - t;
+    const t = index / 32;
+    const inverse = 1 - t;
     return {
       x:
         inverse ** 3 * lineSource.x +
@@ -473,18 +495,20 @@ export function SmartEdge({
   let labelSegment = lastSegment;
   for (const segment of segments) {
     labelSegment = segment;
-    if (!(remaining > segment.length) || segment === lastSegment) break;
+    if (!(remaining > segment.length) || segment === lastSegment) {
+      break;
+    }
     remaining -= segment.length;
   }
-  const segmentLength = labelSegment?.length || 1,
-    segmentStart = labelSegment?.start ?? lineSource,
-    segmentEnd = labelSegment?.end ?? lineTarget;
-  const labelFraction = remaining / segmentLength,
-    labelOffset = data?.labelOffset ?? { x: 0, y: 0 };
+  const segmentLength = labelSegment?.length || 1;
+  const segmentStart = labelSegment?.start ?? lineSource;
+  const segmentEnd = labelSegment?.end ?? lineTarget;
+  const labelFraction = remaining / segmentLength;
+  const labelOffset = data?.labelOffset ?? { x: 0, y: 0 };
   const labelX = segmentStart.x + (segmentEnd.x - segmentStart.x) * labelFraction + labelOffset.x;
   const labelY = segmentStart.y + (segmentEnd.y - segmentStart.y) * labelFraction + labelOffset.y;
-  const firstPoint = routePoints[1] ?? lineTarget,
-    lastPoint = routePoints.at(-2) ?? lineSource;
+  const firstPoint = routePoints[1] ?? lineTarget;
+  const lastPoint = routePoints.at(-2) ?? lineSource;
   const endAngle = (Math.atan2(lineTarget.y - lastPoint.y, lineTarget.x - lastPoint.x) * 180) / Math.PI;
   const startAngle = (Math.atan2(firstPoint.y - lineSource.y, firstPoint.x - lineSource.x) * 180) / Math.PI;
   const labelAngle =
@@ -552,13 +576,14 @@ export function SmartEdge({
             }}
             onDoubleClick={() => {
               const label = prompt("Connector label", data.label);
-              if (label !== null)
+              if (label !== null) {
                 update(
                   nodes,
                   edges.map((e) =>
                     e.id === id ? { ...e, data: { ...required(e.data, "Missing edge data"), label } } : e,
                   ),
                 );
+              }
             }}
           >
             <span
@@ -579,7 +604,7 @@ export function SmartEdge({
   );
 }
 
-export const shapeOptions: [ShapeKind, string, typeof Square][] = [
+export const shapeOptions: Array<[ShapeKind, string, typeof Square]> = [
   ["rectangle", "Rectangle", Square],
   ["rounded", "Rounded rectangle", Box],
   ["ellipse", "Ellipse", Circle],

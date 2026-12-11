@@ -111,8 +111,7 @@ archboard/
 │   └── styles/                  # Application styles and fonts
 ├── tests/                       # API and MCP tests
 ├── .github/workflows/ci.yml     # GitHub Actions verification workflow
-├── biome.json                   # Biome formatter and linter configuration
-├── vite.config.ts               # Vite build and local API middleware
+├── vite.config.ts               # Vite+ lint/format, build, and local API middleware
 ├── SKILL.md                     # Diagram JSON generation contract
 └── view-archboar-dig-doc.md     # Upload and presentation API reference
 ```
@@ -120,6 +119,10 @@ archboard/
 Generated and local-only data includes `dist/` for Vite output, `dev.db` for the development database, browser localStorage for cached projects, and `.env` for local configuration. These paths are excluded from version control where appropriate.
 
 ## 07. Development and Testing
+
+Use Node.js 24.11+ (the project pins 24.24.0 in `.node-version`); Vite+ also supports Node 22.18+ on the 22.x line and Node 26+. The project-local Vite+ CLI is installed by `npm ci`; a global `vp` installation is optional.
+
+Lint and formatting settings live in [vite.config.ts](vite.config.ts). The [Cloudflare preset](https://github.com/cloudflare/oxlint-config) supplies error-level rules, including type-aware checks. `npm run typecheck` separately checks every TypeScript project reference. The isolated [vitest.config.ts](vitest.config.ts) keeps browser API middleware and sign-in callback listeners out of Node tests.
 
 Regenerate the bundled MCP Apps viewer after changing its source, then run its focused tests:
 
@@ -134,21 +137,22 @@ Run the complete local verification pipeline:
 npm run verify
 ```
 
-The verification pipeline runs Biome checks, the TypeScript project build, Vitest, and the Vite production build. Individual commands are available when a narrower check is needed:
+The verification pipeline runs Vite+ formatting and Cloudflare Oxlint checks, the full TypeScript project build, Vitest, and the Vite+ application build. Individual commands are available when a narrower check is needed:
 
 ```bash
-npm run check          # Biome lint and formatting checks
-npm run lint           # Biome lint
+npm run check          # Vite+ lint and formatting checks
+npm run lint           # Cloudflare Oxlint rules through Vite+
 npm run typecheck      # TypeScript project references
 npm test               # Vitest test suite
 npm run test:watch     # Watch tests while editing
 npm run build          # TypeScript check and production bundle
+npm run lint:fix       # Apply lint fixes and formatting
 npm run format         # Format supported source files
 npm run format:check   # Check formatting without writing
 npm run preview        # Preview the production bundle
 ```
 
-GitHub Actions runs `npm ci` and `npm run verify` for pushes and pull requests using Node.js LTS on Ubuntu.
+GitHub Actions runs `npm ci` and `npm run verify` for pushes and pull requests using Node.js 24 on Ubuntu.
 
 ## 08. Documentation
 

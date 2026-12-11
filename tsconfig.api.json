@@ -18,8 +18,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "noEmit": true,
-    "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["api/**/*.ts", "tests/api/**/*.ts"]
 }

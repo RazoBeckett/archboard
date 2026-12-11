@@ -1,13 +1,16 @@
 import { AuthKitProvider } from "@workos-inc/authkit-react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
-import "../styles/styles.css";
+
+import { logger } from "../../scripts/logger.mjs";
 import { ErrorBoundary } from "../components/AppErrorBoundary";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
+import { isRecord } from "../lib/validation";
 
-const environment =
-  (import.meta.env.ENVIRONMENT as string | undefined)?.trim().toLowerCase() === "dev" ? "dev" : "prod";
-const clientId = (import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID as string | undefined) || "";
+import "../styles/styles.css";
+import App from "./App";
+
+const environment = import.meta.env.ENVIRONMENT?.trim().toLowerCase() === "dev" ? "dev" : "prod";
+const clientId = import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID || "";
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archboard-iota.vercel.app/callback";
 // The deployed app and WorkOS's default API are different origins. Persist the
@@ -16,12 +19,14 @@ const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archbo
 const persistAuthSession = environment === "prod";
 
 const rootElement = document.getElementById("root");
-if (!rootElement) throw new Error("Root element not found.");
+if (!rootElement) {
+  throw new Error("Root element not found.");
+}
 
 const root = createRoot(rootElement, {
   onCaughtError() {
     // Don't log exception messages or stacks: they can contain application data.
-    console.error("[Archboard] A React error boundary caught an error.");
+    logger.error("[Archboard] A React error boundary caught an error.");
   },
 });
 
@@ -37,9 +42,12 @@ root.render(
         redirectUri={redirectUri}
         devMode={persistAuthSession}
         onRedirectCallback={({ state }) => {
-          console.info("[Archboard auth] callback completed");
-          const callbackState = state as { returnTo?: string } | undefined;
-          const returnTo = callbackState?.returnTo || sessionStorage.getItem("archboard-post-auth-return") || "/";
+          logger.info("[Archboard auth] callback completed");
+          const callbackState = isRecord(state) ? state : undefined;
+          const returnTo =
+            (typeof callbackState?.returnTo === "string" ? callbackState.returnTo : "") ||
+            sessionStorage.getItem("archboard-post-auth-return") ||
+            "/";
           sessionStorage.removeItem("archboard-post-auth-return");
           const safeReturn =
             returnTo.startsWith("/") && !returnTo.startsWith("//") && returnTo !== "/callback" && returnTo !== "/login"

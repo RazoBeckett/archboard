@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
+
 import { deflateCompress, deflateDecompress } from "./compression";
 
 it("round-trips Unicode diagram text through deflate", () => {
