@@ -7,10 +7,10 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { discoverySchema, errorStatus, isError, metadataSchema } from "../src/lib/validation.js";
+import type { RequestStream } from "./_request-stream.js";
+import { requestChunks } from "./_request-stream.js";
 import { execute, row } from "./db.js";
 import { devUserId, isDev, workosApiBaseUrl, workosClientId } from "./env.js";
-import type { RequestStream } from "./request-stream.js";
-import { requestChunks } from "./request-stream.js";
 import { resolveWorkOSUserEmail } from "./workos-user.js";
 
 type HeaderValue = string | Array<string> | undefined;
