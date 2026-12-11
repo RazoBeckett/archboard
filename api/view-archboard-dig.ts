@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { isError, isRecord, metadataSchema } from "../src/lib/validation.js";
+import type { RequestStream } from "./_request-stream.js";
+import { requestChunks } from "./_request-stream.js";
 import { isValidAuthToken } from "./auth-tokens.js";
 import { isDev } from "./env.js";
-import type { RequestStream } from "./request-stream.js";
-import { requestChunks } from "./request-stream.js";
 
 type HeaderValue = string | Array<string> | undefined;
 type ApiRequest = RequestStream & {
