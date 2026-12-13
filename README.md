@@ -154,6 +154,23 @@ npm run preview        # Preview the production bundle
 
 GitHub Actions runs `npm ci` and `npm run verify` for pushes and pull requests using Node.js 24 on Ubuntu.
 
+### JSON parser benchmark
+
+Compare native parsing with [`simdjson@0.9.2`](https://www.npmjs.com/package/simdjson) on synthetic Archboard diagrams:
+
+```bash
+benchmark_dir=$(mktemp -d)
+npm install --prefix "$benchmark_dir" simdjson@0.9.2 --no-audit --no-fund
+SIMDJSON_ROOT="$benchmark_dir" npm run --silent bench:json > "$benchmark_dir/results.json"
+cat "$benchmark_dir/results.json"
+```
+
+The addon needs a native compiler toolchain and stays outside the app's dependencies. The benchmark uses prebuilt compact and pretty-printed strings with 10, 100, 1,000, and 10,000 nodes. It warms up each method, rotates execution order across nine samples, and reports raw samples, medians, ranges, environment details, and output compatibility probes. Each batch uses at most 256 iterations and targets at most 4 MiB of total input, with a minimum of one iteration. Explicit garbage collection and an event-loop turn between batches let the addon release native tapes; this cleanup is outside the timings for every method. The allocation bounds keep native tapes from exhausting memory during fast lazy lookups.
+
+Full parsing and lazy parsing with both diagram arrays materialized return equivalent fixture data, checked before timing. The separate single-field lookup measures a selective use case that does not return a complete diagram. Speedup is native time divided by addon time, so values below 1 mean a slowdown. These are parser microbenchmarks, not measurements of end-to-end app speed.
+
+Archboard retains native JSON operations. This package runs only in Node, provides no `stringify` replacement, and [recommends native parsing when a complete JavaScript object is needed](https://github.com/luizperes/simdjson_nodejs/blob/master/index.d.ts). The compatibility probes also report differences for negative zero and an own `__proto__` property. Re-run the benchmark on the intended deployment hardware before considering a server-side change.
+
 ## 08. Documentation
 
 - [`SKILL.md`](SKILL.md) — diagram JSON contract for imports and MCP-generated diagrams.
