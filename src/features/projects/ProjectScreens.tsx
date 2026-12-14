@@ -22,11 +22,9 @@ import {
   X,
 } from "lucide-react";
 import md5 from "md5";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
-import GradientWaves from "../../components/react-bits/GradientWaves/GradientWaves";
-import TechText from "../../components/react-bits/TechText/TechText";
 import { Button } from "../../components/ui/Button";
 import { Radio } from "../../components/ui/Radio";
 import { Segmented } from "../../components/ui/Segmented";
@@ -35,10 +33,14 @@ import { isDomNode, isElement, isHtmlElement } from "../../lib/dom";
 import { isError, metadataSchema } from "../../lib/validation";
 import { ARCHBOARD_VERSION } from "../../version";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
-import { AssistantSettings } from "../assistant/AssistantSettings";
+import { BrandMark } from "./BrandMark";
+const GradientWaves = lazy(() => import("../../components/react-bits/GradientWaves/GradientWaves"));
+const TechText = lazy(() => import("../../components/react-bits/TechText/TechText"));
+const AssistantSettings = lazy(() =>
+  import("../assistant/AssistantSettings").then((module) => ({ default: module.AssistantSettings })),
+);
 import { normalizeDiagramEdges, normalizeDiagramNodes, useInitialFocus } from "../diagram/editorModel";
 import type { Project } from "../diagram/types";
-import { useRenderedTheme } from "../themes/renderedColors";
 import type { ThemePreference } from "../themes/themePreference";
 import { authenticatedProjectRequest, deleteRemoteProjects, saveRemoteProject } from "./project-api";
 import {
@@ -101,33 +103,35 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
         className="auth-showcase relative [isolation:isolate] [min-height:100vh] overflow-hidden [color:#e5f4f4] [background:#071b2d] max-[800px]:[min-height:54vh] max-[520px]:[min-height:49vh]"
         aria-labelledby="auth-showcase-title"
       >
-        <GradientWaves
-          className="auth-waves absolute [inset:0] [z-index:0]"
-          horizonColor="#071b2d"
-          waveColor="#0a5968"
-          crestColor="#a7e4e5"
-          backgroundColor="#071b2d"
-          speed={0.24}
-          amplitude={2.1}
-          waveScale={0.72}
-          waveRatio={0.78}
-          swell={24}
-          turbulence={13}
-          tilt={62}
-          zoom={1.08}
-          fogDepth={18}
-          relief={0.92}
-          lightAngle={132}
-          sheen={0.48}
-          brightness={0.96}
-          opacity={0.94}
-          grain={0.12}
-          quality="medium"
-          mouseInteraction
-          parallaxStrength={0.42}
-          mouseStrength={0.48}
-          swellOnClick
-        />
+        <Suspense fallback={null}>
+          <GradientWaves
+            className="auth-waves absolute [inset:0] [z-index:0]"
+            horizonColor="#071b2d"
+            waveColor="#0a5968"
+            crestColor="#a7e4e5"
+            backgroundColor="#071b2d"
+            speed={0.24}
+            amplitude={2.1}
+            waveScale={0.72}
+            waveRatio={0.78}
+            swell={24}
+            turbulence={13}
+            tilt={62}
+            zoom={1.08}
+            fogDepth={18}
+            relief={0.92}
+            lightAngle={132}
+            sheen={0.48}
+            brightness={0.96}
+            opacity={0.94}
+            grain={0.12}
+            quality="medium"
+            mouseInteraction
+            parallaxStrength={0.42}
+            mouseStrength={0.48}
+            swellOnClick
+          />
+        </Suspense>
         <div className="auth-showcase-wash [pointer-events:none] absolute [inset:0] [z-index:1] [background:linear-gradient(115deg,_rgb(4_21_38_/_72%)_0%,_rgb(4_30_45_/_30%)_47%,_rgb(7_25_41_/_40%)_100%),_radial-gradient(circle_at_15%_20%,_rgb(131_221_222_/_11%),_transparent_30%)]" />
         <div className="auth-showcase-inner relative [z-index:2] flex [min-height:100vh] flex-col justify-between [padding:42px_clamp(34px,_5vw,_76px)_34px] max-[1050px]:[padding-inline:42px] max-[800px]:[min-height:54vh] max-[800px]:[padding:28px_26px_28px] max-[520px]:[min-height:49vh]">
           <BrandMark variant="white" />
@@ -139,33 +143,35 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
               >
                 Shape Systems Clearly
               </h1>
-              <TechText
-                text={"Shape\nSystems Clearly"}
-                fontFamily="Google Sans, sans-serif"
-                fontWeight={800}
-                fontSize={142}
-                letterSpacing={-0.065}
-                color="#f4ffff"
-                accentColor="#9ce5e6"
-                align="left"
-                reach={190}
-                softness={0.72}
-                dashLength={4}
-                dashGap={3}
-                strokeWidth={1.35}
-                reveal="letter"
-                specks={10}
-                selection
-                labels={false}
-                draggable={false}
-                bounce={0.22}
-                sweep={false}
-                speed={0.7}
-                clickKick
-                intro="none"
-                guides={false}
-                className="auth-tech-text [margin-left:-5%] [width:105%] [color:#f4ffff]"
-              />
+              <Suspense fallback={null}>
+                <TechText
+                  text={"Shape\nSystems Clearly"}
+                  fontFamily="Google Sans, sans-serif"
+                  fontWeight={800}
+                  fontSize={142}
+                  letterSpacing={-0.065}
+                  color="#f4ffff"
+                  accentColor="#9ce5e6"
+                  align="left"
+                  reach={190}
+                  softness={0.72}
+                  dashLength={4}
+                  dashGap={3}
+                  strokeWidth={1.35}
+                  reveal="letter"
+                  specks={10}
+                  selection
+                  labels={false}
+                  draggable={false}
+                  bounce={0.22}
+                  sweep={false}
+                  speed={0.7}
+                  clickKick
+                  intro="none"
+                  guides={false}
+                  className="auth-tech-text [margin-left:-5%] [width:105%] [color:#f4ffff]"
+                />
+              </Suspense>
             </div>
             <p>Turn complex architecture into a shared visual language for the people building what comes next.</p>
           </div>
@@ -539,44 +545,20 @@ export function ProfileScreen({
                 )}
               </div>
             </header>
-            <AssistantSettings
-              className="profile-assistant-settings [min-height:0] flex-none overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_10px_28px_rgb(27_62_72_/_5%)] [background:#fff] [border:1px_solid_#dce5e7]"
-              onForget={forgetAssistantHistory}
-              notice={assistantNotice}
-            />
+            <Suspense fallback={null}>
+              <AssistantSettings
+                className="profile-assistant-settings [min-height:0] flex-none overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_10px_28px_rgb(27_62_72_/_5%)] [background:#fff] [border:1px_solid_#dce5e7]"
+                onForget={forgetAssistantHistory}
+                notice={assistantNotice}
+              />
+            </Suspense>
           </section>
         </section>
       </div>
     </main>
   );
 }
-export function BrandMark({ onClick, variant }: { onClick?: () => void; variant?: "black" | "white" }) {
-  const theme = useRenderedTheme();
-  const logoVariant = variant ?? (theme === "dark" ? "white" : "black");
-  const content = (
-    <img
-      src={logoVariant === "white" ? "/archboard_logo-white-text.svg" : "/archboard_logo-black-text.svg"}
-      alt="Archboard"
-      className="brand-mark-img block [height:34px] [width:auto] shrink-0"
-    />
-  );
-  return onClick ? (
-    <Button
-      variant="bare"
-      className="brand-mark brand-mark-button flex [min-width:215px] items-center gap-2.5 [padding:0] max-[1200px]:[min-width:180px]"
-      type="button"
-      onClick={onClick}
-      title="Go to home"
-      aria-label="Go to home"
-    >
-      {content}
-    </Button>
-  ) : (
-    <div className="brand-mark flex [min-width:215px] items-center gap-2.5 max-[1200px]:[min-width:180px]">
-      {content}
-    </div>
-  );
-}
+export { BrandMark };
 export function HomeScreen({
   projects,
   projectListStatus,

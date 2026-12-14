@@ -1,5 +1,5 @@
 import type { HTMLAttributes, MouseEventHandler, ReactNode, RefObject } from "react";
-import { createContext, useContext, useRef } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef } from "react";
 
 export type PromptInputContextValue = {
   value: string;
@@ -44,17 +44,22 @@ export function PromptInput({
   ...props
 }: PromptInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const handleClick: MouseEventHandler<HTMLDivElement> = (event) => {
-    if (!disabled) {
-      textareaRef.current?.focus();
-    }
-    onClick?.(event);
-  };
+  const handleClick = useCallback<MouseEventHandler<HTMLDivElement>>(
+    (event) => {
+      if (!disabled) {
+        textareaRef.current?.focus();
+      }
+      onClick?.(event);
+    },
+    [disabled, onClick],
+  );
+  const contextValue = useMemo<PromptInputContextValue>(
+    () => ({ value, setValue: onValueChange, maxHeight, onSubmit, isLoading, disabled, textareaRef }),
+    [disabled, isLoading, maxHeight, onSubmit, onValueChange, value],
+  );
 
   return (
-    <PromptInputContext.Provider
-      value={{ value, setValue: onValueChange, maxHeight, onSubmit, isLoading, disabled, textareaRef }}
-    >
+    <PromptInputContext.Provider value={contextValue}>
       <div {...props} className={`prompt-input-root${className ? ` ${className}` : ""}`} onClick={handleClick}>
         {children}
       </div>

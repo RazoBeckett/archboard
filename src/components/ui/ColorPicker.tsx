@@ -1,6 +1,6 @@
 import { ChevronDown, Pipette } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isDomNode } from "../../lib/dom";
@@ -34,6 +34,10 @@ function hexToHsv(value: string | undefined) {
   }
   return { h: (h * 60 + 360) % 360, s: max ? (delta / max) * 100 : 0, v: max * 100 };
 }
+
+type Hsv = ReturnType<typeof hexToHsv>;
+
+type DraftState = { baseValue: string; baseOpacity: number; hsv: Hsv; alpha: number };
 
 function hsvToHex(h: number, s: number, v: number) {
   const c = (v / 100) * (s / 100);
@@ -82,16 +86,14 @@ export function ColorPicker({
 }: ColorPickerProps) {
   const [open, setOpen] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
-  const [hsv, setHsv] = useState(() => hexToHsv(value === "transparent" ? "#FFFFFF" : value));
-  const [alpha, setAlpha] = useState(opacity);
+  const [draftState, setDraftState] = useState<DraftState | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-  const [previousColor, setPreviousColor] = useState({ value, opacity });
-  if (previousColor.value !== value || previousColor.opacity !== opacity) {
-    setPreviousColor({ value, opacity });
-    setHsv(hexToHsv(value === "transparent" ? "#FFFFFF" : value));
-    setAlpha(opacity);
-  }
+  const externalHsv = useMemo(() => hexToHsv(value === "transparent" ? "#FFFFFF" : value), [value]);
+  const activeDraft =
+    draftState !== null && draftState.baseValue === value && draftState.baseOpacity === opacity ? draftState : null;
+  const hsv = activeDraft ? activeDraft.hsv : externalHsv;
+  const alpha = activeDraft ? activeDraft.alpha : opacity;
   useEffect(() => {
     if (!open) {
       return;
@@ -107,11 +109,11 @@ export function ColorPicker({
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  const update = (next: Partial<typeof hsv>, nextAlpha = alpha) => {
+  const update = (next: Partial<Hsv>, nextAlpha = alpha) => {
     const nextHsv = { ...hsv, ...next };
-    setHsv(nextHsv);
-    setAlpha(nextAlpha);
-    onChange(hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v), nextAlpha);
+    const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
+    setDraftState({ baseValue: nextHex, baseOpacity: nextAlpha, hsv: nextHsv, alpha: nextAlpha });
+    onChange(nextHex, nextAlpha);
   };
   const sampleColor = async () => {
     // The DOM library does not include the optional EyeDropper API yet.
@@ -123,7 +125,7 @@ export function ColorPicker({
     try {
       const result = await new EyeDropperApi().open();
       const nextColor = result.sRGBHex.toUpperCase();
-      setHsv(hexToHsv(nextColor));
+      setDraftState({ baseValue: nextColor, baseOpacity: alpha, hsv: hexToHsv(nextColor), alpha });
       onChange(nextColor, alpha);
     } catch {
       // Sampling is cancelled when the browser rejects the picker promise.
@@ -258,8 +260,9 @@ export function ColorPicker({
                 onChange={(event) => {
                   const next = event.target.value.startsWith("#") ? event.target.value : `#${event.target.value}`;
                   if (/^#[0-9a-f]{6}$/i.test(next)) {
-                    setHsv(hexToHsv(next));
-                    onChange(next.toUpperCase(), alpha);
+                    const nextHex = next.toUpperCase();
+                    setDraftState({ baseValue: nextHex, baseOpacity: alpha, hsv: hexToHsv(nextHex), alpha });
+                    onChange(nextHex, alpha);
                   }
                 }}
               />

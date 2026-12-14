@@ -28,7 +28,6 @@ type AssistantControllerOptions = {
 
 export function useAssistantChat({ projectId, projectName, dispatch }: AssistantControllerOptions) {
   const [chatMessages, setChatMessages] = useState<Array<ChatMessage>>([]);
-  const [chatInput, setChatInput] = useState("");
   const [chatAttachments, setChatAttachments] = useState<Array<ChatAttachment>>([]);
   const [chatModel, setChatModel] = useState(defaultAssistantModel);
   const [chatBusy, setChatBusy] = useState(false);
@@ -213,12 +212,28 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
               }
             }
           }
-          setChatMessages((previous) =>
-            next.map((message) => {
-              const old = previous.find((item) => item.id === message.id);
-              return old?.status ? { ...message, status: old.status } : message;
-            }),
-          );
+          setChatMessages((previous) => {
+            const previousById = new Map(previous.map((item) => [item.id, item]));
+            let unchanged = previous.length === next.length;
+            const mapped = next.map((message) => {
+              const old = previousById.get(message.id);
+              if (!old) {
+                unchanged = false;
+                return message;
+              }
+              const nextStatus = old.status ?? message.status;
+              if (
+                old.role === message.role &&
+                old.status === nextStatus &&
+                JSON.stringify(old.parts) === JSON.stringify(message.parts)
+              ) {
+                return old;
+              }
+              unchanged = false;
+              return old.status ? { ...message, status: old.status } : message;
+            });
+            return unchanged && mapped.every((message, index) => message === previous[index]) ? previous : mapped;
+          });
         },
       });
       assistantRef.current = agent;
@@ -251,7 +266,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
       throw error;
     }
   };
-  const sendChatMessage = async (rawText = chatInput, includedAttachments = chatAttachments) => {
+  const sendChatMessage = async (rawText: string, includedAttachments = chatAttachments) => {
     if (!ASSISTANT_OPERATIONS_ENABLED) {
       setChatError(ASSISTANT_DISABLED_MESSAGE);
       return;
@@ -328,7 +343,6 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     const epoch = ++chatRequestEpoch.current;
     chatRequestActive.current = true;
     setChatMessages((items) => [...items, { id: `pending-${crypto.randomUUID()}`, role: "user", parts: messageParts }]);
-    setChatInput("");
     setChatAttachments([]);
     setChatError("");
     setChatBusy(true);
@@ -362,11 +376,9 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
   };
   return {
     chatMessages,
-    chatInput,
     chatAttachments,
     chatBusy,
     chatError,
-    setChatInput,
     setChatAttachments,
     sendChatMessage,
     stopAssistantRequest,

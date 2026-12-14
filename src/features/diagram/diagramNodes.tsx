@@ -8,7 +8,7 @@ import {
   useReactFlow,
   useUpdateNodeInternals,
 } from "@xyflow/react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 import { RichLabel } from "../../components/richText";
@@ -16,14 +16,17 @@ import { Button } from "../../components/ui/Button";
 import { Textarea } from "../../components/ui/Textarea";
 import { useDiagram } from "../projects/projectStorage";
 import { renderedColor, useRenderedTheme } from "../themes/renderedColors";
-import {
-  absoluteNodePosition,
-  connectionPointCount,
-  connectionPointStyle,
-  connectionPointsFor,
-  connectionSidePosition,
-} from "./editorModel";
-import type { EdgeData, NodeData } from "./types";
+import { absoluteNodePosition, connectionPointCount, connectionPointStyle, connectionPointsFor } from "./editorModel";
+import type { ConnectionSide, EdgeData, NodeData } from "./types";
+
+const connectionSidePosition = (side: ConnectionSide) =>
+  side === "top"
+    ? Position.Top
+    : side === "bottom"
+      ? Position.Bottom
+      : side === "left"
+        ? Position.Left
+        : Position.Right;
 
 const outward = (position?: Position) =>
   position === Position.Top
@@ -106,53 +109,25 @@ function updateLineEndpoints(node: Node<NodeData>, nodes: Array<Node<NodeData>>,
   };
 }
 
-export function NodeLabelEditor({
-  value,
-  html,
-  editing,
-  label,
-  className,
-  style,
-  onCommit,
-  onCancel,
-}: {
+type NodeLabelTextareaProps = {
   value: string;
-  html: boolean;
-  editing: boolean;
   label: string;
   className: string;
-  style?: React.CSSProperties;
+  style?: React.CSSProperties | undefined;
   onCommit: (value: string) => void;
   onCancel: () => void;
-}) {
+};
+
+function NodeLabelTextarea({ value, label, className, style, onCommit, onCancel }: NodeLabelTextareaProps) {
   const [draft, setDraft] = useState(value);
   const input = useRef<HTMLTextAreaElement>(null);
   const cancelled = useRef(false);
 
-  const [previousEdit, setPreviousEdit] = useState({ editing, value });
-  if (previousEdit.editing !== editing || previousEdit.value !== value) {
-    setPreviousEdit({ editing, value });
-    if (editing) {
-      setDraft(value);
-    }
-  }
-
   useEffect(() => {
-    if (!editing) {
-      return;
-    }
     cancelled.current = false;
     input.current?.focus();
     input.current?.select();
-  }, [editing, value]);
-
-  if (!editing) {
-    return (
-      <div className={`${className} label-editor-display [min-width:0]`} style={style}>
-        {html ? <RichLabel html={value} fullHtml /> : value}
-      </div>
-    );
-  }
+  }, []);
 
   return (
     <Textarea
@@ -186,7 +161,47 @@ export function NodeLabelEditor({
   );
 }
 
-export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
+export const NodeLabelEditor = memo(function NodeLabelEditor({
+  value,
+  html,
+  editing,
+  label,
+  className,
+  style,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  html: boolean;
+  editing: boolean;
+  label: string;
+  className: string;
+  style?: React.CSSProperties;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  if (!editing) {
+    return (
+      <div className={`${className} label-editor-display [min-width:0]`} style={style}>
+        {html ? <RichLabel html={value} fullHtml /> : value}
+      </div>
+    );
+  }
+
+  return (
+    <NodeLabelTextarea
+      key={value}
+      value={value}
+      label={label}
+      className={className}
+      style={style}
+      onCommit={onCommit}
+      onCancel={onCancel}
+    />
+  );
+});
+
+export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
   const theme = useRenderedTheme();
   const canvasColor = theme === "dark" ? "#171d20" : "#f7fafb";
   const fill = data.fill;
@@ -206,12 +221,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
       : data.freehandStyle === "dashed"
         ? `${Math.max(5, data.borderWidth * 4)} ${Math.max(4, data.borderWidth * 3)}`
         : undefined;
-  const update = useDiagram((s) => s.setDiagram);
-  const snapshot = useDiagram((s) => s.snapshot);
   const editing = useDiagram((s) => s.editingNodeId === id);
-  const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
-  const nodes = useDiagram((s) => s.nodes);
-  const edges = useDiagram((s) => s.edges);
   const reactFlow = useReactFlow<Node<NodeData>, Edge<EdgeData>>();
   const updateNodeInternals = useUpdateNodeInternals();
   const lineControlDrag = useRef<LineControlDrag | null>(null);
@@ -225,9 +235,10 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     updateNodeInternals(id);
   }, [connectionLayout, id, updateNodeInternals]);
   const updateLabel = (value: string) => {
+    const { nodes, edges, setDiagram } = useDiagram.getState();
     const nextNodes = nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, label: value } } : n));
     reactFlow.setNodes(nextNodes);
-    update(nextNodes, edges);
+    setDiagram(nextNodes, edges);
   };
   const onLineControlPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, control: LineControl) => {
     event.preventDefault();
@@ -240,7 +251,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     const endpoints = lineEndpoints(node, currentNodes);
     const pointerStart = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
     lineControlDrag.current = { pointerId: event.pointerId, control, pointerStart, ...endpoints };
-    snapshot();
+    useDiagram.getState().snapshot();
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onLineControlPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -272,7 +283,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
     const nextNode = updateLineEndpoints(currentNode, currentNodes, start, end);
     const nextNodes = currentNodes.map((item) => (item.id === id ? nextNode : item));
     reactFlow.setNodes(nextNodes);
-    update(nextNodes, reactFlow.getEdges());
+    useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
   };
   const onLineControlPointerEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (lineControlDrag.current?.pointerId !== event.pointerId) {
@@ -460,11 +471,11 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
             overflowWrap: data.wrapMode === "break-word" ? "anywhere" : "normal",
           }}
           onCommit={(value) => {
-            snapshot();
+            useDiagram.getState().snapshot();
             updateLabel(value);
-            setEditingNodeId(null);
+            useDiagram.getState().setEditingNodeId(null);
           }}
-          onCancel={() => setEditingNodeId(null)}
+          onCancel={() => useDiagram.getState().setEditingNodeId(null)}
         />
       )}
       {data.kind === "diamond" && (
@@ -536,6 +547,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           color="#1c8da5"
           lineStyle={{ borderStyle: "dashed" }}
           onResizeEnd={(_, params) => {
+            const { nodes, edges, snapshot, setDiagram } = useDiagram.getState();
             const node = nodes.find((item) => item.id === id);
             if (!node) {
               return;
@@ -552,7 +564,7 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
                 : params.width;
             const height = node.data.kind === "diamond" ? width : params.height;
             snapshot();
-            update(
+            setDiagram(
               nodes.map((item) =>
                 item.id === id
                   ? { ...item, style: { ...item.style, width, height }, data: { ...item.data, width, height } }
@@ -591,18 +603,18 @@ export function ShapeNode({ id, data, selected }: NodeProps<Node<NodeData>>) {
           className="node-copy"
           style={labelStyle}
           onCommit={(value) => {
-            snapshot();
+            useDiagram.getState().snapshot();
             updateLabel(value);
-            setEditingNodeId(null);
+            useDiagram.getState().setEditingNodeId(null);
           }}
-          onCancel={() => setEditingNodeId(null)}
+          onCancel={() => useDiagram.getState().setEditingNodeId(null)}
         />
       )}
     </div>
   );
-}
+});
 
-export function SmartEdge({
+export const SmartEdge = memo(function SmartEdge({
   id,
   sourceX,
   sourceY,
@@ -625,9 +637,6 @@ export function SmartEdge({
     theme === "export"
       ? (data?.labelColor ?? "#42606b")
       : renderedColor(data?.labelColor ?? "#42606b", labelFill, theme === "dark" ? 7 : 4.5);
-  const update = useDiagram((s) => s.setDiagram);
-  const nodes = useDiagram((s) => s.nodes);
-  const edges = useDiagram((s) => s.edges);
 
   const sourceOutward = outward(sourcePosition);
   const targetOutward = outward(targetPosition);
@@ -652,29 +661,28 @@ export function SmartEdge({
   const orthogonalPoints = verticalTarget
     ? [lineSource, { x: lineSource.x, y: midY }, { x: lineTarget.x, y: midY }, lineTarget]
     : [lineSource, { x: midX, y: lineSource.y }, { x: midX, y: lineTarget.y }, lineTarget];
-  const bezierPoints = Array.from({ length: 33 }, (_, index) => {
-    const t = index / 32;
-    const inverse = 1 - t;
-    return {
-      x:
-        inverse ** 3 * lineSource.x +
-        3 * inverse ** 2 * t * controlOne.x +
-        3 * inverse * t ** 2 * controlTwo.x +
-        t ** 3 * lineTarget.x,
-      y:
-        inverse ** 3 * lineSource.y +
-        3 * inverse ** 2 * t * controlOne.y +
-        3 * inverse * t ** 2 * controlTwo.y +
-        t ** 3 * lineTarget.y,
-    };
-  });
   const explicitWaypoints = data?.waypoints?.length ? data.waypoints : undefined;
   const routePoints = explicitWaypoints
     ? [lineSource, ...explicitWaypoints, lineTarget]
     : data?.route === "orthogonal"
       ? orthogonalPoints
       : data?.route === "free"
-        ? bezierPoints
+        ? Array.from({ length: 33 }, (_, index) => {
+            const t = index / 32;
+            const inverse = 1 - t;
+            return {
+              x:
+                inverse ** 3 * lineSource.x +
+                3 * inverse ** 2 * t * controlOne.x +
+                3 * inverse * t ** 2 * controlTwo.x +
+                t ** 3 * lineTarget.x,
+              y:
+                inverse ** 3 * lineSource.y +
+                3 * inverse ** 2 * t * controlOne.y +
+                3 * inverse * t ** 2 * controlTwo.y +
+                t ** 3 * lineTarget.y,
+            };
+          })
         : [lineSource, lineTarget];
   const path =
     explicitWaypoints || data?.route === "orthogonal"
@@ -781,7 +789,8 @@ export function SmartEdge({
             onDoubleClick={() => {
               const label = prompt("Connector label", data.label);
               if (label !== null) {
-                update(
+                const { nodes, edges, setDiagram } = useDiagram.getState();
+                setDiagram(
                   nodes,
                   edges.map((e) =>
                     e.id === id ? { ...e, data: { ...required(e.data, "Missing edge data"), label } } : e,
@@ -806,4 +815,4 @@ export function SmartEdge({
       )}
     </>
   );
-}
+});

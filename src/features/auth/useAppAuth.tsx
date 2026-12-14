@@ -1,12 +1,12 @@
 import { useAuth as useWorkOSAuth } from "@workos-inc/authkit-react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 type AppAuth = {
   isLoading: boolean;
   isDev: boolean;
   user: null | { id: string; email: string; firstName?: string | null; lastName?: string | null };
-  signIn: (options?: { state?: unknown }) => void;
-  signOut: () => void;
+  signIn: (options?: { state?: unknown }) => void | Promise<void>;
+  signOut: () => void | Promise<void>;
   getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>;
 };
 
@@ -30,7 +30,10 @@ export function DevAuthProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function ProdAuthBridge({ children }: { children: React.ReactNode }) {
-  const workOSAuth = useWorkOSAuth();
-  const value: AppAuth = { ...workOSAuth, isDev: false };
+  const { isLoading, user, signIn, signOut, getAccessToken } = useWorkOSAuth();
+  const value = useMemo<AppAuth>(
+    () => ({ isLoading, user, signIn, signOut, getAccessToken, isDev: false }),
+    [isLoading, user, signIn, signOut, getAccessToken],
+  );
   return <AppAuthContext.Provider value={value}>{children}</AppAuthContext.Provider>;
 }

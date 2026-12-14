@@ -1,4 +1,4 @@
-import type { Edge, EdgeTypes, Node, NodeTypes } from "@xyflow/react";
+import type { Edge, Node } from "@xyflow/react";
 import { Background, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import {
   ChevronDown,
@@ -18,24 +18,12 @@ import { ColorPicker } from "../../components/ui/ColorPicker";
 import { Slider } from "../../components/ui/Slider";
 import { isHtmlElement } from "../../lib/dom";
 import { loadGoogleFontStylesheets } from "../../lib/googleFonts";
-import type { CanvasFlow, ConnectionPoint, EdgeData, NodeData, Project, ShapeKind } from "../diagram/types";
+import { edgeTypes, nodeTypes } from "../diagram/diagramNodeTypes";
+import { connectionPointsFor, useCanvasWheelNavigation } from "../diagram/editorModel";
+import type { EdgeData, NodeData, Project } from "../diagram/types";
 import { fetchLivePresentation } from "../projects/project-api";
 
-export type UseCanvasWheelNavigation = (
-  reactFlow: CanvasFlow,
-  target: { current: HTMLElement | null },
-  minZoom: number,
-  maxZoom: number,
-) => void;
-
-export type PresentationDependencies = {
-  nodeTypes: NodeTypes;
-  edgeTypes: EdgeTypes;
-  useCanvasWheelNavigation: UseCanvasWheelNavigation;
-  connectionPointsFor: (kind: ShapeKind, value?: number) => Array<ConnectionPoint>;
-};
-
-type LivePresentationProps = PresentationDependencies & {
+type LivePresentationProps = {
   shareId: string;
   projectFromViewPayload: (payload: unknown, id: string) => Project | null;
 };
@@ -45,11 +33,7 @@ export function PresentationView({
   project,
   showExit = true,
   showToolbar = true,
-  nodeTypes,
-  edgeTypes,
-  useCanvasWheelNavigation,
-  connectionPointsFor,
-}: PresentationDependencies & {
+}: {
   project: Project;
   showExit?: boolean;
   showToolbar?: boolean;
@@ -178,7 +162,7 @@ export function PresentationView({
       }
       return [result];
     });
-  }, [nodes, project.edges, connectionPointsFor]);
+  }, [nodes, project.edges]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code === "Space") {
@@ -682,7 +666,23 @@ export function PresentationView({
     </main>
   );
 }
-export function LivePresentationView({ shareId, projectFromViewPayload, ...dependencies }: LivePresentationProps) {
+export function PresentationRoute({
+  project,
+  showExit = true,
+  showToolbar = true,
+}: {
+  project: Project;
+  showExit?: boolean;
+  showToolbar?: boolean;
+}) {
+  return (
+    <ReactFlowProvider>
+      <PresentationView project={project} showExit={showExit} showToolbar={showToolbar} />
+    </ReactFlowProvider>
+  );
+}
+
+export function LivePresentationView({ shareId, projectFromViewPayload }: LivePresentationProps) {
   const [project, setProject] = useState<Project | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing">("loading");
   const [requestedShare, setRequestedShare] = useState(shareId);
@@ -727,12 +727,7 @@ export function LivePresentationView({ shareId, projectFromViewPayload, ...depen
   }
   return (
     <ReactFlowProvider>
-      <PresentationView
-        project={project}
-        showExit={false}
-        showToolbar={project.presentation === true}
-        {...dependencies}
-      />
+      <PresentationView project={project} showExit={false} showToolbar={project.presentation === true} />
     </ReactFlowProvider>
   );
 }
