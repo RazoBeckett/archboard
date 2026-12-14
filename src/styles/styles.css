@@ -3335,7 +3335,7 @@ h2 {
 }
 :is(.assistant-panel, .assistant-settings-scroll) > [role="status"] > a {
   color: #294650;
-  font-size: 16px;
+  font-size: 14px;
   font-style: normal;
   font-weight: 500;
   line-height: 1.35;
@@ -3967,7 +3967,13 @@ h2 {
 .trial-feature-prompt > button {
   grid-column: 2;
   justify-self: start;
-  min-height: 32px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .export-actions button.primary {
   display: flex;
@@ -6063,9 +6069,9 @@ textarea {
   justify-content: center;
   gap: 6px;
   padding: 0 11px;
-  color: #176b7d;
-  background: #eaf6f7;
-  border: 1px solid #d7eaed;
+  color: #fff;
+  background: var(--button-primary-background);
+  border: 1px solid var(--button-primary-background);
   border-radius: var(--ui-radius) !important;
   box-shadow: none;
   font-size: 12px;
@@ -6079,9 +6085,9 @@ textarea {
   border-color: #afd6dc;
 }
 .app-shell button.editor-sign-in-action:not(.profile-circle):not(.brand-mark-button):not(:disabled):hover {
-  color: #0f596a;
-  background: #dff0f2;
-  border-color: #afd6dc;
+  color: #fff;
+  background: var(--button-primary-hover-background);
+  border-color: var(--button-primary-hover-background);
 }
 .app-shell button.workspace-menu-trigger[aria-expanded="true"] {
   color: #0f596a;

@@ -17,7 +17,7 @@ export function TrialFeaturePrompt({ feature, onSignIn }: TrialFeaturePromptProp
         <strong>Sign in or sign up to use {feature}</strong>
         <p>This feature needs an account and an online connection.</p>
       </div>
-      <Button variant="bare" type="button" className="primary" onClick={onSignIn}>
+      <Button variant="primary" type="button" onClick={onSignIn}>
         Sign in or sign up
       </Button>
     </section>

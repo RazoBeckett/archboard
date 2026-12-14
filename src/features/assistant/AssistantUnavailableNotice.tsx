@@ -12,7 +12,7 @@ export function AssistantUnavailableNotice({ className = "" }: AssistantUnavaila
     >
       <p className="[margin:0] [line-height:1.5]">{ASSISTANT_DISABLED_MESSAGE}</p>
       <a href={ARCHBOARD_GITHUB_URL} target="_blank" rel="noopener noreferrer">
-        Open Archboard on GitHub to run it locally ↗
+        Open Archboard on GitHub to run it locally{"\u00a0↗"}
       </a>
     </div>
   );
