@@ -51,6 +51,8 @@ import {
   deleteWorkspaceRecord,
   downloadSkillFile,
   duplicateProjectRecord,
+  limitProjectName,
+  MAX_PROJECT_NAME_LENGTH,
   moveProjectsToWorkspace,
   navigate,
   projectRouteHash,
@@ -896,7 +898,7 @@ export function HomeScreen({
       return;
     }
     if (dialog.type === "rename") {
-      const name = draftName.trim();
+      const name = limitProjectName(draftName.trim());
       if (!name) {
         return;
       }
@@ -1664,6 +1666,7 @@ export function HomeScreen({
                 value={draftName}
                 onChange={(event) => setDraftName(event.target.value)}
                 onKeyDown={(event) => event.key === "Enter" && submitDialog()}
+                maxLength={dialog.type === "rename" ? MAX_PROJECT_NAME_LENGTH : undefined}
               />
             ) : (
               <p>{dialogBody}</p>

@@ -17,6 +17,7 @@ type MenuAction = {
 type RenameControls = {
   editing: boolean;
   value: string;
+  maxLength: number;
   inputRef: RefCallback<HTMLInputElement>;
   onChange: (value: string) => void;
   start: () => void;
@@ -123,6 +124,7 @@ export function WorkspaceMenu({
             }}
             aria-label="Project name"
             autoComplete="off"
+            maxLength={rename.maxLength}
           />
         ) : (
           <Button

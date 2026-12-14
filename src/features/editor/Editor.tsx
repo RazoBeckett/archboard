@@ -107,6 +107,8 @@ import {
   escapeHtmlAttribute,
   downloadSkillFile,
   exportSettingsKey,
+  limitProjectName,
+  MAX_PROJECT_NAME_LENGTH,
   navigate,
   readActiveProject,
   readExportSettings,
@@ -817,7 +819,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     }
   }, [redo, setNodes, setEdges]);
   const saveProjectName = () => {
-    const name = nameDraft.trim();
+    const name = limitProjectName(nameDraft.trim());
     if (name) {
       renameProjectRecord(project.id, name);
       setNameDraft(name);
@@ -2568,6 +2570,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
             rename={{
               editing: editingName,
               value: nameDraft,
+              maxLength: MAX_PROJECT_NAME_LENGTH,
               inputRef: documentTitleInputRef,
               onChange: setNameDraft,
               start: () => setEditingName(true),

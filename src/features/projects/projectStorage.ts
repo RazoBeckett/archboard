@@ -54,6 +54,10 @@ export const workspacesKey = "archboard-workspaces";
 export const activeProjectKey = "archboard-active-project";
 export const legacyDiagramKey = "archboard-diagram";
 export const seedVersionKey = "archboard-seed-version";
+export const MAX_PROJECT_NAME_LENGTH = 100;
+export function limitProjectName(name: string): string {
+  return Array.from(name).slice(0, MAX_PROJECT_NAME_LENGTH).join("");
+}
 let projectStorageScope = "anonymous";
 export function setProjectStorageScope(userId: string | null) {
   projectStorageScope = userId ? md5(userId) : "anonymous";
@@ -536,7 +540,7 @@ export function duplicateProjectRecord(id: string) {
   const copy: Project = {
     ...source,
     id: `project-${now}`,
-    name: `${source.name} copy`,
+    name: limitProjectName(`${source.name} copy`),
     createdAt: now,
     updatedAt: now,
     nodes: source.nodes.map((node) => ({ ...node, id: `${node.id}-${now}`, selected: false })),
@@ -556,16 +560,20 @@ export function duplicateProjectRecord(id: string) {
   return copy.id;
 }
 export function renameProjectRecord(id: string, name: string) {
+  const projectName = limitProjectName(name.trim());
+  if (!projectName) {
+    return;
+  }
   const now = Date.now();
   const active = readActiveProject();
   if (active?.project.id === id) {
-    writeActiveProject({ ...active.project, name, updatedAt: now });
+    writeActiveProject({ ...active.project, name: projectName, updatedAt: now });
   }
   const summaries = readProjectSummaries(false);
   const index = summaries.findIndex((project) => project.id === id);
   const summary = summaries[index];
   if (summary) {
-    summaries[index] = { ...summary, name, updatedAt: now };
+    summaries[index] = { ...summary, name: projectName, updatedAt: now };
     writeProjectSummaries(summaries);
   }
 }

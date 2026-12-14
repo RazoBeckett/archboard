@@ -6092,7 +6092,7 @@ textarea {
   min-width: 0;
   max-width: min(520px, calc(100vw - 72px));
   align-items: center;
-  gap: 5px;
+  gap: 12px;
   color: var(--text-primary);
 }
 .workspace-project-title > span {
