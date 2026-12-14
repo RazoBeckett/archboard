@@ -129,6 +129,7 @@ import { CanvasToolbar, canvasToolShortcuts } from "./CanvasToolbar";
 import type { CanvasTool, PencilSettings } from "./CanvasToolbar";
 import type { NodeUpdate } from "./InspectorPanels";
 import { AppearancePanel, ConnectorPanel, Field, Layers, TextPanel, ThemePanel } from "./InspectorPanels";
+import { InvertedCanvasCursor } from "./InvertedCanvasCursor";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 
 const safeMermaidId = (id: string, index: number) => {
@@ -2781,6 +2782,7 @@ export function Editor({
           </Button>
         </div>
         <section className="canvas-shell relative flex [min-width:0] flex-1 flex-col [background:#f7fafb]">
+          {activeTool === "select" && !assistantShapePicking && <InvertedCanvasCursor />}
           <div
             className={`canvas-stage relative flex-1 [min-height:0]${activeTool === "hand" ? " tool-hand" : activeTool === "select" ? "" : " tool-draw"}${assistantShapePicking ? " assistant-shape-picking" : ""}`}
             style={canvasBackgroundColor ? { backgroundColor: canvasBackgroundColor } : undefined}

@@ -6531,9 +6531,31 @@ textarea {
 }
 .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking) .react-flow__pane,
 .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking) .react-flow__node {
-  cursor:
-    url("/icons/figma-cursor.svg") 5 2,
-    default !important;
+  cursor: default !important;
+}
+.inverted-canvas-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  width: 20px;
+  height: 20px;
+  background: white;
+  mask: url("/icons/figma-cursor.svg") center / contain no-repeat;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  @supports (mix-blend-mode: difference) {
+    .inverted-canvas-cursor-ready
+      .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)
+      .react-flow__pane,
+    .inverted-canvas-cursor-ready
+      .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)
+      .react-flow__node {
+      cursor: none !important;
+    }
+  }
 }
 .canvas-stage.tool-hand .react-flow__pane {
   cursor: grab;
