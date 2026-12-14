@@ -7,7 +7,6 @@
   color: #17313d;
   background: #f6f8f8;
   font-synthesis: none;
-  --canvas-cursor: url("/icons/figma-cursor.svg") 5 2, default;
   --ui-radius: 11px;
   --control-border: #d2e0e2;
   --control-border-hover: #7db8c2;
@@ -39,7 +38,6 @@
   --control-popover-border: #dce5e7;
 }
 [data-theme="dark"] {
-  --canvas-cursor: url("/icons/figma-cursor-dark.svg") 5 2, default;
   color-scheme: dark;
   --surface-page: #171d20;
   --surface-panel: #20282c;
@@ -6534,7 +6532,31 @@ textarea {
 }
 .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking) .react-flow__pane,
 .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking) .react-flow__node {
-  cursor: var(--canvas-cursor) !important;
+  cursor: default !important;
+}
+.inverted-canvas-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  width: 20px;
+  height: 20px;
+  background: white;
+  mask: url("/icons/figma-cursor.svg") center / contain no-repeat;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  @supports (mix-blend-mode: difference) {
+    .inverted-canvas-cursor-ready
+      .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)
+      .react-flow__pane,
+    .inverted-canvas-cursor-ready
+      .canvas-stage:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)
+      .react-flow__node {
+      cursor: none !important;
+    }
+  }
 }
 .canvas-stage.tool-hand .react-flow__pane {
   cursor: grab;
