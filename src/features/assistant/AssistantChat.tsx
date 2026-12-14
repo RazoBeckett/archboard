@@ -1,7 +1,7 @@
 import { ArrowDown, Check, ChevronDown, FileText, Image as ImageIcon, Paperclip, Send, Square, X } from "lucide-react";
 import { marked } from "marked";
-import type { ChangeEvent, DragEvent, FormEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent, FormEvent, ReactNode, RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 
 import { RichMarkdown } from "../../components/richText";
@@ -50,16 +50,17 @@ export type ChatMessage = {
   status?: string;
 };
 
-type AssistantChatProps = {
+export type AssistantChatProps = {
   messages: Array<ChatMessage>;
   busy: boolean;
-  input: string;
+  initialInput?: string;
   attachments: Array<ChatAttachment>;
   shapeMentions: Array<AssistantShapeMention>;
   shapeOptions: Array<AssistantShapeMention>;
   shapePicking: boolean;
   error: string;
-  onInputChange: (value: string) => void;
+  onInputChange?: (value: string) => void;
+  appendMentionRef?: RefObject<((name: string) => void) | null>;
   onAttachmentsChange: (attachments: Array<ChatAttachment>) => void;
   onToggleShapePicking: () => void;
   onSelectShapeMention: (shape: AssistantShapeMention) => void;
@@ -105,14 +106,14 @@ function TooltipIconButton({
   );
 }
 
-function AssistantMarkdown({ text }: { text: string }) {
+const AssistantMarkdown = memo(function AssistantMarkdown({ text }: { text: string }) {
   const html = useMemo(() => marked.parse(text, { async: false }), [text]);
   return (
     <div className="assistant-markdown">
       <RichMarkdown html={html} />
     </div>
   );
-}
+});
 
 function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachment; onRemove?: () => void }) {
   const isImage = attachment.mimeType.startsWith("image/");
@@ -171,13 +172,20 @@ function PartImage({ data, mimeType, alt = "Diagram attachment" }: { data: strin
   );
 }
 
-function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }> }) {
+const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }> }) {
   const title = toolLabel(part.name);
   const status = part.status ?? "done";
+  const [isArgsOpen, setIsArgsOpen] = useState(status === "running" || status === "error");
+  const [previousStatus, setPreviousStatus] = useState(status);
+  if (previousStatus !== status) {
+    setPreviousStatus(status);
+    setIsArgsOpen(status === "running" || status === "error");
+  }
   return (
     <details
       className={`assistant-tool-card overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#fff] [border:1px_solid_#e3ebed] ${status}`}
-      open={status === "running" || status === "error"}
+      open={isArgsOpen}
+      onToggle={(event) => setIsArgsOpen(event.currentTarget.open)}
     >
       <summary>
         <span className="assistant-tool-status-dot [height:7px] [width:7px] [border-radius:50%] [background:#4b9b71]" />
@@ -185,17 +193,24 @@ function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }>
         <ChevronDown size={14} />
       </summary>
       <div className="assistant-tool-body grid [gap:7px] p-2 [border-top:1px_solid_#e8eef0]">
-        {part.args !== undefined && <pre className="assistant-tool-json">{JSON.stringify(part.args, null, 2)}</pre>}
-        {part.result?.map((result) =>
+        {isArgsOpen && part.args !== undefined && (
+          <pre className="assistant-tool-json">{JSON.stringify(part.args, null, 2)}</pre>
+        )}
+        {part.result?.map((result, resultIndex) =>
           result.type === "text" ? (
             <div
               className={`assistant-tool-result [max-height:160px] overflow-auto [font-size:10px] [line-height:1.5] whitespace-pre-wrap [color:#5b737a] ${status === "error" ? "error" : ""}`}
-              key={partKey(result)}
+              key={partKey(result, resultIndex)}
             >
               {result.text}
             </div>
           ) : result.type === "image" ? (
-            <PartImage key={partKey(result)} data={result.data} mimeType={result.mimeType} alt="Diagram export" />
+            <PartImage
+              key={partKey(result, resultIndex)}
+              data={result.data}
+              mimeType={result.mimeType}
+              alt="Diagram export"
+            />
           ) : null,
         )}
         {!part.result?.length && status === "running" && (
@@ -204,14 +219,14 @@ function ToolCallCard({ part }: { part: Extract<ChatPart, { type: "tool-call" }>
       </div>
     </details>
   );
-}
+});
 
-function partKey(part: ChatPart): string {
+function partKey(part: ChatPart, index: number): string {
   switch (part.type) {
     case "text":
-      return `text-${part.text.slice(0, 64)}`;
+      return `${part.type}-${index}`;
     case "reasoning":
-      return `reasoning-${part.text.slice(0, 64)}`;
+      return `${part.type}-${index}`;
     case "tool-call":
       return `tool-${part.id}`;
     case "image":
@@ -232,10 +247,12 @@ function toolLabel(name: string) {
   return labels.get(name) ?? `Used ${name.replaceAll("_", " ") || "diagram tool"}`;
 }
 
-function MessageParts({ parts }: { parts: Array<ChatPart> }) {
+const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPart> }) {
   type ToolCall = Extract<ChatPart, { type: "tool-call" }>;
-  const groups: Array<{ type: "part"; part: ChatPart } | { type: "tools"; parts: [ToolCall, ...Array<ToolCall>] }> = [];
-  for (const part of parts) {
+  const groups: Array<
+    { type: "part"; part: ChatPart; index: number } | { type: "tools"; parts: [ToolCall, ...Array<ToolCall>] }
+  > = [];
+  for (const [index, part] of parts.entries()) {
     if (part.type === "tool-call") {
       const last = groups.at(-1);
       if (last?.type === "tools") {
@@ -244,7 +261,7 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
         groups.push({ type: "tools", parts: [part] });
       }
     } else {
-      groups.push({ type: "part", part });
+      groups.push({ type: "part", part, index });
     }
   }
   return (
@@ -271,15 +288,15 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
             </details>
           );
         }
-        const { part } = group;
+        const { part, index } = group;
         if (part.type === "text") {
-          return <AssistantMarkdown key={partKey(part)} text={part.text} />;
+          return <AssistantMarkdown key={partKey(part, index)} text={part.text} />;
         }
         if (part.type === "reasoning") {
           return (
             <details
               className="assistant-reasoning [margin:0_0_10px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed]"
-              key={partKey(part)}
+              key={partKey(part, index)}
             >
               <summary>
                 <span className="assistant-reasoning-mark [font-size:14px] [color:#758e94]">✳</span>Reasoning
@@ -294,7 +311,7 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
         if (part.type === "image") {
           return (
             <PartImage
-              key={partKey(part)}
+              key={partKey(part, index)}
               data={part.data}
               mimeType={part.mimeType}
               {...(part.alt === undefined ? {} : { alt: part.alt })}
@@ -307,7 +324,7 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
               className="assistant-message-file flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6]"
               href={part.dataUrl}
               download={part.name}
-              key={partKey(part)}
+              key={partKey(part, index)}
             >
               <FileText size={15} />
               <span>
@@ -321,7 +338,7 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
           ) : (
             <div
               className="assistant-message-file flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6]"
-              key={partKey(part)}
+              key={partKey(part, index)}
             >
               <FileText size={15} />
               <span>
@@ -338,7 +355,7 @@ function MessageParts({ parts }: { parts: Array<ChatPart> }) {
       })}
     </div>
   );
-}
+});
 
 const starterPrompts = [
   "Explain this architecture",
@@ -350,71 +367,106 @@ const followUpPrompts = ["Check the diagram for overlaps", "Explain the main flo
 export function AssistantChat({
   messages,
   busy,
-  input,
+  initialInput = "",
   attachments,
   shapeMentions,
   shapeOptions,
   shapePicking,
   error,
   onInputChange,
+  appendMentionRef,
   onAttachmentsChange,
   onToggleShapePicking,
   onSelectShapeMention,
   onSend,
   onStop,
 }: AssistantChatProps) {
+  const [input, setInput] = useState(initialInput);
+  const handleInputChange = useCallback(
+    (next: string) => {
+      setInput(next);
+      onInputChange?.(next);
+    },
+    [onInputChange],
+  );
+  useLayoutEffect(() => {
+    if (!appendMentionRef) {
+      return;
+    }
+    appendMentionRef.current = (name: string) => {
+      setInput((current) => {
+        const separator = current && !/\s$/u.test(current) ? " " : "";
+        const next = `${current}${separator}#${name} `;
+        onInputChange?.(next);
+        return next;
+      });
+    };
+    return () => {
+      appendMentionRef.current = null;
+    };
+  }, [appendMentionRef, onInputChange]);
   const chatContainerRef = useRef<StickToBottomContext | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [attachmentError, setAttachmentError] = useState("");
-  const latestAssistantIndex = messages.map((message) => message.role).lastIndexOf("assistant");
+  let latestAssistantIndex = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === "assistant") {
+      latestAssistantIndex = index;
+      break;
+    }
+  }
   const hasLatestAssistant = latestAssistantIndex === messages.length - 1 && !busy;
+  const highlightedTerms = useMemo(() => shapeMentions.map((mention) => mention.name), [shapeMentions]);
 
-  const handleFiles = async (files: FileList | Array<File>) => {
-    const next: Array<ChatAttachment> = [];
-    const rejected: Array<string> = [];
-    for (const file of Array.from(files)) {
-      const isImage = file.type.startsWith("image/");
-      const isText =
-        file.type.startsWith("text/") ||
-        /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
-      if (!isImage && !isText) {
-        rejected.push(`${file.name}: unsupported file type`);
-        continue;
+  const handleFiles = useCallback(
+    async (files: FileList | Array<File>) => {
+      const next: Array<ChatAttachment> = [];
+      const rejected: Array<string> = [];
+      for (const file of Array.from(files)) {
+        const isImage = file.type.startsWith("image/");
+        const isText =
+          file.type.startsWith("text/") ||
+          /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
+        if (!isImage && !isText) {
+          rejected.push(`${file.name}: unsupported file type`);
+          continue;
+        }
+        const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
+        if (file.size > sizeLimit) {
+          rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
+          continue;
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        }).catch(() => "");
+        if (!dataUrl) {
+          continue;
+        }
+        const textContent = isText ? await file.text() : undefined;
+        const attachment: ChatAttachment = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
+          size: file.size,
+          dataUrl,
+        };
+        if (textContent !== undefined) {
+          attachment.textContent = textContent;
+        }
+        next.push(attachment);
       }
-      const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
-      if (file.size > sizeLimit) {
-        rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
-        continue;
+      if (next.length) {
+        onAttachmentsChange([...attachments, ...next]);
       }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      }).catch(() => "");
-      if (!dataUrl) {
-        continue;
-      }
-      const textContent = isText ? await file.text() : undefined;
-      const attachment: ChatAttachment = {
-        id: crypto.randomUUID(),
-        name: file.name,
-        mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
-        size: file.size,
-        dataUrl,
-      };
-      if (textContent !== undefined) {
-        attachment.textContent = textContent;
-      }
-      next.push(attachment);
-    }
-    if (next.length) {
-      onAttachmentsChange([...attachments, ...next]);
-    }
-    setAttachmentError(rejected.join(". "));
-  };
+      setAttachmentError(rejected.join(". "));
+    },
+    [attachments, onAttachmentsChange],
+  );
 
   const onFileInput = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.currentTarget.files) {
@@ -422,11 +474,14 @@ export function AssistantChat({
     }
     event.currentTarget.value = "";
   };
-  const onDrop = (event: Pick<DragEvent, "preventDefault" | "dataTransfer">) => {
-    event.preventDefault();
-    setDragActive(false);
-    void handleFiles(event.dataTransfer.files);
-  };
+  const onDrop = useCallback(
+    (event: Pick<DragEvent, "preventDefault" | "dataTransfer">) => {
+      event.preventDefault();
+      setDragActive(false);
+      void handleFiles(event.dataTransfer.files);
+    },
+    [handleFiles],
+  );
   const onDropRef = useRef(onDrop);
   useLatestValue(onDropRef, onDrop);
   useEffect(() => {
@@ -459,16 +514,21 @@ export function AssistantChat({
       document.removeEventListener("drop", onDropDocument);
     };
   }, []);
-  const submitPrompt = () => {
+  const submitPrompt = useCallback(() => {
     if (busy || (!input.trim() && attachments.length === 0)) {
       return;
     }
-    onSend(input, attachments);
-  };
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    submitPrompt();
-  };
+    const textToSend = input;
+    handleInputChange("");
+    onSend(textToSend, attachments);
+  }, [attachments, busy, handleInputChange, input, onSend]);
+  const onSubmit = useCallback(
+    (event: FormEvent) => {
+      event.preventDefault();
+      submitPrompt();
+    },
+    [submitPrompt],
+  );
 
   const suggestions = messages.length === 0 ? starterPrompts : followUpPrompts;
   return (
@@ -602,7 +662,7 @@ export function AssistantChat({
         <PromptInput
           className="assistant-prompt-kit"
           value={input}
-          onValueChange={onInputChange}
+          onValueChange={handleInputChange}
           onSubmit={submitPrompt}
           maxHeight={140}
           isLoading={busy}
@@ -611,7 +671,7 @@ export function AssistantChat({
             <PromptInputTextarea
               aria-label="Message"
               placeholder="Message the assistant…"
-              highlightedTerms={shapeMentions.map((mention) => mention.name)}
+              highlightedTerms={highlightedTerms}
               shapeOptions={shapeOptions}
               onSelectShape={onSelectShapeMention}
             />

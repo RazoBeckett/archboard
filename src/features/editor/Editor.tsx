@@ -45,9 +45,8 @@ import {
 } from "lucide-react";
 import md5 from "md5";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { z } from "zod";
 
 import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
@@ -65,7 +64,7 @@ import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
-import { AssistantPanel } from "../assistant/AssistantPanel";
+const AssistantPanel = lazy(() => import("../assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 import { useAssistantChat } from "../assistant/useAssistantChat";
 import { useAssistantPopupControls } from "../assistant/useAssistantPopupControls";
 import type { DiagramReference } from "../diagram/diagram";
@@ -371,6 +370,62 @@ function pencilStrokeDash(style: PencilSettings["style"], thickness: number): st
   return undefined;
 }
 
+function withSelection<T extends { id: string; selected?: boolean }>(
+  items: Array<T>,
+  selectedId: string | null,
+): Array<T> {
+  let changed = false;
+  const next = items.map((item) => {
+    const selected = selectedId !== null && item.id === selectedId;
+    if (Boolean(item.selected) === selected) {
+      return item;
+    }
+    changed = true;
+    return { ...item, selected };
+  });
+  return changed ? next : items;
+}
+
+type DrawingPreviewHandle = {
+  setPreview: (gesture: DrawingGesture | null) => void;
+};
+
+function DrawingPreviewOverlay({ overlayRef }: { overlayRef: RefObject<DrawingPreviewHandle | null> }) {
+  const [drawingPreview, setDrawingPreview] = useState<DrawingGesture | null>(null);
+  useImperativeHandle(overlayRef, () => ({ setPreview: setDrawingPreview }), []);
+
+  if (!drawingPreview) {
+    return null;
+  }
+  if (drawingPreview.tool === "pencil") {
+    return (
+      <svg className="canvas-pencil-preview" aria-hidden="true">
+        <polyline
+          points={drawingPreviewPoints(drawingPreview)
+            .map((point) => `${point.x},${point.y}`)
+            .join(" ")}
+          fill="none"
+          stroke={drawingPreview.pencil?.color ?? "#176b7d"}
+          strokeWidth={drawingPreview.pencil?.thickness ?? 2}
+          strokeDasharray={pencilStrokeDash(
+            drawingPreview.pencil?.style ?? "solid",
+            drawingPreview.pencil?.thickness ?? 2,
+          )}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <div
+      className={`canvas-drawing-preview drawing-${drawingPreview.tool}`}
+      style={drawingPreviewStyle(drawingPreview)}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function Editor({
   project,
   profileHash,
@@ -385,8 +440,10 @@ export function Editor({
   const renderedTheme = useRenderedTheme();
   const documentTitleInputRef = useInitialFocus<HTMLInputElement>();
   const setEditingNodeId = useDiagram((s) => s.setEditingNodeId);
-  const state = useDiagram();
-  const { snapshot, undo, redo, setDiagram } = state;
+  const snapshot = useDiagram((s) => s.snapshot);
+  const undo = useDiagram((s) => s.undo);
+  const redo = useDiagram((s) => s.redo);
+  const setDiagram = useDiagram((s) => s.setDiagram);
   const [nodes, setNodes, onNodesChange] = useNodesState(project.nodes.map(normalizeDiamondNode));
   const [edges, setEdges, onEdgesChange] = useEdgesState(project.edges);
   const assistantShapeOptions = useMemo(
@@ -398,7 +455,6 @@ export function Editor({
       })),
     [nodes],
   );
-  const diagramStoreInitialized = useRef(false);
   const referenceImage = useDiagram((s) => s.referenceImage);
   const setReferenceImage = useDiagram((s) => s.setReferenceImage);
   useEffect(() => {
@@ -515,6 +571,9 @@ export function Editor({
     projectName: project.name,
     dispatch: dispatchAssistantTool,
   });
+  const assistantDraftRef = useRef("");
+  const assistantMentionRef = useRef<((name: string) => void) | null>(null);
+  const [assistantInitialInput, setAssistantInitialInput] = useState("");
   const [selectedId, setSelectedId] = useState(
     () => project.nodes.find((node) => node.selected)?.id ?? project.edges.find((edge) => edge.selected)?.id ?? "",
   );
@@ -532,7 +591,10 @@ export function Editor({
     thickness: 2,
     style: "solid",
   });
-  const [drawingPreview, setDrawingPreview] = useState<DrawingGesture | null>(null);
+  const drawingPreviewRef = useRef<DrawingPreviewHandle | null>(null);
+  const draggingSnapshotTaken = useRef(false);
+  const latestPersistenceRef = useRef({ projectId: project.id, nodes, edges });
+  useLatestValue(latestPersistenceRef, { projectId: project.id, nodes, edges });
   const [leftWidth, setLeftWidth] = useState(250);
   const [rightWidth, setRightWidth] = useState(250);
   const [assistantPopupOpen, setAssistantPopupOpen] = useState(false);
@@ -542,6 +604,16 @@ export function Editor({
     setAssistantShapePicking(false);
   };
   const [assistantShapeMentions, setAssistantShapeMentions] = useState<Array<AssistantShapeMention>>([]);
+  const handleAssistantInputChange = useCallback((value: string) => {
+    assistantDraftRef.current = value;
+    setAssistantShapeMentions((mentions) => {
+      if (mentions.length === 0) {
+        return mentions;
+      }
+      const next = mentions.filter((mention) => value.includes(`#${mention.name}`));
+      return next.length === mentions.length ? mentions : next;
+    });
+  }, []);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportTab, setExportTab] = useState<"export" | "link" | "share">("export");
   const [exportBusy, setExportBusy] = useState(false);
@@ -559,7 +631,7 @@ export function Editor({
   const [liveShareEnabled, setLiveShareEnabled] = useState(false);
   const [liveShareTools, setLiveShareTools] = useState(false);
   const [liveSharePath, setLiveSharePath] = useState("");
-  const [liveShareLoading, setLiveShareLoading] = useState(true);
+  const [liveLoadedKey, setLiveLoadedKey] = useState("");
   const [liveShareBusy, setLiveShareBusy] = useState(false);
   const [liveShareError, setLiveShareError] = useState("");
   const [liveShareCopied, setLiveShareCopied] = useState<"" | "link" | "iframe">("");
@@ -569,22 +641,19 @@ export function Editor({
   const [shareUrl, setShareUrl] = useState("");
   const [shareError, setShareError] = useState("");
   const [sharePublishedRevision, setSharePublishedRevision] = useState("");
-  const [shareLoading, setShareLoading] = useState(true);
+  const [shareLoadedKey, setShareLoadedKey] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDeleteBusy, setShareDeleteBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importDragActive, setImportDragActive] = useState(false);
   const [importFileName, setImportFileName] = useState("");
-  const [importDraft, setImportDraft] = useState(() =>
-    JSON.stringify({ nodes: project.nodes, edges: project.edges }, null, 2),
-  );
+  const [importDraft, setImportDraft] = useState("");
   const [importError, setImportError] = useState("");
-  const [codeDraft, setCodeDraft] = useState(() =>
-    JSON.stringify({ nodes: project.nodes, edges: project.edges }, null, 2),
+  const [codeDraftOverride, setCodeDraftOverride] = useState<{ base: string; value: string; error: string } | null>(
+    null,
   );
   const codeApplyTimer = useRef<number | null>(null);
   const pendingCodeApplyDraft = useRef<string | null>(null);
-  const [codeError, setCodeError] = useState("");
   const [codeFormat, setCodeFormat] = useState<"json" | "mermaid">("json");
   const [codeCopied, setCodeCopied] = useState(false);
   const [codeFullscreen, setCodeFullscreen] = useState(false);
@@ -617,22 +686,17 @@ export function Editor({
     (items = nodes, connections = edges) => md5(JSON.stringify({ nodes: items, edges: connections })),
     [nodes, edges],
   );
-  const sharedImageStale = Boolean(sharePublishedRevision) && sharePublishedRevision !== diagramRevision();
-  const [shareRequest, setShareRequest] = useState({ projectId: project.id, shareFormat, getAccessToken });
-  if (
-    shareRequest.projectId !== project.id ||
-    shareRequest.shareFormat !== shareFormat ||
-    shareRequest.getAccessToken !== getAccessToken
-  ) {
-    setShareRequest({ projectId: project.id, shareFormat, getAccessToken });
-    setShareLoading(true);
-  }
-  const [liveRequest, setLiveRequest] = useState({ projectId: project.id, getAccessToken });
-  if (liveRequest.projectId !== project.id || liveRequest.getAccessToken !== getAccessToken) {
-    setLiveRequest({ projectId: project.id, getAccessToken });
-    setLiveShareLoading(true);
-    setLiveShareError("");
-  }
+  const sharedImageStale = useMemo(
+    () =>
+      Boolean(sharePublishedRevision) &&
+      ((leftPanelOpen && leftTab === "layers") || exportOpen) &&
+      sharePublishedRevision !== diagramRevision(),
+    [sharePublishedRevision, leftPanelOpen, leftTab, exportOpen, diagramRevision],
+  );
+  const shareKey = `${project.id}:${shareFormat}`;
+  const shareLoading = shareLoadedKey !== shareKey;
+  const liveKey = project.id;
+  const liveShareLoading = liveLoadedKey !== liveKey;
   useEffect(() => {
     let active = true;
     void getProjectShares(getAccessToken, project.id)
@@ -648,16 +712,14 @@ export function Editor({
       })
       .finally(() => {
         if (active) {
-          setShareLoading(false);
+          setShareLoadedKey(shareKey);
         }
       });
     return () => {
       active = false;
     };
-  }, [getAccessToken, project.id, shareFormat]);
+  }, [getAccessToken, project.id, shareFormat, shareKey]);
   useCanvasWheelNavigation(reactFlow, canvas, 0.5, 2);
-  const layerRoot = useRef<Root | null>(null);
-  const layerHost = useRef<HTMLDivElement | null>(null);
   const codeEditorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const codeDecorationRef = useRef<Array<string>>([]);
   const selectionStart = useRef<{ x: number; y: number } | null>(null);
@@ -723,13 +785,13 @@ export function Editor({
       })
       .finally(() => {
         if (active) {
-          setLiveShareLoading(false);
+          setLiveLoadedKey(liveKey);
         }
       });
     return () => {
       active = false;
     };
-  }, [getAccessToken, project.id]);
+  }, [getAccessToken, liveKey, project.id]);
   const liveShareUrl = liveShareEnabled && liveSharePath ? `${window.location.origin}${liveSharePath}` : "";
   const liveShareIframe = liveShareUrl
     ? `<iframe src="${liveShareUrl}" title="${escapeHtmlAttribute(`${project.name} — Archboard presentation`)}" width="960" height="600" loading="lazy" allowfullscreen style="border:0;width:100%;height:600px"></iframe>`
@@ -819,27 +881,6 @@ export function Editor({
     },
     [nodes, edges, applyLayerSelection, selectedId],
   );
-  useEffect(() => {
-    const host = document.createElement("div");
-    host.className = "layers-float-host";
-    layerHost.current = host;
-    const panel = document.querySelector(".left-panel");
-    const footer = panel?.querySelector(".left-footer");
-    if (panel && footer) {
-      panel.insertBefore(host, footer);
-    } else {
-      panel?.append(host);
-    }
-    layerRoot.current = createRoot(host);
-    return () => {
-      const root = layerRoot.current;
-      layerRoot.current = null;
-      window.queueMicrotask(() => {
-        root?.unmount();
-        host.remove();
-      });
-    };
-  }, []);
   const diagramJson = useCallback(
     () => JSON.stringify({ nodes: nodes.map(normalizeNodeDimensions), edges }, null, 2),
     [nodes, edges],
@@ -853,14 +894,22 @@ export function Editor({
     }
     pendingCodeApplyDraft.current = null;
   }, []);
+  const synchronizedCode = useMemo(() => {
+    if ((!leftPanelOpen || leftTab !== "code") && !codeFullscreen) {
+      return "";
+    }
+    return diagramJson();
+  }, [leftPanelOpen, leftTab, codeFullscreen, diagramJson]);
+  const codeDraft = codeDraftOverride?.base === synchronizedCode ? codeDraftOverride.value : synchronizedCode;
+  const codeError = codeDraftOverride?.base === synchronizedCode ? codeDraftOverride.error : "";
+
   const applyDiagramJson = (source: string, closeImport = false) => {
     cancelPendingCodeApply();
     try {
       const value = parseDiagramJson(source);
       setNodes(value.nodes);
       setEdges(value.edges);
-      setCodeDraft(JSON.stringify(value, null, 2));
-      setCodeError("");
+      setCodeDraftOverride(null);
       setImportError("");
       if (closeImport) {
         setImportOpen(false);
@@ -870,12 +919,12 @@ export function Editor({
       if (closeImport) {
         setImportError(message);
       } else {
-        setCodeError(message);
+        setCodeDraftOverride({ base: synchronizedCode, value: source, error: message });
       }
     }
   };
   const updateCodeDraft = (source: string) => {
-    setCodeDraft(source);
+    setCodeDraftOverride({ base: synchronizedCode, value: source, error: "" });
     cancelPendingCodeApply();
     pendingCodeApplyDraft.current = source;
     codeApplyTimer.current = window.setTimeout(() => {
@@ -898,9 +947,8 @@ export function Editor({
   }, []);
   const refreshCodeSource = () => {
     cancelPendingCodeApply();
-    setCodeError("");
     setCodeCopied(false);
-    setCodeDraft(codeFormat === "mermaid" ? mermaidDiagram(nodes, edges) : diagramJson());
+    setCodeDraftOverride(null);
   };
   const copyCodeSource = async () => {
     const source = codeFormat === "mermaid" ? mermaidDiagram(nodes, edges) : codeDraft;
@@ -925,12 +973,16 @@ export function Editor({
           throw new Error("Clipboard access is unavailable.");
         }
       }
-      setCodeError("");
+      setCodeDraftOverride((current) => (current?.base === synchronizedCode ? { ...current, error: "" } : current));
       setCodeCopied(true);
       window.setTimeout(() => setCodeCopied(false), 1400);
     } catch {
       setCodeCopied(false);
-      setCodeError("Could not copy the code. Select it and copy it manually.");
+      setCodeDraftOverride({
+        base: synchronizedCode,
+        value: codeDraft,
+        error: "Could not copy the code. Select it and copy it manually.",
+      });
     }
   };
   const downloadMermaidMarkdown = () => {
@@ -964,20 +1016,6 @@ export function Editor({
     reader.onerror = () => setImportError("Could not read that file.");
     reader.readAsText(file);
   };
-  const synchronizedCode = useMemo(() => diagramJson(), [diagramJson]);
-  const [codeSource, setCodeSource] = useState({ leftTab, synchronizedCode });
-  if (codeSource.leftTab !== leftTab || codeSource.synchronizedCode !== synchronizedCode) {
-    setCodeSource({ leftTab, synchronizedCode });
-    if (leftTab === "code") {
-      setCodeDraft(synchronizedCode);
-      setCodeError("");
-    }
-  }
-  useEffect(() => {
-    if (layerHost.current) {
-      layerHost.current.style.display = leftTab === "layers" ? "block" : "none";
-    }
-  }, [leftTab]);
   useEffect(() => {
     if (leftTab !== "code" || !codeHighlightId || !codeEditorRef.current) {
       return;
@@ -1080,25 +1118,29 @@ export function Editor({
   };
   useEffect(() => {
     setDiagram(nodes, edges);
-    saveActiveDiagram(project.id, nodes, edges);
-    const active = readActiveProject();
-    if (!active) {
-      return;
-    }
     const timer = window.setTimeout(() => {
+      saveActiveDiagram(project.id, nodes, edges);
+      const active = readActiveProject();
+      if (!active) {
+        return;
+      }
       void syncProjectToRemote(active.project).catch((error: unknown) => {
         logger.warn("Project sync failed:", error);
       });
-    }, 600);
+    }, 350);
     return () => window.clearTimeout(timer);
   }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
   useEffect(() => {
-    if (!diagramStoreInitialized.current) {
-      diagramStoreInitialized.current = true;
-      return;
-    }
-    saveActiveDiagram(project.id, state.nodes, state.edges);
-  }, [project.id, state.edges, state.nodes]);
+    const flushDiagram = () => {
+      const latest = latestPersistenceRef.current;
+      saveActiveDiagram(latest.projectId, latest.nodes, latest.edges);
+    };
+    window.addEventListener("pagehide", flushDiagram);
+    return () => {
+      window.removeEventListener("pagehide", flushDiagram);
+      flushDiagram();
+    };
+  }, []);
   const deleteDiagramObjects = useCallback(
     (nodeIds: Array<string>, edgeIds: Array<string>) => {
       if (!nodeIds.length && !edgeIds.length) {
@@ -1436,6 +1478,9 @@ export function Editor({
     });
   }, []);
   useEffect(() => {
+    if (nodes.some((n) => n.dragging)) {
+      return;
+    }
     let next = nodes;
     let changed = false;
     const framesToArrange = new Set<string>();
@@ -1513,22 +1558,16 @@ export function Editor({
     },
     [nodes, absolutePosition, snapshot, setNodes, arrangeFrame],
   );
-  useEffect(() => {
-    layerRoot.current?.render(
-      <Layers
-        nodes={nodes}
-        edges={edges}
-        selectedIds={
-          new Set([
+  const selectedLayerIds = useMemo(
+    () =>
+      leftPanelOpen && leftTab === "layers"
+        ? new Set([
             ...nodes.filter((item) => item.selected).map((item) => item.id),
             ...edges.filter((item) => item.selected).map((item) => item.id),
           ])
-        }
-        select={selectLayer}
-        moveToFrame={moveNodeToFrame}
-      />,
-    );
-  }, [nodes, edges, moveNodeToFrame, selectLayer]);
+        : new Set<string>(),
+    [leftPanelOpen, leftTab, nodes, edges],
+  );
   const arrangeSelectedFrame = () => {
     if (selected?.data.kind !== "container") {
       return;
@@ -1771,7 +1810,7 @@ export function Editor({
       }),
     );
   };
-  const selectedLayoutNodes = () => nodes.filter((node) => node.selected);
+  const selectedLayoutNodes = useMemo(() => nodes.filter((node) => node.selected), [nodes]);
   const applyLayoutPositions = (positions: Map<string, { x: number; y: number }>) => {
     if (positions.size < 2) {
       return;
@@ -1793,7 +1832,7 @@ export function Editor({
     );
   };
   const alignSelected = (axis: "left" | "centerX" | "right" | "top" | "centerY" | "bottom") => {
-    const items = selectedLayoutNodes();
+    const items = selectedLayoutNodes;
     if (items.length < 2) {
       return;
     }
@@ -2317,12 +2356,12 @@ export function Editor({
     }
   };
   const selectSingleNode = (id: string) => {
-    setNodes((items) => items.map((node) => ({ ...node, selected: node.id === id })));
-    setEdges((items) => items.map((edge) => ({ ...edge, selected: false })));
+    setNodes((items) => withSelection(items, id));
+    setEdges((items) => withSelection(items, null));
     setSelectedId(id);
   };
   const showNodeInCode = (id: string) => {
-    setCodeDraft(diagramJson());
+    setCodeDraftOverride(null);
     setCodeHighlightId(id);
     setLeftTab("code");
     setLeftPanelOpen(true);
@@ -2429,7 +2468,7 @@ export function Editor({
     event.preventDefault();
     event.stopPropagation();
     drawingGesture.current = gesture;
-    setDrawingPreview(gesture);
+    drawingPreviewRef.current?.setPreview(gesture);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const onDrawingPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2461,7 +2500,7 @@ export function Editor({
       }
     }
     drawingGesture.current = nextGesture;
-    setDrawingPreview(nextGesture);
+    drawingPreviewRef.current?.setPreview(nextGesture);
   };
   const onDrawingPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = drawingGesture.current;
@@ -2479,7 +2518,7 @@ export function Editor({
       event.shiftKey,
     );
     drawingGesture.current = null;
-    setDrawingPreview(null);
+    drawingPreviewRef.current?.setPreview(null);
     suppressPaneClick.current = true;
     window.setTimeout(() => {
       suppressPaneClick.current = false;
@@ -2495,7 +2534,7 @@ export function Editor({
     event.preventDefault();
     event.stopPropagation();
     drawingGesture.current = null;
-    setDrawingPreview(null);
+    drawingPreviewRef.current?.setPreview(null);
   };
   const suppressDrawingClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!suppressPaneClick.current || !isDomNode(event.target) || !isElement(event.target)) {
@@ -2630,8 +2669,7 @@ export function Editor({
                       onClick={() => {
                         cancelPendingCodeApply();
                         setCodeFormat("json");
-                        setCodeDraft(diagramJson());
-                        setCodeError("");
+                        setCodeDraftOverride(null);
                         setCodeCopied(false);
                       }}
                       role="tab"
@@ -2646,8 +2684,7 @@ export function Editor({
                       onClick={() => {
                         cancelPendingCodeApply();
                         setCodeFormat("mermaid");
-                        setCodeDraft(mermaidDiagram(nodes, edges));
-                        setCodeError("");
+                        setCodeDraftOverride(null);
                         setCodeCopied(false);
                       }}
                       role="tab"
@@ -2736,6 +2773,17 @@ export function Editor({
                 {codeError && <p className="code-error">{codeError}</p>}
               </div>
             )}
+            {leftPanelOpen && leftTab === "layers" && (
+              <div className="layers-float-host">
+                <Layers
+                  nodes={nodes}
+                  edges={edges}
+                  selectedIds={selectedLayerIds}
+                  select={selectLayer}
+                  moveToFrame={moveNodeToFrame}
+                />
+              </div>
+            )}
             <div className="left-footer hidden">
               <div className="hint hidden">
                 <Hand size={14} /> Space + drag to pan
@@ -2805,37 +2853,14 @@ export function Editor({
               pencilSettings={pencilSettings}
               onPencilSettingsChange={setPencilSettings}
             />
-            {drawingPreview?.tool === "pencil" ? (
-              <svg className="canvas-pencil-preview" aria-hidden="true">
-                <polyline
-                  points={drawingPreviewPoints(drawingPreview)
-                    .map((point) => `${point.x},${point.y}`)
-                    .join(" ")}
-                  fill="none"
-                  stroke={drawingPreview.pencil?.color ?? "#176b7d"}
-                  strokeWidth={drawingPreview.pencil?.thickness ?? 2}
-                  strokeDasharray={pencilStrokeDash(
-                    drawingPreview.pencil?.style ?? "solid",
-                    drawingPreview.pencil?.thickness ?? 2,
-                  )}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            ) : drawingPreview ? (
-              <div
-                className={`canvas-drawing-preview drawing-${drawingPreview.tool}`}
-                style={drawingPreviewStyle(drawingPreview)}
-                aria-hidden="true"
-              />
-            ) : null}
-            {selectedLayoutNodes().length >= 2 && (
+            <DrawingPreviewOverlay overlayRef={drawingPreviewRef} />
+            {selectedLayoutNodes.length >= 2 && (
               <div
                 className="selection-toolbar absolute [top:72px] [left:50%] [z-index:20] flex [transform:translateX(-50%)] items-center gap-1 [border-radius:var(--ui-radius)] [padding:6px_8px] whitespace-nowrap [color:#36545d] [box-shadow:0_8px_24px_rgb(37_73_82_/_14%)] select-none [-webkit-user-select:none] [background:rgb(255_255_255_/_96%)] [border:1px_solid_#d7e4e6]"
                 role="toolbar"
                 aria-label="Align selected shapes"
               >
-                <span className="selection-count">{selectedLayoutNodes().length} selected</span>
+                <span className="selection-count">{selectedLayoutNodes.length} selected</span>
                 <Button variant="bare" type="button" onClick={() => alignSelected("left")} title="Align left">
                   <AlignLeft size={14} />
                 </Button>
@@ -2869,8 +2894,14 @@ export function Editor({
               edgeTypes={edgeTypes}
               onlyRenderVisibleElements={false}
               onNodesChange={(changes) => {
-                if (changes.some((c) => c.type === "position" && c.dragging === true)) {
-                  snapshot();
+                const isDragging = changes.some((c) => c.type === "position" && c.dragging === true);
+                if (isDragging) {
+                  if (!draggingSnapshotTaken.current) {
+                    draggingSnapshotTaken.current = true;
+                    snapshot();
+                  }
+                } else if (changes.some((c) => c.type === "position" && c.dragging === false)) {
+                  draggingSnapshotTaken.current = false;
                 }
                 onNodesChange(changes);
               }}
@@ -2891,8 +2922,13 @@ export function Editor({
               onNodeClick={(event, n) => {
                 if (assistantShapePicking) {
                   const name = n.data.label.trim() || n.data.kind;
-                  const separator = assistant.chatInput && !/\s$/u.test(assistant.chatInput) ? " " : "";
-                  assistant.setChatInput(`${assistant.chatInput}${separator}#${name} `);
+                  if (assistantMentionRef.current) {
+                    assistantMentionRef.current(name);
+                  } else {
+                    const current = assistantDraftRef.current;
+                    const separator = current && !/\s$/u.test(current) ? " " : "";
+                    assistantDraftRef.current = `${current}${separator}#${name} `;
+                  }
                   setAssistantShapeMentions((mentions) =>
                     mentions.some((mention) => mention.id === n.id)
                       ? mentions
@@ -2919,8 +2955,8 @@ export function Editor({
                   return;
                 }
                 setSelectedId(n.id);
-                setNodes((items) => items.map((item) => ({ ...item, selected: item.id === n.id })));
-                setEdges((items) => items.map((item) => ({ ...item, selected: false })));
+                setNodes((items) => withSelection(items, n.id));
+                setEdges((items) => withSelection(items, null));
               }}
               onEdgeClick={(_, e) => {
                 if (assistantShapePicking) {
@@ -2928,8 +2964,8 @@ export function Editor({
                 }
                 setEditingNodeId(null);
                 setSelectedId(e.id);
-                setEdges((items) => items.map((item) => ({ ...item, selected: item.id === e.id })));
-                setNodes((items) => items.map((item) => ({ ...item, selected: false })));
+                setEdges((items) => withSelection(items, e.id));
+                setNodes((items) => withSelection(items, null));
               }}
               onSelectionChange={({ nodes: selectedNodes }) => {
                 const selectedNodeIds = new Set(selectedNodes.map((node) => node.id));
@@ -3224,7 +3260,10 @@ export function Editor({
                   className="assistant-gear"
                   title="Restore Assistant"
                   aria-label="Restore Assistant"
-                  onClick={assistantPopupControls.restore}
+                  onClick={() => {
+                    setAssistantInitialInput(assistantDraftRef.current);
+                    assistantPopupControls.restore();
+                  }}
                 >
                   <Maximize2 size={16} />
                 </Button>
@@ -3281,39 +3320,38 @@ export function Editor({
                 </div>
               </div>
               <section className="assistant-panel" aria-label="Diagram assistant">
-                <AssistantPanel
-                  messages={assistant.chatMessages}
-                  busy={assistant.chatBusy}
-                  input={assistant.chatInput}
-                  attachments={assistant.chatAttachments}
-                  shapeMentions={assistantShapeMentions}
-                  shapeOptions={assistantShapeOptions}
-                  shapePicking={assistantShapePicking}
-                  error={assistant.chatError}
-                  onInputChange={(value) => {
-                    assistant.setChatInput(value);
-                    setAssistantShapeMentions((mentions) =>
-                      mentions.filter((mention) => value.includes(`#${mention.name}`)),
-                    );
-                  }}
-                  onAttachmentsChange={assistant.setChatAttachments}
-                  onToggleShapePicking={() => {
-                    setActiveTool("select");
-                    setAssistantShapePicking((picking) => !picking);
-                  }}
-                  onSelectShapeMention={(shape) => {
-                    setAssistantShapeMentions((mentions) =>
-                      mentions.some((mention) => mention.id === shape.id) ? mentions : [...mentions, shape],
-                    );
-                  }}
-                  onSend={(text, attachments) => {
-                    setAssistantShapeMentions([]);
-                    void assistant.sendChatMessage(text, attachments);
-                  }}
-                  onStop={() =>
-                    assistant.stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")
-                  }
-                />
+                <Suspense fallback={null}>
+                  <AssistantPanel
+                    messages={assistant.chatMessages}
+                    busy={assistant.chatBusy}
+                    initialInput={assistantInitialInput}
+                    attachments={assistant.chatAttachments}
+                    shapeMentions={assistantShapeMentions}
+                    shapeOptions={assistantShapeOptions}
+                    shapePicking={assistantShapePicking}
+                    error={assistant.chatError}
+                    onInputChange={handleAssistantInputChange}
+                    appendMentionRef={assistantMentionRef}
+                    onAttachmentsChange={assistant.setChatAttachments}
+                    onToggleShapePicking={() => {
+                      setActiveTool("select");
+                      setAssistantShapePicking((picking) => !picking);
+                    }}
+                    onSelectShapeMention={(shape) => {
+                      setAssistantShapeMentions((mentions) =>
+                        mentions.some((mention) => mention.id === shape.id) ? mentions : [...mentions, shape],
+                      );
+                    }}
+                    onSend={(text, attachments) => {
+                      assistantDraftRef.current = "";
+                      setAssistantShapeMentions([]);
+                      void assistant.sendChatMessage(text, attachments);
+                    }}
+                    onStop={() =>
+                      assistant.stopAssistantRequest("Stopped. Your prompt remains in the durable conversation.")
+                    }
+                  />
+                </Suspense>
                 {ASSISTANT_OPERATIONS_ENABLED && (
                   <p className="assistant-footer-note">
                     Enter to send · Shift+Enter for a new line · Images up to 8 MB, text files up to 1 MB
@@ -3348,6 +3386,7 @@ export function Editor({
         onClick={() => {
           const nextOpen = !assistantPopupOpen;
           if (nextOpen) {
+            setAssistantInitialInput(assistantDraftRef.current);
             assistantPopupControls.prepareToOpen();
           }
           setAssistantPopupOpen(nextOpen);
@@ -3903,8 +3942,7 @@ export function Editor({
                   onClick={() => {
                     cancelPendingCodeApply();
                     setCodeFormat("json");
-                    setCodeDraft(diagramJson());
-                    setCodeError("");
+                    setCodeDraftOverride(null);
                   }}
                   role="tab"
                   aria-selected={codeFormat === "json"}
@@ -3918,8 +3956,7 @@ export function Editor({
                   onClick={() => {
                     cancelPendingCodeApply();
                     setCodeFormat("mermaid");
-                    setCodeDraft(mermaidDiagram(nodes, edges));
-                    setCodeError("");
+                    setCodeDraftOverride(null);
                   }}
                   role="tab"
                   aria-selected={codeFormat === "mermaid"}

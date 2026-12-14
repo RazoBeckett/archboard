@@ -10,7 +10,12 @@ export function InvertedCanvasCursor() {
       return;
     }
 
+    let lastTarget: Element | null = null;
+    let lastCursorNone = false;
+
     function hide() {
+      lastTarget = null;
+      lastCursorNone = false;
       document.body.classList.remove("inverted-canvas-cursor-ready");
       if (element) {
         element.hidden = true;
@@ -21,13 +26,25 @@ export function InvertedCanvasCursor() {
       if (!element) {
         return;
       }
-      document.body.classList.toggle("inverted-canvas-cursor-ready", event.pointerType === "mouse");
+      if (event.pointerType !== "mouse") {
+        hide();
+        return;
+      }
+      document.body.classList.toggle("inverted-canvas-cursor-ready", true);
       const target = document.elementFromPoint(event.clientX, event.clientY);
-      if (
-        event.pointerType !== "mouse" ||
-        !target?.closest(".canvas-stage") ||
-        getComputedStyle(target).cursor !== "none"
-      ) {
+      if (!target || !target.closest(".canvas-stage")) {
+        hide();
+        return;
+      }
+      let cursorNone: boolean;
+      if (target === lastTarget) {
+        cursorNone = lastCursorNone;
+      } else {
+        cursorNone = getComputedStyle(target).cursor === "none";
+        lastTarget = target;
+        lastCursorNone = cursorNone;
+      }
+      if (!cursorNone) {
         hide();
         return;
       }

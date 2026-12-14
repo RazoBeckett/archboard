@@ -12,6 +12,7 @@ import {
   Type,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { memo } from "react";
 
 import { Button } from "../../components/ui/Button";
 import { ColorPicker } from "../../components/ui/ColorPicker";
@@ -69,7 +70,7 @@ const pencilStrokeStyles: Array<{ style: PencilStrokeStyle; label: string }> = [
   { style: "dotted", label: "Dotted" },
 ];
 
-export function CanvasToolbar({
+export const CanvasToolbar = memo(function CanvasToolbar({
   activeTool,
   onSelectTool,
   pencilSettings,
@@ -146,4 +147,4 @@ export function CanvasToolbar({
       )}
     </>
   );
-}
+});

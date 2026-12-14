@@ -6,6 +6,8 @@ import type {
   RefObject,
 } from "react";
 
+import { useLatestValue } from "../../components/useLatestValue";
+
 const DEFAULT_WIDTH = 360;
 const DEFAULT_HEIGHT = 580;
 const MIN_WIDTH = 320;
@@ -92,8 +94,11 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
   const popupRef = useRef<HTMLElement>(null);
   const interactionRef = useRef<Interaction | null>(null);
   const expandedBoundsRef = useRef<PopupBounds | null>(null);
+  const latestBoundsRef = useRef<PopupBounds | null>(null);
+  const isMinimizedRef = useRef(false);
   const [bounds, setBounds] = useState<PopupBounds | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
+  useLatestValue(isMinimizedRef, isMinimized);
 
   const restore = () => {
     const current = popupRef.current?.getBoundingClientRect();
@@ -167,6 +172,7 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
       startY: event.clientY,
       origin,
     };
+    latestBoundsRef.current = origin;
     setBounds(origin);
     if (mode === "drag" && isMinimized && expandedBoundsRef.current) {
       expandedBoundsRef.current = { ...expandedBoundsRef.current, left: origin.left, top: origin.top };
@@ -209,7 +215,16 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
       isMinimized ? MINIMIZED_WIDTH : MIN_WIDTH,
       isMinimized ? MINIMIZED_HEIGHT : MIN_HEIGHT,
     );
-    setBounds(next);
+    latestBoundsRef.current = next;
+    const popupStyle = popupRef.current?.style;
+    if (popupStyle) {
+      popupStyle.left = `${next.left}px`;
+      popupStyle.top = `${next.top}px`;
+      popupStyle.width = `${next.width}px`;
+      popupStyle.height = `${next.height}px`;
+      popupStyle.right = "auto";
+      popupStyle.bottom = "auto";
+    }
     if (interaction.mode === "resize" || !isMinimized) {
       expandedBoundsRef.current = next;
     } else if (expandedBoundsRef.current) {
@@ -220,6 +235,9 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
   const onPointerEnd = (event: ReactPointerEvent<HTMLElement>) => {
     if (interactionRef.current?.pointerId === event.pointerId) {
       interactionRef.current = null;
+      if (latestBoundsRef.current) {
+        setBounds(latestBoundsRef.current);
+      }
     }
   };
 
@@ -260,8 +278,8 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
           ? fitPopupToCanvas(
               current,
               rect,
-              isMinimized ? MINIMIZED_WIDTH : MIN_WIDTH,
-              isMinimized ? MINIMIZED_HEIGHT : MIN_HEIGHT,
+              isMinimizedRef.current ? MINIMIZED_WIDTH : MIN_WIDTH,
+              isMinimizedRef.current ? MINIMIZED_HEIGHT : MIN_HEIGHT,
             )
           : current,
       );
@@ -271,7 +289,7 @@ export function useAssistantPopupControls(canvasRef: RefObject<HTMLDivElement | 
     });
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [canvasRef, isMinimized]);
+  }, [canvasRef]);
 
   const style: CSSProperties | undefined = bounds
     ? { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, right: "auto", bottom: "auto" }

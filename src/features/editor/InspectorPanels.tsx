@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { cloneElement, isValidElement, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cloneElement, isValidElement, lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
@@ -360,7 +360,7 @@ function ExpandedContentModal({
     </div>
   );
 }
-export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
+export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
   const [html, setHtml] = useState(data.html);
   const [storeOpen, setStoreOpen] = useState(false);
   const [expandedOpen, setExpandedOpen] = useState(false);
@@ -686,7 +686,7 @@ export function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate
       </Segmented>
     </div>
   );
-}
+});
 export function IconStoreCard({
   icon,
   selected,
@@ -990,7 +990,7 @@ export function IconStoreModal({
     </div>
   );
 }
-export function AppearancePanel({
+export const AppearancePanel = memo(function AppearancePanel({
   data,
   update,
   arrange,
@@ -1281,8 +1281,8 @@ export function AppearancePanel({
       )}
     </div>
   );
-}
-export function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
+});
+export const ThemePanel = memo(function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
   return (
     <div className="theme-grid grid [grid-template-columns:repeat(2,_1fr)] gap-1.5 [overflow-y:auto] pb-2.5">
       {themes.map((t) => (
@@ -1306,8 +1306,8 @@ export function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
       ))}
     </div>
   );
-}
-export function ConnectorPanel({
+});
+export const ConnectorPanel = memo(function ConnectorPanel({
   data,
   update,
   includeLabelColors = true,
@@ -1571,9 +1571,9 @@ export function ConnectorPanel({
       )}
     </div>
   );
-}
+});
 
-export function Layers({
+export const Layers = memo(function Layers({
   nodes,
   edges,
   selectedIds,
@@ -1795,4 +1795,4 @@ export function Layers({
       )}
     </div>
   );
-}
+});

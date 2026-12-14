@@ -105,7 +105,10 @@ export function PromptInputTextarea({
   const [activeIndex, setActiveIndex] = useState(0);
   const [dismissedQueryKey, setDismissedQueryKey] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
-  const mentionQuery = getActiveMentionQuery(value, caretPosition, highlightedTerms);
+  const mentionQuery = useMemo(
+    () => getActiveMentionQuery(value, caretPosition, highlightedTerms),
+    [value, caretPosition, highlightedTerms],
+  );
   const queryKey = mentionQuery ? `${mentionQuery.start}:${mentionQuery.query}` : null;
   const matchingShapes = useMemo(() => {
     if (!mentionQuery) {
