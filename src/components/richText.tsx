@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import type { ReactNode } from "react";
-import { Fragment, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
 
 import { isElement } from "../lib/dom";
 
@@ -194,15 +194,19 @@ function FullHtmlLabel({ html }: { html: string }) {
   return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
-export function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
+function PlainHtmlLabel({ html }: { html: string }) {
   const nodes = useMemo(() => renderHtml(html, labelTags), [html]);
-  if (fullHtml) {
-    return <FullHtmlLabel html={html} />;
-  }
   return <>{nodes}</>;
 }
 
-export function RichMarkdown({ html }: { html: string }) {
+export const RichLabel = memo(function RichLabel({ html, fullHtml = false }: { html: string; fullHtml?: boolean }) {
+  if (fullHtml) {
+    return <FullHtmlLabel html={html} />;
+  }
+  return <PlainHtmlLabel html={html} />;
+});
+
+export const RichMarkdown = memo(function RichMarkdown({ html }: { html: string }) {
   const nodes = useMemo(() => renderHtml(html, markdownTags), [html]);
   return <>{nodes}</>;
-}
+});

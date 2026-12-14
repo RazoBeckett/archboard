@@ -1,5 +1,5 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { Children, isValidElement } from "react";
+import { Children, isValidElement, useMemo } from "react";
 import type { ReactNode } from "react";
 
 // Toolcraft's source controls use Base UI primitives; see https://github.com/pixel-point/toolcraft.
@@ -37,27 +37,35 @@ export function Select({
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
 }: SelectProps) {
-  const options = Children.toArray(children).flatMap((child) => {
-    if (!isValidElement<OptionProps>(child) || child.type !== "option") {
-      return [];
-    }
+  const options = useMemo(
+    () =>
+      Children.toArray(children).flatMap((child) => {
+        if (!isValidElement<OptionProps>(child) || child.type !== "option") {
+          return [];
+        }
 
-    const optionLabel = child.props.children;
-    const optionValue =
-      child.props.value === undefined
-        ? typeof optionLabel === "string" || typeof optionLabel === "number"
-          ? String(optionLabel)
-          : undefined
-        : String(child.props.value);
-    if (optionValue === undefined) {
-      return [];
-    }
-    return [{ value: optionValue, label: optionLabel, disabled: child.props.disabled }];
-  });
+        const optionLabel = child.props.children;
+        const optionValue =
+          child.props.value === undefined
+            ? typeof optionLabel === "string" || typeof optionLabel === "number"
+              ? String(optionLabel)
+              : undefined
+            : String(child.props.value);
+        if (optionValue === undefined) {
+          return [];
+        }
+        return [{ value: optionValue, label: optionLabel, disabled: child.props.disabled }];
+      }),
+    [children],
+  );
+  const items = useMemo(
+    () => options.map(({ value: optionValue, label }) => ({ value: optionValue, label })),
+    [options],
+  );
 
   return (
     <SelectPrimitive.Root
-      items={options.map(({ value: optionValue, label }) => ({ value: optionValue, label }))}
+      items={items}
       {...(value === undefined ? {} : { value: String(value) })}
       {...(defaultValue === undefined ? {} : { defaultValue: String(defaultValue) })}
       onValueChange={(nextValue) => {
