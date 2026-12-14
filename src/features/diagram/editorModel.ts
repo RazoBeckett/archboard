@@ -1,5 +1,4 @@
 import type { Edge, Node, Viewport } from "@xyflow/react";
-import { Position } from "@xyflow/react";
 import type React from "react";
 import { useCallback, useEffect } from "react";
 
@@ -489,14 +488,6 @@ export function connectionPointsFor(kind: ShapeKind, value?: number): Array<Conn
   }
   return rectangleConnectionPoints(count);
 }
-export const connectionSidePosition = (side: ConnectionSide) =>
-  side === "top"
-    ? Position.Top
-    : side === "bottom"
-      ? Position.Bottom
-      : side === "left"
-        ? Position.Left
-        : Position.Right;
 export const connectionPointStyle = (point: ConnectionPoint): React.CSSProperties => ({
   left: `${point.x}%`,
   top: `${point.y}%`,

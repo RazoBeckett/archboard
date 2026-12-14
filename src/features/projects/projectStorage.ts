@@ -662,9 +662,11 @@ export function readViewProject(hash: string): Project | null {
   }
 }
 
+const initialDiagram = loadSavedDiagram();
+
 export const useDiagram = create<DiagramState>((set, get) => ({
-  nodes: loadSavedDiagram().nodes,
-  edges: loadSavedDiagram().edges,
+  nodes: initialDiagram.nodes,
+  edges: initialDiagram.edges,
   referenceImage: null,
   editingNodeId: null,
   past: [],
