@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "./fonts.css";
+@import "@xyflow/react/dist/style.css" layer(base);
+@import "./styles.css" layer(base);
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  @variant dark {
+    color-scheme: dark;
+    --surface-page: #171d20;
+    --surface-panel: #20282c;
+    --surface-control: #252f34;
+    --text-primary: #e6edef;
+    --text-secondary: #a2b3b8;
+    --border-subtle: #3b494e;
+    --surface-hover: #2b3b40;
+    --control-text: #e6edef;
+    --control-popover-background: #20282c;
+    --control-popover-text: #e6edef;
+    --control-popover-border: #3b494e;
+    --control-border: #46565b;
+    --control-border-hover: #6ea7b1;
+    --button-hover-background: #2b3b40;
+    --button-hover-border: #51767e;
+    --button-hover-color: #a8dce3;
+    --button-primary-background: #247f91;
+    --button-primary-hover-background: #2b91a5;
+    --button-danger-color: #f0a3a8;
+    --button-danger-background: #c35c64;
+    --button-danger-hover-background: #a94851;
+    color: var(--text-primary);
+    background: var(--surface-page);
+
+    body {
+      color: var(--text-primary);
+      background: var(--surface-page);
+    }
+    .presentation-flow .react-flow__background pattern circle {
+      fill: #48585d;
+    }
+    .react-flow__controls button {
+      color: var(--text-primary);
+      background: var(--surface-panel);
+      border-color: var(--border-subtle);
+    }
+    .app-shell .react-flow__attribution {
+      padding: 3px 5px;
+      color: var(--text-secondary);
+      background: var(--surface-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--ui-radius);
+    }
+    .app-shell .react-flow__attribution a {
+      color: var(--text-secondary);
+    }
+  }
+}

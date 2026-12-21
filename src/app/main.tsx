@@ -6,7 +6,7 @@ import { ErrorBoundary } from "../components/AppErrorBoundary";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
 import { isRecord } from "../lib/validation";
 
-import "../styles/styles.css";
+import "../styles/tailwind.css";
 import App from "./App";
 
 const environment = import.meta.env.ENVIRONMENT?.trim().toLowerCase() === "dev" ? "dev" : "prod";

@@ -17,6 +17,6 @@ describe("release version", () => {
   it("displays the canonical version on the unauthenticated screen", () => {
     const html = renderToStaticMarkup(createElement(PremiumAuthScreen, { onStart: vi.fn() }));
     expect(html).toContain(`Version ${ARCHBOARD_VERSION}`);
-    expect(html).toContain('class="auth-version"');
+    expect(html).toMatch(/<span[^>]*>Version [^<]+<\/span>/);
   });
 });

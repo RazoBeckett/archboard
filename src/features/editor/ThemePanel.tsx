@@ -1,17 +1,15 @@
 import { memo } from "react";
 
-import { Button } from "../../components/ui/Button";
 import { themes } from "../diagram/editorModel";
 import type { Theme } from "../diagram/types";
 
 export const ThemePanel = memo(function ThemePanel({ apply }: { apply: (theme: Theme) => void }) {
   return (
-    <div className="theme-grid grid [grid-template-columns:repeat(2,_1fr)] gap-1.5 [overflow-y:auto] pb-2.5">
+    <div className="grid [grid-template-columns:repeat(2,_1fr)] gap-1.5 [overflow-y:auto] pb-2.5 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
       {themes.map((theme) => (
-        <Button
-          variant="bare"
+        <button
           type="button"
-          className="theme-swatch flex items-center [gap:7px] [padding:6px_4px] text-left hover:[background:#f1f7f8]"
+          className="flex items-center [gap:7px] [padding:6px_4px] text-left hover:[background:#f1f7f8] [&_small]:text-[9px] [&_small]:leading-[1.2] [&_small]:text-[#60777e] [&_span]:h-[27px] [&_span]:w-[27px] [&_span]:[flex:0_0_27px] [&_span]:[border:2px_solid] [&_span.is-transparent]:border-[#b9c4c6] [&_span.is-transparent]:bg-[#fff] [&_span.is-transparent]:[background-image:linear-gradient(45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(-45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#dfe4e5_75%),_linear-gradient(-45deg,_transparent_75%,_#dfe4e5_75%)] [&_span.is-transparent]:[background-size:8px_8px] [&_span.is-transparent]:[background-position:0_0,_0_4px,_4px_-4px,_-4px_0]"
           key={theme.name}
           onClick={() => apply(theme)}
         >
@@ -24,7 +22,7 @@ export const ThemePanel = memo(function ThemePanel({ apply }: { apply: (theme: T
             }}
           />
           <small>{theme.name}</small>
-        </Button>
+        </button>
       ))}
     </div>
   );

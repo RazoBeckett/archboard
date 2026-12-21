@@ -1,6 +1,8 @@
 import { Download, Eye, Search, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Button } from "../../components/ui/Button";
+import { Heading } from "../../components/ui/Heading";
 import { SKILL_DOWNLOADS } from "./skills.constants";
 import type { SkillDownload } from "./skills.constants";
 import type { SkillVersion } from "./skills.model";
@@ -29,9 +31,9 @@ export function CommunitySkillsSection({
   }, [published, query]);
   return (
     <section className="mt-10" aria-labelledby="community-skills-title">
-      <h2 id="community-skills-title" className="text-2xl font-bold">
+      <Heading id="community-skills-title" size="large">
         Community published skills
-      </h2>
+      </Heading>
       <p className="mt-2 text-sm leading-6 text-[#526a72]">
         Explore diagram specific skills and other resources published by the community.
       </p>
@@ -68,12 +70,12 @@ export function CommunitySkillsSection({
               <p className="mt-4 flex-1 text-sm leading-6 text-[#526a72]">{skill.description}</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <ViewSkillButton skill={skill} onPreview={onPreview} />
-                <button className="skill-download-button" type="button" onClick={() => onDownload(skill)}>
+                <Button variant="primary" type="button" onClick={() => onDownload(skill)}>
                   <Download size={16} aria-hidden="true" /> Download
-                </button>
-                <button className="skill-secondary-button" type="button" onClick={() => onUseAsStartingPoint(skill)}>
+                </Button>
+                <Button variant="secondary" type="button" onClick={() => onUseAsStartingPoint(skill)}>
                   Use as starting point
-                </button>
+                </Button>
               </div>
             </article>
           ))}
@@ -98,10 +100,10 @@ function CommunitySkillSkeleton() {
       aria-hidden="true"
       className="min-h-[220px] animate-pulse rounded-2xl border border-[#dce5e7] bg-white p-6 shadow-sm"
     >
-      <div className="h-6 w-2/3 rounded bg-[#e6edef]" />
-      <div className="mt-4 h-4 w-1/3 rounded bg-[#edf2f3]" />
-      <div className="mt-4 h-4 w-full rounded bg-[#edf2f3]" />
-      <div className="mt-2 h-4 w-4/5 rounded bg-[#edf2f3]" />
+      <div className="h-6 w-2/3 rounded bg-[#e6edef] [.layer-kind-icon&]:bg-[#ecfdf5] [.layer-kind-icon&]:text-[#0d9488] [.shape-icon&]:rounded-[7px] [.shape-icon&]:border-[#76a99b] [.shape-icon&]:bg-[#e4f3ef] [.shape-icon&]:text-[#377568]" />
+      <div className="mt-4 h-4 w-1/3 rounded bg-[#edf2f3] [.layer-kind-icon&]:bg-[#ecfdf5] [.layer-kind-icon&]:text-[#0d9488] [.shape-icon&]:rounded-[7px] [.shape-icon&]:border-[#76a99b] [.shape-icon&]:bg-[#e4f3ef] [.shape-icon&]:text-[#377568]" />
+      <div className="mt-4 h-4 w-full rounded bg-[#edf2f3] [.layer-kind-icon&]:bg-[#ecfdf5] [.layer-kind-icon&]:text-[#0d9488] [.shape-icon&]:rounded-[7px] [.shape-icon&]:border-[#76a99b] [.shape-icon&]:bg-[#e4f3ef] [.shape-icon&]:text-[#377568]" />
+      <div className="mt-2 h-4 w-4/5 rounded bg-[#edf2f3] [.layer-kind-icon&]:bg-[#ecfdf5] [.layer-kind-icon&]:text-[#0d9488] [.shape-icon&]:rounded-[7px] [.shape-icon&]:border-[#76a99b] [.shape-icon&]:bg-[#e4f3ef] [.shape-icon&]:text-[#377568]" />
       <div className="mt-7 flex gap-2">
         <div className="h-10 w-24 rounded-lg bg-[#e6edef]" />
         <div className="h-10 w-28 rounded-lg bg-[#e6edef]" />
@@ -113,9 +115,9 @@ function CommunitySkillSkeleton() {
 export function ArchboardSkillsSection({ onPreview }: { onPreview: (skill: SkillDownload) => void }) {
   return (
     <section className="mt-10" aria-labelledby="archboard-skills-title">
-      <h2 id="archboard-skills-title" className="text-2xl font-bold">
+      <Heading id="archboard-skills-title" size="large">
         Archboard system skills
-      </h2>
+      </Heading>
       <p className="mt-2 text-sm leading-6 text-[#526a72]">
         Core instructions maintained by Archboard for generating diagrams.
       </p>
@@ -161,25 +163,21 @@ export function MySkillsSection({
     <section className="mt-12" aria-labelledby="my-skills-title">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="my-skills-title" className="text-2xl font-bold">
+          <Heading id="my-skills-title" size="large">
             My skills
-          </h2>
+          </Heading>
           <p className="mt-2 text-sm text-[#526a72]">
             Save drafts locally or to your signed-in account. Publish from a hosted account.
           </p>
         </div>
         {!user && !isDev && (
-          <button className="skill-secondary-button" type="button" onClick={onSignIn}>
+          <Button variant="secondary" type="button" onClick={onSignIn}>
             Sign in to publish
-          </button>
+          </Button>
         )}
-        <button
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#176b7d] px-4 py-2 text-sm font-bold text-white hover:bg-[#0f596a]"
-          type="button"
-          onClick={onCreate}
-        >
+        <Button variant="primary" size="large" type="button" onClick={onCreate}>
           <Upload size={16} aria-hidden="true" /> Create a skill
-        </button>
+        </Button>
       </div>
       <div className="mt-5 grid gap-4 md:grid-cols-2">
         {saved.map((skill) => (
@@ -195,35 +193,20 @@ export function MySkillsSection({
             <p className="mt-3 text-sm text-[#526a72]">{skill.description}</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <ViewSkillButton skill={skill} onPreview={onPreview} />
-              <button className="skill-download-button" type="button" onClick={() => onDownload(skill)}>
+              <Button variant="primary" type="button" onClick={() => onDownload(skill)}>
                 <Download size={16} aria-hidden="true" /> Download
-              </button>
+              </Button>
               {!skill.publishedAt && user && !isDev && (
-                <button
-                  className="skill-secondary-button"
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => onPublish(skill)}
-                >
+                <Button variant="secondary" type="button" disabled={isBusy} onClick={() => onPublish(skill)}>
                   <Upload size={15} aria-hidden="true" /> Publish
-                </button>
+                </Button>
               )}
-              <button
-                className="skill-secondary-button"
-                type="button"
-                disabled={isBusy}
-                onClick={() => onNewVersion(skill)}
-              >
+              <Button variant="secondary" type="button" disabled={isBusy} onClick={() => onNewVersion(skill)}>
                 New version
-              </button>
-              <button
-                className="skill-secondary-button"
-                type="button"
-                disabled={isBusy}
-                onClick={() => onDelete(skill)}
-              >
+              </Button>
+              <Button variant="secondary" type="button" disabled={isBusy} onClick={() => onDelete(skill)}>
                 Delete version
-              </button>
+              </Button>
             </div>
           </article>
         ))}
@@ -240,14 +223,14 @@ export function MySkillsSection({
 
 function ViewSkillButton({ skill, onPreview }: { skill: SkillVersion; onPreview: (skill: SkillVersion) => void }) {
   return (
-    <button
-      className="skill-view-button"
+    <Button
+      variant="secondary"
       type="button"
       onClick={() => onPreview(skill)}
       aria-label={`View ${skill.name} ${skill.version}`}
     >
       <Eye size={17} aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 
@@ -261,16 +244,20 @@ function BuiltInSkillCard({ skill, onPreview }: { skill: SkillDownload; onPrevie
       <p className="mt-2 text-sm font-semibold text-[#71878e]">Version {skill.version}</p>
       <p className="mt-4 flex-1 text-sm leading-6 text-[#526a72]">{skill.description}</p>
       <div className="mt-5 flex items-center gap-2">
-        <button
-          className="skill-view-button"
+        <Button
+          variant="secondary"
           type="button"
           aria-label={`View version ${skill.version} SKILL`}
           title="View SKILL"
           onClick={() => onPreview(skill)}
         >
           <Eye size={17} aria-hidden="true" />
-        </button>
-        <a className="skill-download-button" href={skill.href} download={skill.filename}>
+        </Button>
+        <a
+          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-[#176b7d] p-[8px_14px] text-[14px] font-bold [color:white] [border:1px_solid_#176b7d] [text-decoration:none] hover:bg-[#0f596a] focus-visible:[outline:2px_solid_#176b7d] focus-visible:[outline-offset:2px] disabled:cursor-not-allowed disabled:[opacity:0.55]"
+          href={skill.href}
+          download={skill.filename}
+        >
           <Download size={16} aria-hidden="true" /> Download SKILL
         </a>
       </div>

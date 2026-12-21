@@ -1,17 +1,9 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "../../components/ui/Button";
 
-type PromptInputActionsProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
-  children: ReactNode;
-};
-
-export function PromptInputActions({ children, className = "", ...props }: PromptInputActionsProps) {
-  return (
-    <div {...props} className={`prompt-input-actions${className ? ` ${className}` : ""}`}>
-      {children}
-    </div>
-  );
+export function PromptInputActions({ children }: { children: ReactNode }) {
+  return <div className="flex items-center gap-[5px] pb-px">{children}</div>;
 }
 
 type PromptInputActionProps = {
@@ -19,8 +11,7 @@ type PromptInputActionProps = {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
-  pressed?: boolean;
-  className?: string;
+  variant?: "primary" | "quiet" | "destructive";
   type?: "button" | "submit";
 };
 
@@ -29,27 +20,28 @@ export function PromptInputAction({
   children,
   onClick,
   disabled,
-  pressed,
-  className = "",
+  variant = "quiet",
   type = "button",
 }: PromptInputActionProps) {
   return (
-    <Button
-      variant="bare"
-      type={type}
-      className={`assistant-tooltip-button relative [display:inline-grid] [height:32px] [width:32px] [flex:0_0_32px] cursor-pointer [place-items:center] [border-radius:var(--ui-radius)] [padding:0] [color:#607780] [background:transparent] [border:1px_solid_transparent] focus-visible:[outline:2px_solid_#78bcc6] focus-visible:[outline-offset:2px] disabled:cursor-not-allowed disabled:[opacity:0.45] motion-reduce:[transition:none] ${className}`}
-      aria-label={label}
-      {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
+    <span className="group relative inline-grid flex-none">
+      <Button
+        iconOnly
+        size="compact"
+        variant={variant}
+        type={type}
+        aria-label={label}
+        onClick={onClick}
+        disabled={disabled}
+      >
+        {children}
+      </Button>
       <span
-        className="assistant-tooltip [pointer-events:none] absolute [right:0] [bottom:calc(100%_+_7px)] [z-index:8] [width:max-content] [max-width:220px] [transform:translateY(3px)] [border-radius:var(--ui-radius)] [padding:6px_8px] [font-size:10px] [line-height:1.3] font-medium [color:#fff] [opacity:0] [box-shadow:0_3px_10px_rgb(23_49_61_/_18%)] [background:#203b45] [transition:opacity_0.12s,_transform_0.12s]"
         role="tooltip"
+        className="pointer-events-none absolute right-0 bottom-[calc(100%_+_7px)] z-8 w-max max-w-55 translate-y-[3px] rounded-(--ui-radius) bg-[#203b45] px-2 py-1.5 text-[10px] leading-[1.3] font-medium text-white opacity-0 shadow-[0_3px_10px_rgb(23_49_61_/_18%)] transition group-focus-within:translate-y-0 group-focus-within:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
       >
         {label}
       </span>
-    </Button>
+    </span>
   );
 }

@@ -60,7 +60,11 @@ export function PromptInput({
 
   return (
     <PromptInputContext.Provider value={contextValue}>
-      <div {...props} className={`prompt-input-root${className ? ` ${className}` : ""}`} onClick={handleClick}>
+      <div
+        {...props}
+        className={`w-full min-w-0 prompt-input-root${className ? ` ${className}` : ""}`}
+        onClick={handleClick}
+      >
         {children}
       </div>
     </PromptInputContext.Provider>

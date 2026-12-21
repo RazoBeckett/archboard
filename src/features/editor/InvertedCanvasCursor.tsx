@@ -78,5 +78,13 @@ export function InvertedCanvasCursor() {
   }, []);
 
   // The body portal keeps blending outside the canvas's isolated stacking contexts.
-  return createPortal(<div ref={cursor} className="inverted-canvas-cursor" hidden aria-hidden="true" />, document.body);
+  return createPortal(
+    <div
+      ref={cursor}
+      className="pointer-events-none fixed top-0 left-0 z-[2147483647] h-5 w-5 [mix-blend-mode:difference] [background:white] [mask:url('/icons/figma-cursor.svg')_center_/_contain_no-repeat]"
+      hidden
+      aria-hidden="true"
+    />,
+    document.body,
+  );
 }

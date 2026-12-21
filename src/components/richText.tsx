@@ -191,7 +191,7 @@ function sanitizeFullHtml(html: string) {
 function FullHtmlLabel({ html }: { html: string }) {
   const sanitized = useMemo(() => sanitizeFullHtml(html), [html]);
   // DOMPurify sanitizes this HTML before it reaches the sole raw-HTML rendering boundary.
-  return <div className="rich-html-label" dangerouslySetInnerHTML={{ __html: sanitized }} />;
+  return <div dangerouslySetInnerHTML={{ __html: sanitized }} />;
 }
 
 function PlainHtmlLabel({ html }: { html: string }) {
