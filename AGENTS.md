@@ -1,1 +1,2 @@
 - Never touch production, live databases, or daily-driver build/preview channels unless explicitly told to. Name affected resources before touching them.
+- UI work: follow `CODING_STANDARDS.md`. Controls come from `src/components/ui`; style with Tailwind v4 utilities in the owning component, never by adding to `src/styles/styles.css` (legacy and deletion-only, enforced by `pnpm check`).
