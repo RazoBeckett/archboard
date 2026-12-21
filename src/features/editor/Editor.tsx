@@ -57,6 +57,8 @@ import type { RefObject } from "react";
 import { z } from "zod";
 
 import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
+import type { ProjectSaveOptions } from "@/features/projects/latestProjectSave";
+import { useProjectPersistence } from "@/features/projects/useProjectPersistence";
 
 import { logger } from "../../../scripts/logger.mjs";
 import { Button } from "../../components/ui/Button";
@@ -123,12 +125,10 @@ import {
   limitProjectName,
   MAX_PROJECT_NAME_LENGTH,
   navigate,
-  readActiveProject,
   readExportSettings,
   readInspectorScrollPositions,
   readInspectorTab,
   renameProjectRecord,
-  saveActiveDiagram,
   useDiagram,
   writeInspectorScrollPositions,
   writeInspectorTab,
@@ -449,7 +449,7 @@ function DrawingPreviewOverlay({ overlayRef }: { overlayRef: RefObject<DrawingPr
 type EditorProps = {
   project: Project;
   getAccessToken: () => Promise<string | null>;
-  syncProjectToRemote: (project: Project) => Promise<void>;
+  syncProjectToRemote: (project: Project, signal: AbortSignal, options: ProjectSaveOptions) => Promise<void>;
   isTrial: boolean;
   onSignIn: () => void;
 };
@@ -620,8 +620,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   });
   const drawingPreviewRef = useRef<DrawingPreviewHandle | null>(null);
   const draggingSnapshotTaken = useRef(false);
-  const latestPersistenceRef = useRef({ projectId: project.id, nodes, edges });
-  useLatestValue(latestPersistenceRef, { projectId: project.id, nodes, edges });
   const [leftWidth, setLeftWidth] = useState(250);
   const [rightWidth, setRightWidth] = useState(250);
   const [assistantPopupOpen, setAssistantPopupOpen] = useState(false);
@@ -1159,31 +1157,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  useEffect(() => {
-    setDiagram(nodes, edges);
-    const timer = window.setTimeout(() => {
-      saveActiveDiagram(project.id, nodes, edges);
-      const active = readActiveProject();
-      if (!active) {
-        return;
-      }
-      void syncProjectToRemote(active.project).catch((error: unknown) => {
-        logger.warn("Project sync failed:", error);
-      });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [nodes, edges, project.id, setDiagram, syncProjectToRemote]);
-  useEffect(() => {
-    const flushDiagram = () => {
-      const latest = latestPersistenceRef.current;
-      saveActiveDiagram(latest.projectId, latest.nodes, latest.edges);
-    };
-    window.addEventListener("pagehide", flushDiagram);
-    return () => {
-      window.removeEventListener("pagehide", flushDiagram);
-      flushDiagram();
-    };
-  }, []);
+  const syncStatus = useProjectPersistence({ projectId: project.id, nodes, edges, setDiagram, syncProjectToRemote });
   const deleteDiagramObjects = useCallback(
     (nodeIds: Array<string>, edgeIds: Array<string>) => {
       if (!nodeIds.length && !edgeIds.length) {
@@ -2737,6 +2711,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
         <div className="workspace-menu-dock">
           <WorkspaceMenu
             projectName={nameDraft}
+            syncStatus={syncStatus}
             isTrial={isTrial}
             rename={{
               editing: editingName,

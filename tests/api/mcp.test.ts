@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 
-import handler, { loadCanonicalSkill, renderArchitectureDiagram } from "../../api/mcp.js";
+import handler, { loadCanonicalSkill, loadDiagramContract, renderArchitectureDiagram } from "../../api/mcp.js";
 import { metadataSchema } from "../../src/lib/validation";
 
 const input = {
@@ -86,12 +86,34 @@ const validDiagram = {
 } satisfies Parameters<typeof renderArchitectureDiagram>[0]["diagram"];
 
 describe("MCP contract and artifacts", () => {
-  it("loads the exact canonical skill resource", async () => {
-    const [skill, root] = await Promise.all([
-      loadCanonicalSkill(),
-      import("node:fs/promises").then(({ readFile }) => readFile("SKILL.md", "utf8")),
-    ]);
-    expect(skill).toBe(root);
+  it("generates the legacy skill resource from the executable contract", async () => {
+    const skill = await loadCanonicalSkill();
+    const json = skill.split("```json\n")[1]?.split("\n```")[0];
+    expect(json).toBe(loadDiagramContract());
+  });
+
+  it("publishes the executable diagram contract", () => {
+    const contract: unknown = JSON.parse(loadDiagramContract());
+    expect(contract).toMatchObject({
+      additionalProperties: false,
+      properties: {
+        nodes: { items: { additionalProperties: false } },
+        edges: {
+          items: {
+            additionalProperties: false,
+            properties: {
+              sourceHandle: { enum: ["top", "bottom", "left", "right"], type: "string" },
+            },
+          },
+        },
+      },
+      "x-archboard": {
+        arrowDirection: "source-to-target",
+        defaultTargetHandle: "top",
+        sourceHandles: ["top", "bottom", "left", "right"],
+        targetHandles: ["bottom-target", "left-target", "right-target"],
+      },
+    });
   });
 
   it("rejects malformed diagrams with repairable paths before rendering", async () => {

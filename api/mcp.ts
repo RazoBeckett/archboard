@@ -8,6 +8,17 @@ import sharp from "sharp";
 import { z } from "zod";
 
 import { ensureBundledFonts } from "../scripts/mcp-fonts.js";
+import {
+  diagramSchema,
+  diagramNodeSchema,
+  diagramEdgeSchema,
+  MAX_NODES,
+  MAX_EDGES,
+  sourceHandles,
+  targetHandles,
+  loadDiagramContract,
+  generatedDiagramSkill,
+} from "../src/lib/diagramContract.js";
 import type { Metadata } from "../src/lib/validation.js";
 import { isError, isRecord } from "../src/lib/validation.js";
 
@@ -49,8 +60,6 @@ type ToolContent =
       resource: { uri: string; mimeType: string; text: string } | { uri: string; mimeType: string; blob: string };
     };
 
-const MAX_NODES = 200;
-const MAX_EDGES = 400;
 const MAX_OPERATIONS = 100;
 const MAX_DIAGRAM_STRING_BYTES = 512 * 1024;
 const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
@@ -58,137 +67,16 @@ const MAX_RASTER_AXIS = 4096;
 const MAX_RASTER_PIXELS = 8_000_000;
 const MAX_VECTOR_AXIS = 16_384;
 const MAX_VECTOR_PIXELS = 64_000_000;
-const MAX_COORDINATE = 1_000_000;
-const MAX_NODE_DIMENSION = 1_000_000;
 const MAX_WARNINGS = 500;
 const MAX_FILENAME_LENGTH = 128;
 const MAX_RASTER_SCALE = 4;
 const MCP_APP_RESOURCE_URI = "ui://archboard/diagram.html";
-const finiteNumber = z.number().finite();
-const coordinateNumber = finiteNumber.min(-MAX_COORDINATE).max(MAX_COORDINATE);
-const positiveNumber = finiteNumber.positive().max(MAX_NODE_DIMENSION);
-const imageUrl = z
-  .string()
-  .url()
-  .refine((value) => {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname !== "";
-  }, "imageUrl must be an absolute HTTPS URL without credentials.");
-const markerSchema = z
-  .object({
-    type: z.string().min(1),
-    color: z.string().optional(),
-    width: positiveNumber.optional(),
-    height: positiveNumber.optional(),
-  })
-  .strict();
-const nodeDataSchema = z
-  .object({
-    kind: z.enum(["rectangle", "rounded", "ellipse", "diamond", "text", "image", "container"]),
-    label: z.string().optional(),
-    html: z.boolean().optional(),
-    fill: z.string().optional(),
-    border: z.string().optional(),
-    textColor: z.string().optional(),
-    borderWidth: finiteNumber.optional(),
-    borderStyle: z.string().optional(),
-    dashLength: finiteNumber.optional(),
-    dashGap: finiteNumber.optional(),
-    fillOpacity: finiteNumber.optional(),
-    borderOpacity: finiteNumber.optional(),
-    textOpacity: finiteNumber.optional(),
-    radius: finiteNumber.optional(),
-    fontFamily: z.string().optional(),
-    fontSize: finiteNumber.optional(),
-    fontWeight: finiteNumber.optional(),
-    align: z.string().optional(),
-    vertical: z.string().optional(),
-    padding: finiteNumber.optional(),
-    paddingX: finiteNumber.optional(),
-    paddingY: finiteNumber.optional(),
-    clipContent: z.boolean().optional(),
-    layout: z.string().optional(),
-    width: positiveNumber.optional(),
-    height: positiveNumber.optional(),
-    imageUrl: imageUrl.optional(),
-    imagePosition: z.string().optional(),
-    imageFit: z.string().optional(),
-    imageSize: positiveNumber.optional(),
-    imageOpacity: finiteNumber.optional(),
-    imageRadius: finiteNumber.optional(),
-    imageSource: z.string().optional(),
-    imageAssetId: z.string().optional(),
-    imageAssetSource: z.string().optional(),
-    imageAssetName: z.string().optional(),
-  })
-  .passthrough();
-const diagramNodeSchema = z
-  .object({
-    id: z.string().min(1),
-    type: z.literal("shape"),
-    position: z.object({ x: coordinateNumber, y: coordinateNumber }).strict(),
-    parentId: z.string().optional(),
-    extent: z.string().optional(),
-    style: z.object({ width: positiveNumber, height: positiveNumber }).strict(),
-    zIndex: finiteNumber.optional(),
-    data: nodeDataSchema,
-    handles: z.array(z.unknown()).optional(),
-  })
-  .strict();
-const edgeDataSchema = z
-  .object({
-    route: z.enum(["straight", "orthogonal", "free"]).optional(),
-    arrow: z.enum(["none", "single", "double"]).optional(),
-    stroke: z.string().optional(),
-    width: positiveNumber.optional(),
-    dashed: z.boolean().optional(),
-    dash: finiteNumber.optional(),
-    gap: finiteNumber.optional(),
-    label: z.string().optional(),
-    labelAt: z.union([z.enum(["source", "mid", "target"]), finiteNumber]).optional(),
-    labelDirection: z.string().optional(),
-    labelHtml: z.boolean().optional(),
-    labelFontFamily: z.string().optional(),
-    labelFontSize: finiteNumber.optional(),
-    labelFontWeight: finiteNumber.optional(),
-  })
-  .passthrough();
-const diagramEdgeSchema = z
-  .object({
-    id: z.string().min(1),
-    source: z.string().min(1),
-    target: z.string().min(1),
-    type: z.literal("smart"),
-    sourceHandle: z.string().optional(),
-    targetHandle: z.string().optional(),
-    markerStart: markerSchema.optional(),
-    markerEnd: markerSchema.optional(),
-    data: edgeDataSchema,
-  })
-  .strict();
-const diagramSchema = z
-  .object({ nodes: z.array(diagramNodeSchema).max(MAX_NODES), edges: z.array(diagramEdgeSchema).max(MAX_EDGES) })
-  .strict();
 
-const serverInstructions = `You are connected to Archboard, a local-first system architecture diagram renderer and editor. Before generating a diagram, read archboard://skill with resources/read when available. If resources/read is unavailable, call read_archboard_skill first. This read-first step is required. Never call generate_architecture_diagram before one of these reads succeeds. Validation remains required.
+const serverInstructions = `You are connected to Archboard, a local-first architecture diagram renderer. Before generating a diagram, read archboard://schema with resources/read when available. If resources/read is unavailable, call read_archboard_schema first. This read-first step is required. Never call generate_architecture_diagram before one of these reads succeeds.
 
-Archboard supports architecture shapes, Frames, editable labels, themes, colors, opacity, four-sided handles, straight/orthogonal/free connectors, connector labels, dashed lines, images, icon URLs, layers, zoom/pan, presentation mode, JSON import/editing, and PNG/SVG/JPG/JSON export. The MCP renderer is a server-side artifact renderer and has a deliberately smaller, explicit contract.
+Create the exact {nodes, edges} JSON from the user's request. This server does not invent diagram content. Use mode: "validate" before rendering, repair every warning, and call the tool again. Strict validation is enabled by default. Validation remains required even when layout: "auto" is used.
 
-The connected MCP host/model must read archboard://skill or call read_archboard_skill, combine that contract with the user's prompt, create the exact {nodes, edges} JSON itself, and then call generate_architecture_diagram. This server never invents diagram JSON or stands in for the model. The tool accepts a complete diagram or a complete diagram plus incremental operations. It returns PNG by default, but strict validation is enabled by default: if any warning exists, the tool returns a repair report instead of a misleading image. Fix every warning and call the tool again. You may use mode: "validate" first for a cheap geometry-only pass.
-
-MCP renderer follows the complete SKILL.md diagram contract. It supports relative Frame children through parentId and extent, multiline labels, node styling, images, handles, semantic arrow direction, straight/orthogonal/free routes, connector labels, and marker metadata. Read archboard://skill or call read_archboard_skill before generating a diagram and preserve the complete diagram semantics. html labels are sanitized to plain SVG text by the artifact renderer.
-
-The diagram object is { nodes: [], edges: [] }. Every node has id, type: "shape", position {x,y}, style {width,height}, and data. data.kind is rectangle, rounded, ellipse, diamond, text, image, or container. data contains label, html, fill, border, textColor, borderWidth, borderStyle, radius, fontFamily, fontSize, fontWeight, align, vertical, padding, width, and height. Image nodes may also contain imageUrl, imagePosition (left/right/top/bottom/center), imageFit (contain/cover/fill), imageSize, imageOpacity, imageRadius, imageSource, imageAssetId, imageAssetSource, and imageAssetName.
-
-Edges have id, source, target, type: "smart", sourceHandle, targetHandle, and data. Source handles are top, bottom, left, right. Target handles are bottom-target, left-target, right-target; omit targetHandle for a top target. Edge data.route is straight, orthogonal, or free; data.arrow is none, single, or double; data.stroke, width, dashed, dash, gap, label, labelAt, labelDirection, and labelHtml control appearance. labelAt may be "source", "mid", "target", or a number from 0 to 1. Arrow direction is source -> target. single puts the arrow at target; double puts arrows at both ends.
-
-Use straight routes for clear direct relationships. Use orthogonal routes only when avoiding a node or following a deliberate grid lane. Use free routes for feedback, retry, error, and return loops. Do not use elbow routes for every edge. Labels are physical boxes; keep them short, use labelAt to move them into open space, and resolve every collision warning before rendering.
-
-Images and icons are optional. Do not add them unless the user explicitly requests images, logos, icons, thumbnails, or an icon is a stated requirement. If requested, use a stable HTTPS SVG or PNG imageUrl and retain a readable text label.
-
-layout: "auto" provides a deterministic lightweight DAG layout. Use layoutHints.rankDirection "LR" or "TB", optional clusterBy data key, and optional edgePriority. Manual coordinates remain the override when layout is "manual".
-
-Output options: format is png, jpg, svg, or json; mode is render or validate; strict defaults to true and blocks inaccurate output when warnings exist; filePath accepts a simple filename matching the output format on the local server only (hosted servers return the inline artifact); png_bytes: "base64" includes PNG bytes in the tool result.`;
+The schema defines fields, limits, handles, and arrow semantics. Output, layout, incremental operation, and file options are defined by the generate_architecture_diagram input schema.`;
 
 const inputSchema = z.object({
   diagram: z.union([
@@ -309,8 +197,6 @@ const supportedEdgeDataFields = new Set([
   "labelFontSize",
   "labelFontWeight",
 ]);
-const sourceHandles = new Set(["top", "bottom", "left", "right"]);
-const targetHandles = new Set(["bottom-target", "left-target", "right-target"]);
 
 const numberValue = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -404,7 +290,7 @@ function normalizeDiagram(value: unknown): Diagram {
         path: issue.path.length ? issue.path.map(String).join(".") : "diagram",
         message: issue.message,
         repair:
-          "Read archboard://skill, provide the required field with the documented type, and fix the reported path.",
+          "Read archboard://schema, provide the required field with the documented type, and fix the reported path.",
       })),
     );
   }
@@ -1081,7 +967,7 @@ export async function renderArchitectureDiagram(
           path: issue.path.length ? issue.path.map(String).join(".") : "input",
           message: issue.message,
           repair:
-            "Provide valid tool arguments, read archboard://skill for the diagram contract, and fix the reported path.",
+            "Provide valid tool arguments, read archboard://schema for the diagram contract, and fix the reported path.",
         })),
       );
     }
@@ -1196,7 +1082,7 @@ export async function renderArchitectureDiagram(
             valid: false,
             message: error.message,
             issues: error.issues,
-            repair: "Read archboard://skill, repair the diagram contract, and retry.",
+            repair: "Read archboard://schema, repair the diagram contract, and retry.",
           }),
         ],
       };
@@ -1246,19 +1132,10 @@ function jsonText(value: Metadata) {
   return { type: "text" as const, text: JSON.stringify(value, null, 2) };
 }
 
+export { loadDiagramContract } from "../src/lib/diagramContract.js";
+
 export async function loadCanonicalSkill(): Promise<string> {
-  const skillFileCandidates = [resolve(import.meta.dirname, "..", "SKILL.md")];
-  const failures: Array<string> = [];
-  for (const filename of skillFileCandidates) {
-    try {
-      return await readFile(filename, "utf8");
-    } catch (error) {
-      failures.push(`${filename}: ${isError(error) ? error.message : "read failed"}`);
-    }
-  }
-  throw new Error(
-    `MCP resource archboard://skill is unavailable: canonical SKILL.md could not be loaded. ${failures.join("; ")}`,
-  );
+  return generatedDiagramSkill();
 }
 
 async function loadDiagramApp(): Promise<string> {
@@ -1286,8 +1163,8 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
       "archboard-skill",
       "archboard://skill",
       {
-        title: "Canonical Archboard SKILL.md",
-        description: "The authoritative Archboard diagram-generation contract. Read this before generating a diagram.",
+        title: "Generated Archboard diagram contract",
+        description: "Generated compatibility view of archboard://schema.",
         mimeType: "text/markdown",
       },
       async (uri) => {
@@ -1299,13 +1176,34 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
       "read_archboard_skill",
       {
         title: "Read Archboard skill",
-        description:
-          "Required first step before generating a diagram when the client cannot call resources/read. Returns the complete authoritative SKILL.md contract. Do not call generate_architecture_diagram before reading this tool result.",
+        description: "Returns a generated compatibility view of the diagram JSON Schema.",
         inputSchema: z.object({}),
       },
       async () => ({
         content: [{ type: "text", text: await loadCanonicalSkill() }],
       }),
+    );
+    server.registerResource(
+      "archboard-diagram-schema",
+      "archboard://schema",
+      {
+        title: "Archboard diagram JSON Schema",
+        description: "Machine-readable renderer input contract, handle IDs, and arrow semantics.",
+        mimeType: "application/schema+json",
+      },
+      (uri) => ({
+        contents: [{ uri: uri.href, mimeType: "application/schema+json", text: loadDiagramContract() }],
+      }),
+    );
+    server.registerTool(
+      "read_archboard_schema",
+      {
+        title: "Read Archboard diagram schema",
+        description:
+          "Required first step before generating a diagram when the client cannot call resources/read. Returns the machine-readable renderer input contract and handle semantics.",
+        inputSchema: z.object({}),
+      },
+      async () => ({ content: [{ type: "text", text: loadDiagramContract() }] }),
     );
     registerAppResource(
       server,
@@ -1324,7 +1222,7 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
       "generate_architecture_diagram",
       {
         description:
-          "FIRST read the archboard://skill resource. If resources/read is unavailable, FIRST call read_archboard_skill instead. Do not call this tool until one of those reads succeeds. The complete, authoritative SKILL.md contract must be followed exactly, including source/target handles, semantic source-to-target direction, marker behavior, and route geometry. Then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns a repair report instead of an inaccurate image when nodes, labels, or routes overlap. Supports geometry, filePath, png_bytes: base64, labelAt, operations, and layout: auto.",
+          "FIRST read archboard://schema. If resources/read is unavailable, FIRST call read_archboard_schema instead. Do not call this tool until one of those reads succeeds. Follow the machine-readable contract, then validate, auto-layout, render, or incrementally edit an Archboard diagram. Strict validation is enabled by default and returns repair warnings instead of an inaccurate image.",
         inputSchema,
         _meta: {
           ui: { resourceUri: MCP_APP_RESOURCE_URI },

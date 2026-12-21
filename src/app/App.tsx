@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button";
 import { useAppAuth } from "../features/auth/useAppAuth";
 import type { Project } from "../features/diagram/types";
 import { BrandMark } from "../features/projects/BrandMark";
+import type { ProjectSaveOptions } from "../features/projects/latestProjectSave";
 import { listRemoteProjects, saveRemoteProject } from "../features/projects/project-api";
 import {
   clearLegacySharedProjectStorage,
@@ -71,7 +72,6 @@ const routeLoadingFallback = (
     <span>Loading…</span>
   </div>
 );
-const PRESENTATION_PROJECT_LOAD_TIMEOUT_MS = 12_000;
 const trialProjectReturnTo = `/project/${TRIAL_PROJECT_ID}?trial=1`;
 function App() {
   const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
@@ -171,14 +171,15 @@ function App() {
     void signOut();
   }, [signOut, user?.id]);
   const syncProjectToRemote = useCallback(
-    async (project: Project) => {
+    async (project: Project, signal: AbortSignal, options: ProjectSaveOptions) => {
       if (!user && !isDev) {
         return;
       }
-      await saveRemoteProject(getAccessToken, {
-        ...compressProject(project),
-        workspaceId: readWorkspaces().membership[project.id] ?? null,
-      });
+      await saveRemoteProject(
+        getAccessToken,
+        { ...compressProject(project), workspaceId: readWorkspaces().membership[project.id] ?? null },
+        { signal, ...options },
+      );
     },
     [getAccessToken, user, isDev],
   );
@@ -250,20 +251,10 @@ function App() {
       return;
     }
     let cancelled = false;
-    const deadline = <T,>(promise: Promise<T>, timeoutMs = 12_000) =>
-      Promise.race([
-        promise,
-        new Promise<T>((_, reject) => {
-          window.setTimeout(() => reject(new Error("Project sync timed out.")), timeoutMs);
-        }),
-      ]);
+    const controller = new AbortController();
     void (async () => {
       try {
-        const token = await getAccessToken();
-        if (!token) {
-          throw new Error("Authentication required: no WorkOS access token.");
-        }
-        const remote = await deadline(listRemoteProjects(getAccessToken));
+        const remote = await listRemoteProjects(getAccessToken, { signal: controller.signal });
         if (cancelled) {
           return;
         }
@@ -285,6 +276,7 @@ function App() {
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [isLoading, user, isDev, getAccessToken]);
   useEffect(() => {
@@ -321,14 +313,8 @@ function App() {
     }
 
     let cancelled = false;
-    let timeout: number | undefined;
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeout = window.setTimeout(
-        () => reject(new Error("Loading this project took too long. Check your connection and try again.")),
-        PRESENTATION_PROJECT_LOAD_TIMEOUT_MS,
-      );
-    });
-    void Promise.race([listRemoteProjects(getAccessToken), timeoutPromise])
+    const controller = new AbortController();
+    void listRemoteProjects(getAccessToken, { signal: controller.signal })
       .then((remote) => {
         if (cancelled) {
           return;
@@ -348,17 +334,10 @@ function App() {
             message: error instanceof Error ? error.message : "Could not load this project.",
           });
         }
-      })
-      .finally(() => {
-        if (timeout !== undefined) {
-          window.clearTimeout(timeout);
-        }
       });
     return () => {
       cancelled = true;
-      if (timeout !== undefined) {
-        window.clearTimeout(timeout);
-      }
+      controller.abort();
     };
   }, [
     presentationId,

@@ -1,3 +1,4 @@
+import { Effect, Fiber } from "effect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
@@ -8,6 +9,9 @@ import { assistantContentParts, assistantTextParts, defaultAssistantModel } from
 import { ASSISTANT_DISABLED_MESSAGE, ASSISTANT_OPERATIONS_ENABLED } from "./assistant.constants";
 import type { ChatAttachment, ChatMessage, ChatPart } from "./AssistantChat";
 import { loadAssistantModule } from "./assistantLoader";
+import { assistantModelSelection } from "./assistantModels";
+import { readActiveSkill, resolveAssistantSkill } from "./assistantSkills";
+import type { ActiveAssistantSkill } from "./assistantSkills";
 
 const assistantMessageSchema = z.object({
   role: z.string(),
@@ -26,48 +30,6 @@ type AssistantControllerOptions = {
   dispatch: AssistantDispatch;
 };
 
-export type ActiveAssistantSkill = {
-  id: string;
-  name: string;
-  source: "system" | "mine";
-  content?: string;
-  href?: string;
-};
-
-function isActiveAssistantSkill(value: unknown): value is ActiveAssistantSkill {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  if (!("id" in value) || typeof value.id !== "string") {
-    return false;
-  }
-  if (!("name" in value) || typeof value.name !== "string") {
-    return false;
-  }
-  if (!("source" in value) || (value.source !== "system" && value.source !== "mine")) {
-    return false;
-  }
-  return (
-    (!("content" in value) || typeof value.content === "string") &&
-    (!("href" in value) || typeof value.href === "string")
-  );
-}
-
-function readActiveSkill(projectId: string): ActiveAssistantSkill {
-  const fallback: ActiveAssistantSkill = {
-    id: "system:0.0.1v",
-    name: "Diagram generation (Stable)",
-    source: "system",
-    href: "/skills/archboard-diagram-0.0.1v.md",
-  };
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(`archboard-assistant-skill:${projectId}`) ?? "null");
-    return isActiveAssistantSkill(stored) ? stored : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function useAssistantChat({ projectId, projectName, dispatch }: AssistantControllerOptions) {
   const [chatMessages, setChatMessages] = useState<Array<ChatMessage>>([]);
   const [chatAttachments, setChatAttachments] = useState<Array<ChatAttachment>>([]);
@@ -78,13 +40,22 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
   const [activeSkill, setActiveSkill] = useState<ActiveAssistantSkill>(() => readActiveSkill(projectId));
   const chooseSkill = useCallback(
     (skill: ActiveAssistantSkill) => {
-      setActiveSkill(skill);
-      localStorage.setItem(`archboard-assistant-skill:${projectId}`, JSON.stringify(skill));
+      const next = resolveAssistantSkill(skill);
+      setActiveSkill(next);
+      try {
+        localStorage.setItem(
+          `archboard-assistant-skill:${projectId}`,
+          JSON.stringify(next.source === "system" ? { id: next.id, name: next.name, source: next.source } : next),
+        );
+      } catch {
+        setChatError("Skill selected for this session, but browser storage could not save it.");
+      }
     },
     [projectId],
   );
   const assistantRef = useRef<{
     send(content: string, provider: AssistantProvider, modelId: string): Promise<void>;
+    setSkill(skill: ActiveAssistantSkill): void;
     spendToDate(): Promise<number>;
     reset(): Promise<void>;
     forget(): Promise<void>;
@@ -92,44 +63,49 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     close(): Promise<void>;
   } | null>(null);
   const assistantModuleRef = useRef<Awaited<ReturnType<typeof loadAssistantModule>> | null>(null);
-  const loadModelChoices = useCallback(async () => {
-    const module = assistantModuleRef.current ?? (await loadAssistantModule());
-    assistantModuleRef.current = module;
-    const provider = module.savedAssistantProvider();
-    const available =
-      provider === "openai" && module.openAIAuthMethod() === "chatgpt" && module.chatGPTConnection().connected
-        ? await module.availableChatGPTAssistantModels()
-        : module.availableAssistantModels(provider);
-    const saved = module.savedAssistantModel(provider);
-    setModelChoices(available);
-    setChatModel(available.includes(saved) ? saved : module.assistantDefaultModel(provider));
-  }, []);
-  const chooseAssistantModel = useCallback(async (modelId: string) => {
-    const module = assistantModuleRef.current ?? (await loadAssistantModule());
-    assistantModuleRef.current = module;
-    const provider = module.savedAssistantProvider();
-    const available =
-      provider === "openai" && module.openAIAuthMethod() === "chatgpt" && module.chatGPTConnection().connected
-        ? await module.availableChatGPTAssistantModels()
-        : module.availableAssistantModels(provider);
-    if (available.includes(modelId) && module.saveAssistantModel(provider, modelId)) {
-      setChatModel(modelId);
-    }
-  }, []);
+  const modelProvider = useRef<AssistantProvider | undefined>(undefined);
   useEffect(() => {
+    if (!ASSISTANT_OPERATIONS_ENABLED) {
+      return;
+    }
+    const load = assistantModelSelection(loadAssistantModule).pipe(
+      Effect.tap(({ module, provider, models, selected }) =>
+        Effect.sync(() => {
+          assistantModuleRef.current = module;
+          modelProvider.current = provider;
+          setModelChoices(models);
+          setChatModel(selected);
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => setChatError(isError(error) ? error.message : "Could not load assistant models.")),
+      ),
+    );
+    let loading = Effect.runFork(load);
     const refresh = () => {
-      void loadModelChoices().catch((error: unknown) =>
-        setChatError(isError(error) ? error.message : "Could not load assistant models."),
-      );
+      Effect.runFork(Fiber.interrupt(loading));
+      loading = Effect.runFork(load);
     };
-    refresh();
     window.addEventListener("archboard-assistant-settings-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
+      Effect.runFork(Fiber.interrupt(loading));
       window.removeEventListener("archboard-assistant-settings-changed", refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, [loadModelChoices]);
+  }, []);
+  const chooseAssistantModel = useCallback(
+    (modelId: string) => {
+      const module = assistantModuleRef.current;
+      if (!module || modelProvider.current !== module.savedAssistantProvider() || !modelChoices.includes(modelId)) {
+        return;
+      }
+      if (module.saveAssistantModel(modelProvider.current, modelId)) {
+        setChatModel(modelId);
+      }
+    },
+    [modelChoices],
+  );
   const chatRequestActive = useRef(false);
   const chatRequestEpoch = useRef(0);
   const stopAssistantRequest = useCallback((reason?: string, updateUi = true) => {
@@ -172,7 +148,6 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     try {
       const module = assistantModuleRef.current ?? (await loadAssistantModule());
       assistantModuleRef.current = module;
-      const chatProvider = module.savedAssistantProvider();
       const agent = await module.openArchboardAssistant({
         projectId,
         projectName,
@@ -326,29 +301,6 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
         },
       });
       assistantRef.current = agent;
-      const lists = module.availableAssistantModels(chatProvider);
-      const savedModel = module.savedAssistantModel(chatProvider);
-      let nextModel = lists.includes(savedModel)
-        ? savedModel
-        : lists.includes(chatModel)
-          ? chatModel
-          : module.assistantDefaultModel(chatProvider);
-      if (
-        chatProvider === "openai" &&
-        module.openAIAuthMethod() === "chatgpt" &&
-        module.chatGPTConnection().connected
-      ) {
-        try {
-          const accountModels = await module.availableChatGPTAssistantModels();
-          const [firstModel] = accountModels;
-          if (firstModel !== undefined && !accountModels.includes(nextModel)) {
-            nextModel = firstModel;
-          }
-        } catch (error) {
-          setChatError(isError(error) ? error.message : "Couldn't load models for this ChatGPT account.");
-        }
-      }
-      setChatModel(nextModel);
       return agent;
     } catch (error) {
       setChatError(isError(error) ? error.message : "The assistant could not start.");
@@ -361,103 +313,108 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
       return;
     }
     const prompt = rawText.trim();
-    if ((!prompt && includedAttachments.length === 0) || chatBusy) {
+    if ((!prompt && includedAttachments.length === 0) || chatBusy || chatRequestActive.current) {
       return;
     }
-    const settingsModule = assistantModuleRef.current ?? (await loadAssistantModule());
-    assistantModuleRef.current = settingsModule;
-    const chatProvider = settingsModule.savedAssistantProvider();
-    const availableModels = settingsModule.availableAssistantModels(chatProvider);
-    const savedModel = settingsModule.savedAssistantModel(chatProvider);
-    const selectedModel = availableModels.includes(savedModel)
-      ? savedModel
-      : settingsModule.assistantDefaultModel(chatProvider);
-    setChatModel(selectedModel);
-    const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
-    const chatGPT = settingsModule.chatGPTConnection();
-    if (usingChatGPT ? !chatGPT.connected : !settingsModule.savedAssistantKey(chatProvider).trim()) {
-      setChatError(
-        usingChatGPT
-          ? "Sign in with ChatGPT in your profile settings first."
-          : "Add an API configuration in your profile assistant settings first.",
+    const epoch = ++chatRequestEpoch.current;
+    chatRequestActive.current = true;
+    setChatBusy(true);
+    setChatError("");
+    let submitted = false;
+    try {
+      const settingsModule = assistantModuleRef.current ?? (await loadAssistantModule());
+      assistantModuleRef.current = settingsModule;
+      const { selected: selectedModel, provider: chatProvider } = await Effect.runPromise(
+        assistantModelSelection(async () => settingsModule),
       );
-      return;
-    }
-    const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
-    const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
-    if (images.length) {
-      const module = assistantModuleRef.current ?? (await loadAssistantModule());
-      if (!module.assistantModelSupportsImages(chatProvider, selectedModel)) {
+      setChatModel(selectedModel);
+      const usingChatGPT = chatProvider === "openai" && settingsModule.openAIAuthMethod() === "chatgpt";
+      const chatGPT = settingsModule.chatGPTConnection();
+      if (usingChatGPT ? !chatGPT.connected : !settingsModule.savedAssistantKey(chatProvider).trim()) {
         setChatError(
-          `${selectedModel} does not accept image attachments. Choose a vision-capable model or remove the image.`,
+          usingChatGPT
+            ? "Sign in with ChatGPT in your profile settings first."
+            : "Add an API configuration in your profile assistant settings first.",
         );
         return;
       }
-    }
-    const attachedText = textFiles
-      .map(
-        (attachment) => `\n[Attached file: ${attachment.name}]\n${attachment.textContent ?? ""}\n[End attached file]`,
-      )
-      .join("\n");
-    const skillContent =
-      activeSkill.content ??
-      (activeSkill.href ? await fetch(activeSkill.href).then((response) => (response.ok ? response.text() : "")) : "");
-    const requestText = `[Active Archboard skill: ${activeSkill.name}]\nFollow this skill throughout the response and tool use:\n${skillContent}\n[End active skill]\n\n${prompt || (images.length ? "Please inspect the attached image." : "Please review the attached files.")}${attachedText}`;
-    const requestContent = images.length
-      ? [
-          { type: "text" as const, text: requestText },
-          ...images.map((attachment) => ({
-            type: "image" as const,
-            data: attachment.dataUrl.split(",")[1] ?? "",
-            mimeType: attachment.mimeType,
-          })),
-        ]
-      : requestText;
-    const messageParts: Array<ChatPart> = [
-      ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
-      ...includedAttachments.map((attachment): ChatPart =>
-        attachment.mimeType.startsWith("image/")
-          ? {
-              type: "image",
+      const textFiles = includedAttachments.filter((attachment) => attachment.textContent !== undefined);
+      const images = includedAttachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
+      if (images.length) {
+        const module = assistantModuleRef.current ?? (await loadAssistantModule());
+        if (!module.assistantModelSupportsImages(chatProvider, selectedModel)) {
+          setChatError(
+            `${selectedModel} does not accept image attachments. Choose a vision-capable model or remove the image.`,
+          );
+          return;
+        }
+      }
+      const attachedText = textFiles
+        .map(
+          (attachment) => `\n[Attached file: ${attachment.name}]\n${attachment.textContent ?? ""}\n[End attached file]`,
+        )
+        .join("\n");
+      const requestText = `${prompt || (images.length ? "Please inspect the attached image." : "Please review the attached files.")}${attachedText}`;
+      const requestContent = images.length
+        ? [
+            { type: "text" as const, text: requestText },
+            ...images.map((attachment) => ({
+              type: "image" as const,
               data: attachment.dataUrl.split(",")[1] ?? "",
               mimeType: attachment.mimeType,
-              alt: attachment.name,
-            }
-          : {
-              type: "file",
-              name: attachment.name,
-              mimeType: attachment.mimeType,
-              size: attachment.size,
-              dataUrl: attachment.dataUrl,
-            },
-      ),
-    ];
-    const epoch = ++chatRequestEpoch.current;
-    chatRequestActive.current = true;
-    setChatMessages((items) => [...items, { id: `pending-${crypto.randomUUID()}`, role: "user", parts: messageParts }]);
-    setChatAttachments([]);
-    setChatError("");
-    setChatBusy(true);
-    try {
+            })),
+          ]
+        : requestText;
+      const messageParts: Array<ChatPart> = [
+        ...(prompt ? [{ type: "text" as const, text: prompt }] : []),
+        ...includedAttachments.map((attachment): ChatPart =>
+          attachment.mimeType.startsWith("image/")
+            ? {
+                type: "image",
+                data: attachment.dataUrl.split(",")[1] ?? "",
+                mimeType: attachment.mimeType,
+                alt: attachment.name,
+              }
+            : {
+                type: "file",
+                name: attachment.name,
+                mimeType: attachment.mimeType,
+                size: attachment.size,
+                dataUrl: attachment.dataUrl,
+              },
+        ),
+      ];
+      if (epoch !== chatRequestEpoch.current) {
+        return;
+      }
+      submitted = true;
+      setChatMessages((items) => [
+        ...items,
+        { id: `pending-${crypto.randomUUID()}`, role: "user", parts: messageParts },
+      ]);
+      setChatAttachments([]);
       const agent = await initializeAssistant();
       if (epoch !== chatRequestEpoch.current) {
         return;
       }
+      agent.setSkill(resolveAssistantSkill(activeSkill));
       await agent.send(requestContent, chatProvider, selectedModel);
     } catch (error) {
       if (epoch === chatRequestEpoch.current) {
         setChatError(isError(error) ? error.message : "The request failed.");
-        setChatMessages((items) =>
-          items.map((item, index) =>
-            index === items.length - 1 && item.role === "user"
-              ? {
-                  ...item,
-                  status:
-                    "The request did not complete. Your prompt remains visible; retry it after addressing the error.",
-                }
-              : item,
-          ),
-        );
+        if (submitted) {
+          setChatMessages((items) =>
+            items.map((item, index) =>
+              index === items.length - 1 && item.role === "user"
+                ? {
+                    ...item,
+                    status:
+                      "The request did not complete. Your prompt remains visible; retry it after addressing the error.",
+                  }
+                : item,
+            ),
+          );
+        }
       }
     } finally {
       if (epoch === chatRequestEpoch.current) {
