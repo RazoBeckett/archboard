@@ -73,6 +73,7 @@ import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
+import { connectionPointCount } from "../diagram/dataSchemas";
 const AssistantPanel = lazy(() => import("../assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 import { useAssistantChat } from "../assistant/useAssistantChat";
 import { useAssistantPopupControls } from "../assistant/useAssistantPopupControls";
@@ -83,7 +84,6 @@ import {
   absoluteNodePosition,
   baseData,
   collectDescendantNodeIds,
-  connectionPointCount,
   normalizeDiagramEdges,
   normalizeDiagramNodes,
   normalizeDiamondNode,

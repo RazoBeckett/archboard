@@ -45,7 +45,7 @@ type DiagramEdge = {
   data: Metadata;
 };
 type Diagram = { nodes: Array<DiagramNode>; edges: Array<DiagramEdge> };
-type NodeKind = "rectangle" | "rounded" | "ellipse" | "diamond" | "text" | "image" | "container";
+type NodeKind = z.infer<typeof diagramNodeSchema>["data"]["kind"];
 type Marker = { type: string; color?: string | undefined; width?: number | undefined; height?: number | undefined };
 type Warning = { code: string; path: string; message: string };
 type Point = { x: number; y: number; side?: string | undefined };

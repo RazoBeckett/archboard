@@ -1,8 +1,8 @@
 import { applyPatch, deepClone } from "fast-json-patch";
 import { z } from "zod";
 
-import type { Metadata } from "../../lib/validation";
-import { isError, metadataSchema } from "../../lib/validation";
+import { isRecord, isError, metadataSchema } from "../../lib/validation";
+import { connectionPointCount, shapeKinds } from "./dataSchemas";
 
 export const pointSchema = z.object({ x: z.number(), y: z.number() });
 export type DiagramPoint = z.infer<typeof pointSchema>;
@@ -53,21 +53,8 @@ const patchSchema = z.array(
   ]),
 );
 
-const shapeKinds = [
-  "rectangle",
-  "rounded",
-  "ellipse",
-  "diamond",
-  "text",
-  "image",
-  "container",
-  "line",
-  "freehand",
-] as const;
 const transientFields = ["measured", "selected", "dragging"];
 
-const isRecord = (value: unknown): value is Metadata =>
-  Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isPoint = (value: unknown): value is DiagramPoint => isRecord(value) && isNumber(value.x) && isNumber(value.y);
 const nodeSize = (node: DiagramNode) => ({
@@ -100,7 +87,7 @@ function connectionPointIds(kind: unknown, value: unknown): Array<string> {
   if (kind === "line" || kind === "text" || kind === "freehand") {
     return [];
   }
-  const count = value === 4 || value === 8 || value === 12 || value === 16 ? value : 4;
+  const count = connectionPointCount(value);
   if (kind === "ellipse" || kind === "diamond") {
     return Array.from({ length: count }, (_, index) => {
       const cardinal =

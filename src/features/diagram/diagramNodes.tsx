@@ -19,9 +19,9 @@ import { Textarea } from "../../components/ui/Textarea";
 import { isDomNode } from "../../lib/dom";
 import { useDiagram } from "../projects/projectStorage";
 import { renderedColor, useRenderedTheme } from "../themes/renderedColors";
+import { connectionPointCount } from "./dataSchemas";
 import {
   absoluteNodePosition,
-  connectionPointCount,
   connectionPointStyle,
   connectionPointsFor,
   IMAGE_UPLOAD_PLACEHOLDER_URL,

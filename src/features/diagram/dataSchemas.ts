@@ -19,6 +19,12 @@ export const labelShapeSchema = z.union([
 ]);
 export const imageFitSchema = z.union([z.literal("cover"), z.literal("contain"), z.literal("fill")]);
 export const connectionPointCountSchema = z.union([z.literal(4), z.literal(8), z.literal(12), z.literal(16)]);
+export const shapeKinds = shapeKindSchema.options.map((kind) => kind.value);
+export const connectionPointOptions = connectionPointCountSchema.options.map((count) => count.value);
+export function connectionPointCount(value: unknown) {
+  return connectionPointOptions.find((option) => option === value) ?? 4;
+}
+
 export const nodeDataSchema = z.looseObject({
   kind: shapeKindSchema,
   label: z.string(),
@@ -51,7 +57,7 @@ export const nodeDataSchema = z.looseObject({
   imagePosition: z
     .union([z.literal("left"), z.literal("right"), z.literal("top"), z.literal("bottom"), z.literal("center")])
     .optional(),
-  imageFit: z.union([z.literal("cover"), z.literal("contain"), z.literal("fill")]).optional(),
+  imageFit: imageFitSchema.optional(),
   imageSize: z.number().optional(),
   imageOpacity: z.number().optional(),
   imageRadius: z.number().optional(),
