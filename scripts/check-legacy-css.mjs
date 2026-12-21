@@ -1,28 +1,23 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const legacyStylesheet = "src/styles/styles.css";
 const base = resolveBase();
-const diff = git(["diff", "--unified=0", "--no-color", base, "--", legacyStylesheet]);
-
+// A diff can report additions when many rules with identical declarations are deleted.
+// A deletion-only edit preserves the order of all surviving nonblank lines.
+const original = git(["show", `${base}:${legacyStylesheet}`]).split(/\r?\n/);
+const current = readFileSync(legacyStylesheet, "utf8").split(/\r?\n/);
 const violations = [];
-let newLine = 0;
-for (const line of diff.split("\n")) {
-  const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-  if (hunk) {
-    newLine = Number(hunk[1]);
+let cursor = 0;
+for (const [index, line] of current.entries()) {
+  if (!line.trim()) {
     continue;
   }
-  if (line.startsWith("+++") || line.startsWith("---")) {
-    continue;
-  }
-  if (line.startsWith("+")) {
-    const content = line.slice(1);
-    if (content.trim()) {
-      violations.push(`${legacyStylesheet}:${newLine}: ${content.trim()}`);
-    }
-    newLine += 1;
-  } else if (line.startsWith(" ")) {
-    newLine += 1;
+  const match = original.indexOf(line, cursor);
+  if (match < 0) {
+    violations.push(`${legacyStylesheet}:${index + 1}: ${line.trim()}`);
+  } else {
+    cursor = match + 1;
   }
 }
 
