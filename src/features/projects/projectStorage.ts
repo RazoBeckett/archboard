@@ -3,7 +3,6 @@ import md5 from "md5";
 import { z } from "zod";
 import { create } from "zustand";
 
-import type { Metadata } from "../../lib/validation";
 import { isRecord, metadataSchema } from "../../lib/validation";
 import type { ChatPart } from "../assistant/AssistantChat";
 import { deflateCompress, deflateDecompress } from "../diagram/compression";
@@ -144,17 +143,12 @@ export function assistantTextParts(text: string): Array<ChatPart> {
   }
   return parts;
 }
-export function assistantContentParts(content: unknown): Array<Metadata> {
-  if (Array.isArray(content)) {
-    return content.filter((part): part is Metadata => Boolean(part && typeof part === "object"));
-  }
-  return isRecord(content) ? [content] : [];
-}
 export const inspectorScrollKey = "archboard-inspector-scroll";
-export type InspectorTab = "text" | "appearance" | "themes" | "connector";
-const inspectorTabValues: Array<InspectorTab> = ["text", "appearance", "themes", "connector"];
+const inspectorTabSchema = z.enum(["text", "appearance", "themes", "connector"]);
+export type InspectorTab = z.infer<typeof inspectorTabSchema>;
+const inspectorTabValues = inspectorTabSchema.options;
 function isInspectorTab(value: unknown): value is InspectorTab {
-  return value === "text" || value === "appearance" || value === "themes" || value === "connector";
+  return inspectorTabSchema.safeParse(value).success;
 }
 export function readInspectorTab(): InspectorTab {
   try {
@@ -197,57 +191,36 @@ export function writeInspectorScrollPositions(positions: InspectorScrollPosition
     /* Ignore unavailable storage. */
   }
 }
-export function hasSummaryMetadata(value: Metadata): boolean {
-  return (
-    typeof value.id === "string" &&
-    typeof value.name === "string" &&
-    typeof value.createdAt === "number" &&
-    typeof value.updatedAt === "number" &&
-    typeof value.nodeCount === "number"
-  );
+// Historical storage checks accept every JS number, including overflowed JSON exponents.
+const storedNumber = z.custom<number>((value) => typeof value === "number");
+const projectHeader = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: storedNumber,
+  updatedAt: storedNumber,
+});
+const summaryHeader = projectHeader.extend({ nodeCount: storedNumber });
+const deflateSummary = summaryHeader.extend({
+  compression: z.object({ codec: z.literal("deflate"), data: z.string(), originalSize: storedNumber }),
+});
+const huffmanSummary = summaryHeader.extend({
+  huffman: z.object({ tree: z.string(), data: z.string(), bitLength: storedNumber, originalSize: storedNumber }),
+});
+const storedSnapshot = projectHeader.extend({
+  nodes: z.custom<Array<unknown>>(Array.isArray),
+  edges: z.custom<Array<unknown>>(Array.isArray),
+});
+
+// Keep the historical shallow checks and original objects. Stored presentation flags
+// and snapshot contents are trusted for compatibility, including on active restore.
+function hasDeflateSummary(value: unknown): value is ProjectSummary {
+  return deflateSummary.safeParse(value).success;
 }
-export function isProjectSummary(value: unknown): value is ProjectSummary {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const project = value;
-  const compression = project.compression;
-  return (
-    hasSummaryMetadata(project) &&
-    isRecord(compression) &&
-    compression.codec === "deflate" &&
-    typeof compression.data === "string" &&
-    typeof compression.originalSize === "number"
-  );
+function hasHuffmanSummary(value: unknown): value is LegacyProjectSummary {
+  return huffmanSummary.safeParse(value).success;
 }
-export function isLegacyProjectSummary(value: unknown): value is LegacyProjectSummary {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const project = value;
-  const huffman = project.huffman;
-  return (
-    hasSummaryMetadata(project) &&
-    isRecord(huffman) &&
-    typeof huffman.tree === "string" &&
-    typeof huffman.data === "string" &&
-    typeof huffman.bitLength === "number" &&
-    typeof huffman.originalSize === "number"
-  );
-}
-export function isLegacyProject(value: unknown): value is Project {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const project = value;
-  return (
-    typeof project.id === "string" &&
-    typeof project.name === "string" &&
-    typeof project.createdAt === "number" &&
-    typeof project.updatedAt === "number" &&
-    Array.isArray(project.nodes) &&
-    Array.isArray(project.edges)
-  );
+function hasStoredSnapshot(value: unknown): value is Project {
+  return storedSnapshot.safeParse(value).success;
 }
 export function compressProject(project: Project): ProjectSummary {
   const result: ProjectSummary = {
@@ -317,16 +290,17 @@ export function readProjectSummaries(createDefault = false): Array<ProjectSummar
   if (Array.isArray(saved)) {
     const summaries: Array<ProjectSummary> = [];
     let changed = false;
-    for (const item of saved) {
-      if (isProjectSummary(item)) {
+    const records: ReadonlyArray<unknown> = saved;
+    for (const item of records) {
+      if (hasDeflateSummary(item)) {
         summaries.push(item);
-      } else if (isLegacyProjectSummary(item)) {
+      } else if (hasHuffmanSummary(item)) {
         const migrated = migrateLegacySummary(item);
         if (migrated) {
           summaries.push(migrated);
         }
         changed = true;
-      } else if (isLegacyProject(item)) {
+      } else if (hasStoredSnapshot(item)) {
         summaries.push(compressProject(item));
         changed = true;
       } else {
@@ -359,7 +333,7 @@ export function readProjectSummaries(createDefault = false): Array<ProjectSummar
 export function readActiveProject(): ActiveProjectRecord | null {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(scopedStorageKey(activeProjectKey)) || "null");
-    if (isRecord(saved) && isLegacyProject(saved.project) && typeof saved.savedAt === "number") {
+    if (isRecord(saved) && hasStoredSnapshot(saved.project) && typeof saved.savedAt === "number") {
       return { project: saved.project, savedAt: saved.savedAt };
     }
   } catch {
@@ -573,12 +547,9 @@ export function deleteProjectRecords(ids: Array<string>) {
   );
   writeWorkspaces({ ...workspaces, membership });
 }
-export function isWorkspaceFolder(value: unknown): value is WorkspaceFolder {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const folder = value;
-  return typeof folder.id === "string" && typeof folder.name === "string" && typeof folder.createdAt === "number";
+const workspaceFolderSchema = projectHeader.pick({ id: true, name: true, createdAt: true });
+function isWorkspaceFolder(value: unknown): value is WorkspaceFolder {
+  return workspaceFolderSchema.safeParse(value).success;
 }
 export function readWorkspaces(): WorkspaceState {
   let saved: unknown;
