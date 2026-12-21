@@ -3218,6 +3218,193 @@ h2 {
     14px / 1.6 "Google Sans",
     sans-serif;
 }
+.diagram-code-editor,
+.content-expand-code-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  overflow: auto;
+  color: #244650;
+  background: #f8fbfb;
+  outline: 0;
+  white-space: pre;
+  tab-size: 2;
+  font:
+    13px / 1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.content-expand-code-editor {
+  padding: 18px 22px;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diagram-code-editor[aria-readonly="true"] {
+  cursor: default;
+}
+.diagram-code-editor.is-dark,
+.content-expand-code-editor.is-dark {
+  color: #d6e6e9;
+  background: #171d20;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode,
+.content-expand-code-editor:not(.is-dark) .ryuseicode {
+  color: #244650;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__view,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__view {
+  background: #f8fbfb;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__gutter,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__gutter {
+  background: #eef5f6;
+  border-right-color: #d2e0e2;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__gutter__row.is-active,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__gutter__row.is-active {
+  background: #e4f2f3;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__gutter__number,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__gutter__number {
+  color: #789097;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__gutter__row.is-active .ryuseicode__gutter__number,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__gutter__row.is-active .ryuseicode__gutter__number {
+  color: #244650;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__caret,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__caret {
+  border-left-color: #176b7d;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode ::selection,
+.content-expand-code-editor:not(.is-dark) .ryuseicode ::selection {
+  background: #c8e9ed;
+}
+.diagram-code-editor:not(.is-dark) .ryuseicode__markers--selection .ryuseicode__marker,
+.content-expand-code-editor:not(.is-dark) .ryuseicode__markers--selection .ryuseicode__marker {
+  background: #c8e2e6;
+}
+.diagram-code-editor:not(.is-dark) .rc__keyword,
+.diagram-code-editor:not(.is-dark) .rc__tag,
+.content-expand-code-editor:not(.is-dark) .rc__keyword,
+.content-expand-code-editor:not(.is-dark) .rc__tag {
+  color: #176b7d;
+}
+.diagram-code-editor:not(.is-dark) .rc__attr,
+.diagram-code-editor:not(.is-dark) .rc__prop,
+.diagram-code-editor:not(.is-dark) .rc__variable,
+.diagram-code-editor:not(.is-dark) .rc__operator,
+.content-expand-code-editor:not(.is-dark) .rc__attr,
+.content-expand-code-editor:not(.is-dark) .rc__prop,
+.content-expand-code-editor:not(.is-dark) .rc__variable,
+.content-expand-code-editor:not(.is-dark) .rc__operator {
+  color: #287d91;
+}
+.diagram-code-editor:not(.is-dark) .rc__string,
+.diagram-code-editor:not(.is-dark) .rc__value,
+.diagram-code-editor:not(.is-dark) .rc__regexp,
+.content-expand-code-editor:not(.is-dark) .rc__string,
+.content-expand-code-editor:not(.is-dark) .rc__value,
+.content-expand-code-editor:not(.is-dark) .rc__regexp {
+  color: #607d2a;
+}
+.diagram-code-editor:not(.is-dark) .rc__number,
+.diagram-code-editor:not(.is-dark) .rc__boolean,
+.diagram-code-editor:not(.is-dark) .rc__constant,
+.content-expand-code-editor:not(.is-dark) .rc__number,
+.content-expand-code-editor:not(.is-dark) .rc__boolean,
+.content-expand-code-editor:not(.is-dark) .rc__constant {
+  color: #a34e59;
+}
+.diagram-code-editor:not(.is-dark) .rc__comment,
+.diagram-code-editor:not(.is-dark) .rc__cdata,
+.diagram-code-editor:not(.is-dark) .rc__prolog,
+.content-expand-code-editor:not(.is-dark) .rc__comment,
+.content-expand-code-editor:not(.is-dark) .rc__cdata,
+.content-expand-code-editor:not(.is-dark) .rc__prolog {
+  color: #789097;
+}
+.diagram-code-editor.is-dark .ryuseicode,
+.content-expand-code-editor.is-dark .ryuseicode {
+  color: #d6e6e9;
+}
+.diagram-code-editor.is-dark .ryuseicode__view,
+.content-expand-code-editor.is-dark .ryuseicode__view {
+  background: #171d20;
+}
+.diagram-code-editor.is-dark .ryuseicode__gutter,
+.content-expand-code-editor.is-dark .ryuseicode__gutter {
+  background: #202a2e;
+  border-right-color: #33474c;
+}
+.diagram-code-editor.is-dark .ryuseicode__gutter__row.is-active,
+.content-expand-code-editor.is-dark .ryuseicode__gutter__row.is-active {
+  background: #263439;
+}
+.diagram-code-editor.is-dark .ryuseicode__gutter__number,
+.content-expand-code-editor.is-dark .ryuseicode__gutter__number {
+  color: #90a8ad;
+}
+.diagram-code-editor.is-dark .ryuseicode__gutter__row.is-active .ryuseicode__gutter__number,
+.content-expand-code-editor.is-dark .ryuseicode__gutter__row.is-active .ryuseicode__gutter__number {
+  color: #d6e6e9;
+}
+.diagram-code-editor.is-dark .ryuseicode__caret,
+.content-expand-code-editor.is-dark .ryuseicode__caret {
+  border-left-color: #74c0ca;
+}
+.diagram-code-editor.is-dark .ryuseicode ::selection,
+.content-expand-code-editor.is-dark .ryuseicode ::selection {
+  background: #35535a;
+}
+.diagram-code-editor.is-dark .ryuseicode__markers--selection .ryuseicode__marker,
+.content-expand-code-editor.is-dark .ryuseicode__markers--selection .ryuseicode__marker {
+  background: #35535a;
+}
+.diagram-code-editor.is-dark .rc__keyword,
+.diagram-code-editor.is-dark .rc__tag,
+.content-expand-code-editor.is-dark .rc__keyword,
+.content-expand-code-editor.is-dark .rc__tag {
+  color: #75c7dc;
+}
+.diagram-code-editor.is-dark .rc__attr,
+.diagram-code-editor.is-dark .rc__prop,
+.diagram-code-editor.is-dark .rc__variable,
+.diagram-code-editor.is-dark .rc__operator,
+.content-expand-code-editor.is-dark .rc__attr,
+.content-expand-code-editor.is-dark .rc__prop,
+.content-expand-code-editor.is-dark .rc__variable,
+.content-expand-code-editor.is-dark .rc__operator {
+  color: #8bb9ef;
+}
+.diagram-code-editor.is-dark .rc__string,
+.diagram-code-editor.is-dark .rc__value,
+.diagram-code-editor.is-dark .rc__regexp,
+.content-expand-code-editor.is-dark .rc__string,
+.content-expand-code-editor.is-dark .rc__value,
+.content-expand-code-editor.is-dark .rc__regexp {
+  color: #c4d979;
+}
+.diagram-code-editor.is-dark .rc__number,
+.diagram-code-editor.is-dark .rc__boolean,
+.diagram-code-editor.is-dark .rc__constant,
+.content-expand-code-editor.is-dark .rc__number,
+.content-expand-code-editor.is-dark .rc__boolean,
+.content-expand-code-editor.is-dark .rc__constant {
+  color: #f28c94;
+}
+.diagram-code-editor.is-dark .rc__comment,
+.diagram-code-editor.is-dark .rc__cdata,
+.diagram-code-editor.is-dark .rc__prolog,
+.content-expand-code-editor.is-dark .rc__comment,
+.content-expand-code-editor.is-dark .rc__cdata,
+.content-expand-code-editor.is-dark .rc__prolog {
+  color: #90a8ad;
+}
 .assistant-popup-head .assistant-gear {
   width: 30px;
   height: 30px;
@@ -3740,6 +3927,9 @@ h2 {
 .canvas-stage.exporting .react-flow__controls,
 .canvas-stage.exporting .react-flow__minimap,
 .canvas-stage.exporting .react-flow__panel,
+.canvas-stage.exporting .canvas-navigation-controls,
+.canvas-stage.exporting .canvas-drawing-preview,
+.canvas-stage.exporting .canvas-pencil-preview,
 .canvas-stage.exporting .selection-toolbar,
 .canvas-stage.exporting .canvas-tool-palette,
 .canvas-stage.exporting .pencil-tool-popover,
@@ -6685,6 +6875,20 @@ textarea {
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.project-sync-indicator {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--button-border-color, #d7e4e6);
+  border-radius: var(--ui-radius);
+  background: var(--button-background, #fff);
+}
+.project-sync-spinning {
+  animation: project-loading-spin 1s linear infinite;
 }
 .app-shell .workspace-project-title-input {
   width: min(520px, calc(100vw - 124px));

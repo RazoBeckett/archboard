@@ -18,7 +18,8 @@ import {
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
@@ -30,6 +31,7 @@ import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { Textarea } from "../../components/ui/Textarea";
 import { isError } from "../../lib/validation";
+import { CodeEditor } from "./CodeEditor";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field } from "./InspectorField";
 export { ColorGradientPicker } from "./ColorGradientPicker";
@@ -57,8 +59,6 @@ const cleanLabel = (value?: string) =>
     .replaceAll(/<[^>]+>/g, "")
     .replaceAll(/\s+/g, " ")
     .trim();
-
-const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
 type FontWeightOption = { label: string; value: number };
 
@@ -190,32 +190,13 @@ function ExpandedContentModal({
         </header>
         <div className="content-expand-editor [min-height:0] flex-1 overflow-hidden [background:#f8fbfb]">
           {html ? (
-            <Suspense
-              fallback={
-                <div className="content-expand-loading grid [height:100%] [place-items:center] [font-size:13px] [color:#6c858c]">
-                  Loading code editor…
-                </div>
-              }
-            >
-              <MonacoEditor
-                height="100%"
-                language="html"
-                theme={renderedTheme === "dark" ? "vs-dark" : "light"}
-                value={value}
-                onChange={(nextValue) => onChange(nextValue ?? "")}
-                options={{
-                  automaticLayout: true,
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  lineNumbers: "on",
-                  glyphMargin: false,
-                  folding: true,
-                  wordWrap: "on",
-                  scrollBeyondLastLine: false,
-                  padding: { top: 14, bottom: 14 },
-                }}
-              />
-            </Suspense>
+            <CodeEditor
+              className={`content-expand-code-editor${renderedTheme === "dark" ? " is-dark" : ""}`}
+              value={value}
+              onChange={onChange}
+              language="html"
+              ariaLabel="Expanded HTML source"
+            />
           ) : (
             <Textarea
               ref={textareaRef}
@@ -733,7 +714,7 @@ export function IconStoreModal({
       cancelled = true;
     };
   }, [visible, assetSvgs]);
-  return (
+  return createPortal(
     <div className="icon-store-backdrop fixed [inset:0] [z-index:210] grid [place-items:center] p-7 [background:rgb(18_39_46_/_38%)]">
       <section
         className="icon-store flex [max-height:min(720px,_90vh)] [width:min(820px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_22px_70px_rgb(15_48_58_/_24%)] [background:#fff] [border:1px_solid_#d7e3e5]"
@@ -829,7 +810,8 @@ export function IconStoreModal({
           </Button>
         )}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export const AppearancePanel = memo(function AppearancePanel({
