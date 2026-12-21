@@ -1,20 +1,17 @@
 import type { Edge, Node, ReactFlowInstance } from "@xyflow/react";
 import type { z } from "zod";
 
-import type { edgeDataSchema, labelShapeSchema, nodeDataSchema } from "./dataSchemas";
+import type {
+  shapeKindSchema,
+  connectionPointCountSchema,
+  edgeDataSchema,
+  labelShapeSchema,
+  nodeDataSchema,
+} from "./dataSchemas";
 import type { DiagramReference } from "./diagram";
 
-export type ShapeKind =
-  | "rectangle"
-  | "rounded"
-  | "ellipse"
-  | "diamond"
-  | "text"
-  | "image"
-  | "container"
-  | "line"
-  | "freehand";
-export type ConnectionPointCount = 4 | 8 | 12 | 16;
+export type ShapeKind = z.infer<typeof shapeKindSchema>;
+export type ConnectionPointCount = z.infer<typeof connectionPointCountSchema>;
 export type LabelShape = z.infer<typeof labelShapeSchema>;
 export type ConnectionSide = "top" | "right" | "bottom" | "left";
 export type ConnectionPoint = { id: string; side: ConnectionSide; x: number; y: number };

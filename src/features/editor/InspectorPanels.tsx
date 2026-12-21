@@ -30,19 +30,14 @@ import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { Textarea } from "../../components/ui/Textarea";
 import { isError } from "../../lib/validation";
+import { connectionPointCount, connectionPointOptions } from "../diagram/dataSchemas";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field } from "./InspectorField";
 export { ColorGradientPicker } from "./ColorGradientPicker";
 export { Field } from "./InspectorField";
 export { ThemePanel } from "./ThemePanel";
 import { layerShapeIcons } from "../diagram/diagramShapes";
-import {
-  connectionPointCount,
-  connectionPointOptions,
-  IMAGE_UPLOAD_PLACEHOLDER_URL,
-  isOption,
-  useInitialFocus,
-} from "../diagram/editorModel";
+import { IMAGE_UPLOAD_PLACEHOLDER_URL, isOption, useInitialFocus } from "../diagram/editorModel";
 import { imageUploadFromFile } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, NodeData } from "../diagram/types";

@@ -1,11 +1,6 @@
 import { z } from "zod";
 
 import { metadataSchema } from "../../lib/validation";
-export type CompressedProjectPayload = {
-  codec: "deflate";
-  data: string;
-  originalSize: number;
-};
 
 export const remoteProjectSchema = z.looseObject({
   id: z.string(),

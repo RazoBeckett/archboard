@@ -4,7 +4,7 @@ import { useCallback, useEffect } from "react";
 
 import { isDomNode, isElement } from "../../lib/dom";
 import { isRecord } from "../../lib/validation";
-import { edgeDataSchema, nodeDataSchema, shapeKindSchema } from "./dataSchemas";
+import { connectionPointCount, shapeKinds, edgeDataSchema, nodeDataSchema, shapeKindSchema } from "./dataSchemas";
 import type { DiagramReference } from "./diagram";
 import type {
   CanvasFlow,
@@ -188,18 +188,10 @@ export function isOption<T extends string>(value: string, ...options: Array<T>):
   return options.some((option) => option === value);
 }
 
-export const shapeKinds = new Set<ShapeKind>([
-  "rectangle",
-  "rounded",
-  "ellipse",
-  "diamond",
-  "text",
-  "image",
-  "container",
-  "line",
-]);
+// This older normalization path treats freehand as a rectangle.
+const legacyKinds = new Set<ShapeKind>(shapeKinds.filter((kind) => kind !== "freehand"));
 export const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
-  const kind = shapeKinds.has(node.data?.kind) ? node.data.kind : "rectangle";
+  const kind = legacyKinds.has(node.data?.kind) ? node.data.kind : "rectangle";
   const data = { ...baseData(kind), ...node.data, kind };
   if (kind !== "diamond") {
     return { ...node, type: node.type ?? "shape", data };
@@ -398,10 +390,6 @@ export const baseData = (kind: ShapeKind, label?: string): NodeData => ({
   lineLabelDirection: "horizontal",
   lineLabelHtml: false,
 });
-export const connectionPointOptions: Array<ConnectionPointCount> = [4, 8, 12, 16];
-export function connectionPointCount(value?: number): ConnectionPointCount {
-  return connectionPointOptions.find((option) => option === value) ?? 4;
-}
 function rectangleConnectionPoints(count: ConnectionPointCount): Array<ConnectionPoint> {
   const perSide = count / 4;
   const sides: Array<{ side: ConnectionSide; point: (ratio: number) => { x: number; y: number } }> = [
