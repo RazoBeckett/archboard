@@ -4,7 +4,6 @@ export const responseMetadata = Schema.Record(Schema.String, Schema.Unknown);
 
 export const PROJECT_REQUEST_TIMEOUT_MS = 12_000;
 export type GetAccessToken = (options?: { forceRefresh?: boolean }) => Promise<string | null>;
-export type ProjectRequestOptions = RequestInit & { timeoutMs?: number };
 
 export class ProjectRequestError extends Data.TaggedError("ProjectRequestError")<{
   message: string;
@@ -15,7 +14,7 @@ export class ProjectRequestError extends Data.TaggedError("ProjectRequestError")
   kind?: "network";
 }> {}
 
-function accessToken(getAccessToken: GetAccessToken, forceRefresh = false) {
+export function accessToken(getAccessToken: GetAccessToken, forceRefresh = false) {
   return Effect.tryPromise({
     try: () => getAccessToken(forceRefresh ? { forceRefresh: true } : undefined),
     catch: (cause) => new ProjectRequestError({ message: "Could not obtain an access token.", status: 401, cause }),
@@ -58,7 +57,8 @@ export function projectRequest<T>(
   schema: Schema.Decoder<T>,
   getAccessToken: GetAccessToken,
   path: string,
-  init: RequestInit = {},
+  init: Omit<RequestInit, "signal"> = {},
+  timeoutMs = PROJECT_REQUEST_TIMEOUT_MS,
 ) {
   return Effect.gen(function* () {
     const initialToken = yield* accessToken(getAccessToken).pipe(Effect.catch(() => Effect.succeed(null)));
@@ -86,38 +86,7 @@ export function projectRequest<T>(
       });
     }
     return yield* Schema.decodeUnknownEffect(schema)(payload).pipe(Effect.mapError(invalidResponse));
-  }).pipe(Effect.withSpan("project.request", { attributes: { path, method: init.method ?? "GET" } }));
-}
-
-export function timedProjectRequest<T>(
-  schema: Schema.Decoder<T>,
-  getAccessToken: GetAccessToken,
-  path: string,
-  init: RequestInit = {},
-  timeoutMs = PROJECT_REQUEST_TIMEOUT_MS,
-) {
-  return projectRequest(schema, getAccessToken, path, init).pipe(Effect.timeout(timeoutMs));
-}
-
-/** Keep Promise callers compatible while preserving typed errors and aborting timed-out fetches. */
-export async function authenticatedProjectRequest<T>(
-  schema: Schema.Decoder<T>,
-  getAccessToken: GetAccessToken,
-  path: string,
-  options: ProjectRequestOptions = {},
-): Promise<T> {
-  const { timeoutMs = PROJECT_REQUEST_TIMEOUT_MS, signal, ...init } = options;
-  const result = await Effect.runPromise(
-    timedProjectRequest(schema, getAccessToken, path, init, timeoutMs).pipe(
-      Effect.match({
-        onSuccess: (value) => ({ ok: true, value }) as const,
-        onFailure: (error) => ({ ok: false, error }) as const,
-      }),
-    ),
-    signal ? { signal } : undefined,
-  );
-  if (!result.ok) {
-    throw result.error;
-  }
-  return result.value;
+  })
+    .pipe(Effect.withSpan("project.request", { attributes: { path, method: init.method ?? "GET" } }))
+    .pipe(Effect.timeout(timeoutMs));
 }

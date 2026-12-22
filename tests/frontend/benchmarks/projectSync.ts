@@ -1,7 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { logger } from "../../../scripts/logger.mjs";
 import { initialNodes } from "../../../src/features/diagram/editorModel";
@@ -79,15 +79,16 @@ async function measure(workload: Workload) {
       active -= 1;
     }
   };
-  const save = async (snapshot: Project, signal: AbortSignal, options: ProjectSaveOptions = {}) => {
-    const start = performance.now();
-    const compressed = compressProject(snapshot);
-    compressionMs += performance.now() - start;
-    await saveRemoteProject(async () => "benchmark-token", compressed, { signal, ...options });
-    if (snapshot.updatedAt === workload.edits) {
-      latestSavedAt = performance.now();
-    }
-  };
+  const save = (snapshot: Project, options: ProjectSaveOptions = {}) =>
+    Effect.gen(function* () {
+      const start = performance.now();
+      const compressed = compressProject(snapshot);
+      compressionMs += performance.now() - start;
+      yield* saveRemoteProject(async () => "benchmark-token", compressed, options);
+      if (snapshot.updatedAt === workload.edits) {
+        latestSavedAt = performance.now();
+      }
+    });
   const worker = createLatestProjectSave(
     save,
     (error) => {
@@ -107,7 +108,7 @@ async function measure(workload: Workload) {
       lastDispatchAt = performance.now();
     }
     if (mode === "baseline") {
-      pending.push(save(snapshot, new AbortController().signal));
+      pending.push(Effect.runPromise(save(snapshot)));
     } else {
       worker.submit(snapshot);
     }

@@ -35,7 +35,6 @@ import { Radio } from "../../components/ui/Radio";
 import { Segmented } from "../../components/ui/Segmented";
 import { Text } from "../../components/ui/Text";
 import { isDomNode, isElement, isHtmlElement } from "../../lib/dom";
-import { isError, metadataSchema } from "../../lib/validation";
 import { ARCHBOARD_VERSION } from "../../version";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import { BrandMark } from "./BrandMark";
@@ -48,7 +47,7 @@ import { normalizeDiagramEdges, normalizeDiagramNodes, useInitialFocus } from ".
 import type { Project } from "../diagram/types";
 import type { ThemePreference } from "../themes/themePreference";
 import { deleteRemoteProjects, saveRemoteProject } from "./project-api";
-import { timedProjectRequest, ProjectRequestError } from "./projectRequest";
+import { projectRequest, ProjectRequestError } from "./projectRequest";
 import {
   compressProject,
   createProjectRecord,
@@ -71,6 +70,41 @@ import type { ProjectDialog, ProjectSummary, WorkspaceState } from "./types";
 
 const PROJECT_LOADING_CARD_IDS = ["first", "second", "third"] as const;
 
+const importedDiagram = Schema.Struct({
+  nodes: Schema.mutable(Schema.Array(Schema.Unknown)),
+  edges: Schema.mutable(Schema.Array(Schema.Unknown)),
+});
+function invalidImport(cause: unknown) {
+  return new ProjectRequestError({ message: cause instanceof Error ? cause.message : "invalid JSON", cause });
+}
+function readProjectImport(file: File, index: number) {
+  return Effect.gen(function* () {
+    const text = yield* Effect.tryPromise({ try: () => file.text(), catch: invalidImport }).pipe(
+      Effect.withSpan("project.readImport"),
+    );
+    return yield* Effect.try({
+      try: () => {
+        const parsed = Schema.decodeUnknownSync(importedDiagram)(JSON.parse(text));
+        const now = Date.now() + index;
+        return {
+          id: `project-${now}`,
+          name: file.name.replace(/\.json$/i, "") || "Untitled architecture",
+          nodes: normalizeDiagramNodes(parsed.nodes),
+          edges: normalizeDiagramEdges(parsed.edges),
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+      catch: invalidImport,
+    });
+  }).pipe(Effect.withSpan("project.decodeImport"));
+}
+function historyFailure(cause: unknown) {
+  return new ProjectRequestError({
+    message: cause instanceof Error ? cause.message : "Assistant history could not be deleted.",
+    cause,
+  });
+}
 function formatStorageSize(bytes: number) {
   const units = ["B", "KB", "MB", "GB"];
   let value = bytes;
@@ -266,7 +300,7 @@ export function ProfileScreen({
     }
     let cancelled = false;
     const load = Effect.gen(function* () {
-      const response = yield* timedProjectRequest(
+      const response = yield* projectRequest(
         Schema.Struct({
           ok: Schema.Literal(true),
           profile: Schema.Struct({ authToken: Schema.NullOr(Schema.String) }),
@@ -307,7 +341,7 @@ export function ProfileScreen({
     setCreating(true);
     setError("");
     const create = Effect.gen(function* () {
-      const response = yield* timedProjectRequest(
+      const response = yield* projectRequest(
         Schema.Struct({ ok: Schema.Literal(true), authToken: Schema.String }),
         getAccessToken,
         `/${profileHash}/profile`,
@@ -338,7 +372,7 @@ export function ProfileScreen({
     setDeleting(true);
     setError("");
     const revoke = Effect.gen(function* () {
-      yield* timedProjectRequest(
+      yield* projectRequest(
         Schema.Struct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
         getAccessToken,
         `/${profileHash}/profile`,
@@ -363,7 +397,7 @@ export function ProfileScreen({
       window.removeEventListener("hashchange", scrollToAssistantSettings);
     };
   }, []);
-  const forgetAssistantHistory = async () => {
+  const forgetAssistantHistory = () => {
     if (!ASSISTANT_OPERATIONS_ENABLED) {
       return;
     }
@@ -373,17 +407,22 @@ export function ProfileScreen({
       return;
     }
     setAssistantNotice("");
-    try {
-      const module = await import("../assistant/assistantAgent");
-      const removed = await module.forgetAllAssistantHistory();
+    const clear = Effect.gen(function* () {
+      const module = yield* Effect.tryPromise({
+        try: () => import("../assistant/assistantAgent"),
+        catch: historyFailure,
+      }).pipe(Effect.withSpan("assistant.loadModule"));
+      const removed = yield* Effect.tryPromise({
+        try: () => module.forgetAllAssistantHistory(),
+        catch: historyFailure,
+      }).pipe(Effect.withSpan("assistant.forgetHistory"));
       setAssistantNotice(
         removed
           ? `Cleared ${removed} saved conversation${removed === 1 ? "" : "s"}.`
           : "No saved assistant conversations were found.",
       );
-    } catch (error_) {
-      setAssistantNotice(error_ instanceof Error ? error_.message : "Assistant history could not be deleted.");
-    }
+    });
+    Effect.runFork(clear.pipe(Effect.catch((error) => Effect.sync(() => setAssistantNotice(error.message)))));
   };
   const maskedToken = authToken ? `sk_${"*".repeat(32)}` : "";
   return (
@@ -721,17 +760,20 @@ export function HomeScreen({
     setDragOverRoot(false);
     setDragOverOut(false);
   };
+  const syncChange = (change: Effect.Effect<unknown, Error>) => {
+    Effect.runFork(change.pipe(Effect.catch((error) => Effect.sync(() => setImportNotice(error.message)))));
+  };
   const syncProjectsToRemote = (ids: Array<string>, workspaceId: string | null) => {
     for (const id of ids) {
       const project = readProject(id);
       if (!project) {
         continue;
       }
-      void saveRemoteProject(getAccessToken, {
-        ...compressProject(project),
-        workspaceId,
-      }).catch((error: unknown) =>
-        setImportNotice(isError(error) ? error.message : "Could not sync workspace membership."),
+      syncChange(
+        saveRemoteProject(getAccessToken, {
+          ...compressProject(project),
+          workspaceId,
+        }),
       );
     }
   };
@@ -897,10 +939,12 @@ export function HomeScreen({
     const id = createProjectRecord();
     const project = readProject(id);
     if (project) {
-      void saveRemoteProject(getAccessToken, {
-        ...compressProject(project),
-        workspaceId: null,
-      }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not save project."));
+      syncChange(
+        saveRemoteProject(getAccessToken, {
+          ...compressProject(project),
+          workspaceId: null,
+        }),
+      );
     }
     refresh();
     navigate(profileHash ? `/${profileHash}/projects/${projectRouteHash(id)}` : `/project/${id}`);
@@ -918,17 +962,19 @@ export function HomeScreen({
     if (copyId) {
       const copy = readProject(copyId);
       if (copy) {
-        void saveRemoteProject(getAccessToken, {
-          ...compressProject(copy),
-          workspaceId: readWorkspaces().membership[copy.id] ?? null,
-        }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not duplicate project."));
+        syncChange(
+          saveRemoteProject(getAccessToken, {
+            ...compressProject(copy),
+            workspaceId: readWorkspaces().membership[copy.id] ?? null,
+          }),
+        );
       }
     }
     refresh();
     syncWorkspaces();
   };
   const deleteProject = (project: ProjectSummary) => setDialog({ type: "delete", projects: [project] });
-  const importProjects = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const importProjects = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (importingRef.current) {
       return;
     }
@@ -938,54 +984,44 @@ export function HomeScreen({
     }
     importingRef.current = true;
     setImporting(true);
-    try {
-      const imported: Array<Project> = [];
+    const load = Effect.gen(function* () {
       const failures: Array<string> = [];
       const saved: Array<Project> = [];
       for (const [index, file] of files.entries()) {
-        try {
-          const parsed = metadataSchema.parse(JSON.parse(await file.text()));
-          if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
-            throw new Error("missing nodes or edges arrays");
-          }
-          const now = Date.now() + index;
-          imported.push({
-            id: `project-${now}`,
-            name: file.name.replace(/\.json$/i, "") || "Untitled architecture",
-            nodes: normalizeDiagramNodes(parsed.nodes),
-            edges: normalizeDiagramEdges(parsed.edges),
-            createdAt: now,
-            updatedAt: now,
-          });
-        } catch (error) {
-          failures.push(`${file.name}: ${isError(error) ? error.message : "invalid JSON"}`);
+        const result = yield* Effect.result(readProjectImport(file, index));
+        if (result._tag === "Failure") {
+          failures.push(`${file.name}: ${result.failure.message}`);
+          continue;
+        }
+        const project = result.success;
+        const stored = yield* Effect.result(
+          saveRemoteProject(getAccessToken, { ...compressProject(project), workspaceId: null }),
+        );
+        if (stored._tag === "Failure") {
+          failures.push(`${project.name}: ${stored.failure.message}`);
+        } else {
+          saved.push(project);
         }
       }
-      if (imported.length) {
-        for (const project of imported) {
-          try {
-            await saveRemoteProject(getAccessToken, {
-              ...compressProject(project),
-              workspaceId: null,
-            });
-            saved.push(project);
-          } catch (error) {
-            failures.push(`${project.name}: ${isError(error) ? error.message : "Could not save project"}`);
-          }
-        }
-        if (saved.length) {
-          storeProjectRecords(saved);
-          refresh();
-        }
+      if (saved.length) {
+        storeProjectRecords(saved);
+        refresh();
       }
       setImportNotice(
         `${saved.length} project${saved.length === 1 ? "" : "s"} saved${failures.length ? `, ${failures.length} failed` : ""}${failures.length ? ` (${failures.join("; ")})` : "."}`,
       );
-    } finally {
-      importingRef.current = false;
-      setImporting(false);
-      event.target.value = "";
-    }
+    }).pipe(Effect.withSpan("project.import"));
+    Effect.runFork(
+      load.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            importingRef.current = false;
+            setImporting(false);
+            event.target.value = "";
+          }),
+        ),
+      ),
+    );
   };
   const closeDialog = () => setDialog(null);
   const submitDialog = () => {
@@ -1000,19 +1036,19 @@ export function HomeScreen({
       renameProjectRecord(dialog.project.id, name);
       const renamed = readProject(dialog.project.id);
       if (renamed) {
-        void saveRemoteProject(getAccessToken, {
-          ...compressProject(renamed),
-          name,
-          workspaceId: readWorkspaces().membership[renamed.id] ?? null,
-        }).catch((error: unknown) => setImportNotice(isError(error) ? error.message : "Could not rename project."));
+        syncChange(
+          saveRemoteProject(getAccessToken, {
+            ...compressProject(renamed),
+            name,
+            workspaceId: readWorkspaces().membership[renamed.id] ?? null,
+          }),
+        );
       }
     } else if (dialog.type === "delete") {
       const deletedIds = new Set(dialog.projects.map((project) => project.id));
       const ids = [...deletedIds];
       deleteProjectRecords(ids);
-      void deleteRemoteProjects(getAccessToken, ids).catch((error: unknown) =>
-        setImportNotice(isError(error) ? error.message : "Could not delete project from storage."),
-      );
+      syncChange(deleteRemoteProjects(getAccessToken, ids));
       setSelectedIds((current) => new Set([...current].filter((id) => !deletedIds.has(id))));
       syncWorkspaces();
     } else if (dialog.type === "workspace-create") {

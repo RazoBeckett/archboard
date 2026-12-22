@@ -1,11 +1,27 @@
-import { Cause } from "effect";
+import { Cause, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createLatestProjectSave } from "../../../../src/features/projects/latestProjectSave";
+import { createLatestProjectSave as startWorker } from "../../../../src/features/projects/latestProjectSave";
 import { ProjectRequestError } from "../../../../src/features/projects/projectRequest";
 import type { ProjectSyncStatus } from "../../../../src/features/projects/projectSyncRetry";
 
 afterEach(() => vi.useRealTimers());
+
+function createLatestProjectSave<T>(
+  save: (value: T, signal: AbortSignal, options: { keepalive?: boolean }) => Promise<void>,
+  onError: (error: unknown) => void,
+  options?: Parameters<typeof startWorker<T>>[2],
+) {
+  return startWorker<T>(
+    (value, settings) =>
+      Effect.tryPromise({
+        try: (signal) => save(value, signal, settings),
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      }),
+    onError,
+    options,
+  );
+}
 
 function deferred() {
   let resolvePromise: (() => void) | undefined;

@@ -1,6 +1,6 @@
 import { Data, Effect, Schema } from "effect";
 
-import { timedProjectRequest } from "../projects/projectRequest";
+import { projectRequest } from "../projects/projectRequest";
 import { skillVersionSchema } from "./skills.model";
 import type { SkillDraft } from "./skills.model";
 
@@ -59,13 +59,13 @@ export function getSkillMarkdown(url: string) {
 }
 
 export function getSavedSkills(getAccessToken: GetSkillAccessToken) {
-  return timedProjectRequest(skillsResponseSchema, getAccessToken, "/api/skills?mine=true").pipe(
+  return projectRequest(skillsResponseSchema, getAccessToken, "/api/skills?mine=true").pipe(
     Effect.map((result) => result.skills),
   );
 }
 
 export function saveRemoteSkill(getAccessToken: GetSkillAccessToken, draft: SkillDraft) {
-  return timedProjectRequest(savedSkillResponseSchema, getAccessToken, "/api/skills", {
+  return projectRequest(savedSkillResponseSchema, getAccessToken, "/api/skills", {
     method: "POST",
     body: JSON.stringify({ action: "save", ...draft }),
   }).pipe(Effect.map(({ skill, count }) => ({ skill, count })));
@@ -75,7 +75,7 @@ export function updateRemotePublication(
   getAccessToken: GetSkillAccessToken,
   input: { skillId: string; version: string; action: "publish" | "unpublish" },
 ) {
-  return timedProjectRequest(mutationResponseSchema, getAccessToken, "/api/skills", {
+  return projectRequest(mutationResponseSchema, getAccessToken, "/api/skills", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -83,7 +83,7 @@ export function updateRemotePublication(
 
 export function deleteRemoteSkill(getAccessToken: GetSkillAccessToken, skillId: string, version: string) {
   const query = new URLSearchParams({ skillId, version });
-  return timedProjectRequest(mutationResponseSchema, getAccessToken, `/api/skills?${query.toString()}`, {
+  return projectRequest(mutationResponseSchema, getAccessToken, `/api/skills?${query.toString()}`, {
     method: "DELETE",
   });
 }
