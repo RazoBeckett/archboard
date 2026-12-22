@@ -56,7 +56,7 @@ describe("project storage compatibility", () => {
     );
   });
 
-  it("keeps valid workspace membership and discards malformed folder records", () => {
+  it("keeps valid workspace membership and discards malformed workspace records", () => {
     localStorage.setItem(
       scopedStorageKey(workspacesKey),
       JSON.stringify({
@@ -65,7 +65,7 @@ describe("project storage compatibility", () => {
       }),
     );
     expect(readWorkspaces()).toEqual({
-      folders: [{ id: "folder", name: "Workspace", createdAt: 1 }],
+      workspaces: [{ id: "folder", name: "Workspace", createdAt: 1 }],
       membership: { project: "folder" },
     });
   });

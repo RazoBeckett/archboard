@@ -668,23 +668,23 @@ export function HomeScreen({
   );
   const allSelected = projects.length > 0 && selectedProjects.length === projects.length;
   const isProjectListLoading = projectListStatus === "loading" && projects.length === 0;
-  const folderById = useMemo(
-    () => new Map(workspaceState.folders.map((folder) => [folder.id, folder])),
+  const workspaceById = useMemo(
+    () => new Map(workspaceState.workspaces.map((workspace) => [workspace.id, workspace])),
     [workspaceState],
   );
-  const projectFolder = (id: string) => {
-    const folderId = workspaceState.membership[id];
-    return folderId === undefined ? undefined : folderById.get(folderId);
+  const projectWorkspace = (id: string) => {
+    const workspaceId = workspaceState.membership[id];
+    return workspaceId === undefined ? undefined : workspaceById.get(workspaceId);
   };
-  const rootProjects = sortedProjects.filter((project) => !projectFolder(project.id));
-  const projectsInFolder = (folderId: string) =>
-    sortedProjects.filter((project) => workspaceState.membership[project.id] === folderId);
+  const rootProjects = sortedProjects.filter((project) => !projectWorkspace(project.id));
+  const projectsInWorkspace = (workspaceId: string) =>
+    sortedProjects.filter((project) => workspaceState.membership[project.id] === workspaceId);
   const menuProject = homeMenu?.projectId
     ? (projects.find((project) => project.id === homeMenu.projectId) ?? null)
     : null;
-  const menuWorkspace = homeMenu?.workspaceId ? (folderById.get(homeMenu.workspaceId) ?? null) : null;
-  const openWorkspace = openWorkspaceId ? (folderById.get(openWorkspaceId) ?? null) : null;
-  const openWorkspaceProjects = openWorkspace ? projectsInFolder(openWorkspace.id) : [];
+  const menuWorkspace = homeMenu?.workspaceId ? (workspaceById.get(homeMenu.workspaceId) ?? null) : null;
+  const openWorkspace = openWorkspaceId ? (workspaceById.get(openWorkspaceId) ?? null) : null;
+  const openWorkspaceProjects = openWorkspace ? projectsInWorkspace(openWorkspace.id) : [];
   const selectedInOpenWorkspace = openWorkspaceProjects.filter((project) => selectedIds.has(project.id));
   const syncWorkspaces = () => setWorkspaceState(readWorkspaces());
   const draggedProjectIds = (event: React.DragEvent) => {
@@ -725,13 +725,13 @@ export function HomeScreen({
       );
     }
   };
-  const dropProjects = (event: React.DragEvent, folderId: string | null) => {
+  const dropProjects = (event: React.DragEvent, workspaceId: string | null) => {
     event.preventDefault();
     event.stopPropagation();
     const ids = draggedProjectIds(event);
     if (ids.length) {
-      moveProjectsToWorkspace(ids, folderId);
-      syncProjectsToRemote(ids, folderId);
+      moveProjectsToWorkspace(ids, workspaceId);
+      syncProjectsToRemote(ids, workspaceId);
       syncWorkspaces();
     }
     finishProjectDrag();
@@ -797,8 +797,8 @@ export function HomeScreen({
       return;
     }
     const current = projectIds.flatMap((id) => {
-      const folderId = workspaceState.membership[id];
-      return folderId ? [folderId] : [];
+      const workspaceId = workspaceState.membership[id];
+      return workspaceId ? [workspaceId] : [];
     });
     const shared = current.length === projectIds.length && new Set(current).size === 1 ? (current[0] ?? "") : "";
     setMoveTarget(shared);
@@ -810,16 +810,16 @@ export function HomeScreen({
     if (!moveDialog) {
       return;
     }
-    let folderId: string | null = moveTarget === "__new__" ? null : moveTarget || null;
+    let workspaceId: string | null = moveTarget === "__new__" ? null : moveTarget || null;
     if (moveTarget === "__new__") {
       const name = moveNewName.trim();
       if (!name) {
         return;
       }
-      folderId = createWorkspaceRecord(name);
+      workspaceId = createWorkspaceRecord(name);
     }
-    moveProjectsToWorkspace(moveDialog.projectIds, folderId);
-    syncProjectsToRemote(moveDialog.projectIds, folderId);
+    moveProjectsToWorkspace(moveDialog.projectIds, workspaceId);
+    syncProjectsToRemote(moveDialog.projectIds, workspaceId);
     syncWorkspaces();
     setMoveDialog(null);
   };
@@ -1017,11 +1017,11 @@ export function HomeScreen({
       if (!name) {
         return;
       }
-      renameWorkspaceRecord(dialog.folder.id, name);
+      renameWorkspaceRecord(dialog.workspace.id, name);
       syncWorkspaces();
     } else {
-      deleteWorkspaceRecord(dialog.folder.id);
-      if (openWorkspaceId === dialog.folder.id) {
+      deleteWorkspaceRecord(dialog.workspace.id);
+      if (openWorkspaceId === dialog.workspace.id) {
         setOpenWorkspaceId("");
       }
       syncWorkspaces();
@@ -1053,7 +1053,7 @@ export function HomeScreen({
           ? "New workspace"
           : dialog.type === "workspace-rename"
             ? "Rename workspace"
-            : `Delete “${dialog.folder.name}”?`;
+            : `Delete “${dialog.workspace.name}”?`;
   const dialogHasInput =
     dialog?.type === "rename" || dialog?.type === "workspace-create" || dialog?.type === "workspace-rename";
   const dialogConfirm = !dialog
@@ -1079,7 +1079,7 @@ export function HomeScreen({
       : dialog.type === "workspace-delete"
         ? "Projects inside will move back to your home screen."
         : dialog.type === "workspace-create"
-          ? "Group related projects into a simple folder. You can move projects in and out at any time."
+          ? "Organize related projects in a workspace. You can move projects in and out at any time."
           : "";
   const renderProjectCard = (project: ProjectSummary) => {
     const selected = selectedIds.has(project.id);
@@ -1387,40 +1387,40 @@ export function HomeScreen({
             </Button>
           </div>
         )}
-        {workspaceState.folders.length > 0 && (
+        {workspaceState.workspaces.length > 0 && (
           <>
             <div className="m-[0_0_10px] tracking-[0.6px] text-[#5f737a] uppercase [font:10px_'Google_Sans',_monospace] dark:text-(--text-secondary)">
               Workspaces
             </div>
             <div className="mb-6.5 grid [grid-template-columns:repeat(auto-fill,_minmax(210px,_1fr))] gap-3.5">
-              {workspaceState.folders.map((folder) => {
-                const count = projectsInFolder(folder.id).length;
+              {workspaceState.workspaces.map((workspace) => {
+                const count = projectsInWorkspace(workspace.id).length;
                 return (
                   <button
                     type="button"
-                    className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_#dce5e7] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:[border-color:#9ec8cf] hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-[#176b7d] [&.drag-over]:bg-[#edf7f8] [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-[#9ec8cf] ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === folder.id ? "drag-over" : ""}`}
-                    key={folder.id}
-                    onClick={() => setOpenWorkspaceId(folder.id)}
+                    className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_#dce5e7] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:[border-color:#9ec8cf] hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-[#176b7d] [&.drag-over]:bg-[#edf7f8] [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-[#9ec8cf] ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === workspace.id ? "drag-over" : ""}`}
+                    key={workspace.id}
+                    onClick={() => setOpenWorkspaceId(workspace.id)}
                     onContextMenu={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      setHomeMenu({ x: event.clientX, y: event.clientY, workspaceId: folder.id });
+                      setHomeMenu({ x: event.clientX, y: event.clientY, workspaceId: workspace.id });
                     }}
                     onDragOver={(event) => {
                       event.preventDefault();
                       event.dataTransfer.dropEffect = "move";
-                      setDragOverWorkspace(folder.id);
+                      setDragOverWorkspace(workspace.id);
                     }}
-                    onDragLeave={() => setDragOverWorkspace((current) => (current === folder.id ? "" : current))}
-                    onDrop={(event) => dropProjects(event, folder.id)}
-                    title={`Open ${folder.name}`}
+                    onDragLeave={() => setDragOverWorkspace((current) => (current === workspace.id ? "" : current))}
+                    onDrop={(event) => dropProjects(event, workspace.id)}
+                    title={`Open ${workspace.name}`}
                   >
                     <span
                       className="relative [margin-top:7px] block [height:42px] [width:58px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_#8cbac1] [&::after]:absolute [&::after]:inset-[6px_6px_auto] [&::after]:h-[3px] [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-8px] [&::before]:left-[5px] [&::before]:h-2.5 [&::before]:w-6 [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-[#c3e6ea] [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_#8cbac1]"
                       aria-hidden="true"
                     />
                     <span className="grid [min-width:0] gap-1 [&_small]:text-[#5f737a] [&_small]:[font:10px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-[13px] [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[#244552] dark:[&_strong]:text-(--text-primary)">
-                      <strong>{folder.name}</strong>
+                      <strong>{workspace.name}</strong>
                       <small>
                         {count} {count === 1 ? "project" : "projects"}
                       </small>
@@ -1486,7 +1486,7 @@ export function HomeScreen({
             {rootProjects.map(renderProjectCard)}
           </div>
         )}
-        {projects.length > 0 && rootProjects.length === 0 && workspaceState.folders.length > 0 && (
+        {projects.length > 0 && rootProjects.length === 0 && workspaceState.workspaces.length > 0 && (
           <p className="m-[0_0_4px] text-[#5f737a] [font:11px_'Google_Sans',_monospace] dark:text-(--text-secondary)">
             No projects outside workspaces.
           </p>
@@ -1521,7 +1521,7 @@ export function HomeScreen({
                   aria-label={`Rename ${openWorkspace.name}`}
                   onClick={() => {
                     setDraftName(openWorkspace.name);
-                    setDialog({ type: "workspace-rename", folder: openWorkspace });
+                    setDialog({ type: "workspace-rename", workspace: openWorkspace });
                   }}
                 >
                   <Pencil size={15} />
@@ -1533,7 +1533,7 @@ export function HomeScreen({
                   type="button"
                   title="Delete workspace"
                   aria-label={`Delete ${openWorkspace.name}`}
-                  onClick={() => setDialog({ type: "workspace-delete", folder: openWorkspace })}
+                  onClick={() => setDialog({ type: "workspace-delete", workspace: openWorkspace })}
                 >
                   <Trash2 size={15} />
                 </Button>
@@ -1613,7 +1613,7 @@ export function HomeScreen({
           {homeMenu.projectId ? (
             menuProject &&
             (() => {
-              const folder = projectFolder(menuProject.id);
+              const workspace = projectWorkspace(menuProject.id);
               return (
                 <>
                   <Button
@@ -1656,7 +1656,7 @@ export function HomeScreen({
                   <Button variant="menu" size="compact" type="button" onClick={() => openMoveDialog([menuProject.id])}>
                     <FolderInput size={14} /> Move to workspace…
                   </Button>
-                  {folder && (
+                  {workspace && (
                     <Button
                       variant="menu"
                       size="compact"
@@ -1668,7 +1668,7 @@ export function HomeScreen({
                         setHomeMenu(null);
                       }}
                     >
-                      <FolderMinus size={14} /> Remove from “{folder.name}”
+                      <FolderMinus size={14} /> Remove from “{workspace.name}”
                     </Button>
                   )}
                   <Button
@@ -1703,7 +1703,7 @@ export function HomeScreen({
                 type="button"
                 onClick={() => {
                   setDraftName(menuWorkspace.name);
-                  setDialog({ type: "workspace-rename", folder: menuWorkspace });
+                  setDialog({ type: "workspace-rename", workspace: menuWorkspace });
                   setHomeMenu(null);
                 }}
               >
@@ -1713,7 +1713,7 @@ export function HomeScreen({
                 type="button"
                 variant="destructive"
                 onClick={() => {
-                  setDialog({ type: "workspace-delete", folder: menuWorkspace });
+                  setDialog({ type: "workspace-delete", workspace: menuWorkspace });
                   setHomeMenu(null);
                 }}
               >
@@ -1775,18 +1775,18 @@ export function HomeScreen({
               <Radio name="move-target" checked={moveTarget === ""} onChange={() => setMoveTarget("")} />
               <span>No workspace (root)</span>
             </label>
-            {workspaceState.folders.map((folder) => (
+            {workspaceState.workspaces.map((workspace) => (
               <label
-                key={folder.id}
-                className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] [font-size:12px] [color:#314e58] [background:#fff] [border:1px_solid_#dce5e7] hover:[background:#f5f9f9] [&_svg]:flex-none [&_svg]:text-[#176b7d] [&.selected]:border-[#b9dce1] [&.selected]:bg-[#edf7f8] [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:#176b7d] ${moveTarget === folder.id ? "selected" : ""}`}
+                key={workspace.id}
+                className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] [font-size:12px] [color:#314e58] [background:#fff] [border:1px_solid_#dce5e7] hover:[background:#f5f9f9] [&_svg]:flex-none [&_svg]:text-[#176b7d] [&.selected]:border-[#b9dce1] [&.selected]:bg-[#edf7f8] [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:#176b7d] ${moveTarget === workspace.id ? "selected" : ""}`}
               >
                 <Radio
                   name="move-target"
-                  checked={moveTarget === folder.id}
-                  onChange={() => setMoveTarget(folder.id)}
+                  checked={moveTarget === workspace.id}
+                  onChange={() => setMoveTarget(workspace.id)}
                 />
                 <Folder size={14} />
-                <span>{folder.name}</span>
+                <span>{workspace.name}</span>
               </label>
             ))}
             <label

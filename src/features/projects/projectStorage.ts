@@ -18,13 +18,7 @@ import {
 import { huffmanDecompress } from "../diagram/huffman";
 import type { EdgeData, NodeData, Project } from "../diagram/types";
 import type { RemoteProject } from "./project-api";
-import type {
-  ActiveProjectRecord,
-  LegacyProjectSummary,
-  ProjectSummary,
-  WorkspaceFolder,
-  WorkspaceState,
-} from "./types";
+import type { ActiveProjectRecord, LegacyProjectSummary, ProjectSummary, Workspace, WorkspaceState } from "./types";
 
 export type AssistantRenderOptions = {
   width?: number;
@@ -510,9 +504,9 @@ export function duplicateProjectRecord(id: string) {
     })),
   };
   storeProjectRecords([copy]);
-  const folderId = readWorkspaces().membership[id];
-  if (folderId) {
-    moveProjectsToWorkspace([copy.id], folderId);
+  const workspaceId = readWorkspaces().membership[id];
+  if (workspaceId) {
+    moveProjectsToWorkspace([copy.id], workspaceId);
   }
   return copy.id;
 }
@@ -547,9 +541,9 @@ export function deleteProjectRecords(ids: Array<string>) {
   );
   writeWorkspaces({ ...workspaces, membership });
 }
-const workspaceFolderSchema = projectHeader.pick({ id: true, name: true, createdAt: true });
-function isWorkspaceFolder(value: unknown): value is WorkspaceFolder {
-  return workspaceFolderSchema.safeParse(value).success;
+const workspaceSchema = projectHeader.pick({ id: true, name: true, createdAt: true });
+function isWorkspace(value: unknown): value is Workspace {
+  return workspaceSchema.safeParse(value).success;
 }
 export function readWorkspaces(): WorkspaceState {
   let saved: unknown;
@@ -559,51 +553,56 @@ export function readWorkspaces(): WorkspaceState {
     /* Treat invalid workspace data as absent. */
   }
   if (!isRecord(saved)) {
-    return { folders: [], membership: {} };
+    return { workspaces: [], membership: {} };
   }
-  const folders = Array.isArray(saved.folders) ? saved.folders.filter(isWorkspaceFolder) : [];
-  const ids = new Set(folders.map((folder) => folder.id));
+  const workspaces = Array.isArray(saved.folders) ? saved.folders.filter(isWorkspace) : [];
+  const ids = new Set(workspaces.map((workspace) => workspace.id));
   const membership: Record<string, string> = {};
   const stored = saved.membership;
   if (isRecord(stored)) {
-    for (const [projectId, folderId] of Object.entries(stored)) {
-      if (typeof folderId === "string" && ids.has(folderId)) {
-        membership[projectId] = folderId;
+    for (const [projectId, workspaceId] of Object.entries(stored)) {
+      if (typeof workspaceId === "string" && ids.has(workspaceId)) {
+        membership[projectId] = workspaceId;
       }
     }
   }
-  return { folders, membership };
+  return { workspaces, membership };
 }
 export function writeWorkspaces(state: WorkspaceState) {
-  localStorage.setItem(scopedStorageKey(workspacesKey), JSON.stringify(state));
+  localStorage.setItem(
+    scopedStorageKey(workspacesKey),
+    JSON.stringify({ folders: state.workspaces, membership: state.membership }),
+  );
 }
 export function createWorkspaceRecord(name: string) {
   const state = readWorkspaces();
-  const folder: WorkspaceFolder = { id: `workspace-${Date.now()}`, name, createdAt: Date.now() };
-  writeWorkspaces({ ...state, folders: [...state.folders, folder] });
-  return folder.id;
+  const workspace: Workspace = { id: `workspace-${Date.now()}`, name, createdAt: Date.now() };
+  writeWorkspaces({ ...state, workspaces: [...state.workspaces, workspace] });
+  return workspace.id;
 }
 export function renameWorkspaceRecord(id: string, name: string) {
   const state = readWorkspaces();
   writeWorkspaces({
     ...state,
-    folders: state.folders.map((folder) => (folder.id === id ? { ...folder, name } : folder)),
+    workspaces: state.workspaces.map((workspace) => (workspace.id === id ? { ...workspace, name } : workspace)),
   });
 }
 export function deleteWorkspaceRecord(id: string) {
   const state = readWorkspaces();
-  const membership = Object.fromEntries(Object.entries(state.membership).filter(([, folderId]) => folderId !== id));
-  writeWorkspaces({ folders: state.folders.filter((folder) => folder.id !== id), membership });
+  const membership = Object.fromEntries(
+    Object.entries(state.membership).filter(([, workspaceId]) => workspaceId !== id),
+  );
+  writeWorkspaces({ workspaces: state.workspaces.filter((workspace) => workspace.id !== id), membership });
 }
-export function moveProjectsToWorkspace(projectIds: Array<string>, folderId: string | null) {
+export function moveProjectsToWorkspace(projectIds: Array<string>, workspaceId: string | null) {
   if (!projectIds.length) {
     return;
   }
   const state = readWorkspaces();
   const membership = { ...state.membership };
   for (const projectId of projectIds) {
-    if (folderId) {
-      membership[projectId] = folderId;
+    if (workspaceId) {
+      membership[projectId] = workspaceId;
     } else {
       delete membership[projectId];
     }
