@@ -71,7 +71,7 @@ export function verifyUser(req: ApiRequest) {
     const { payload } = yield* Effect.tryPromise({ try: () => jwtVerify(token, jwks), catch: authError }).pipe(
       Effect.withSpan("workos.verifyToken"),
     );
-    const audience = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+    const audience = Array.isArray(payload.aud) ? payload.aud.find((value) => typeof value === "string") : payload.aud;
     const client =
       typeof payload.client_id === "string"
         ? payload.client_id
