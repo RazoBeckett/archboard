@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./fonts.css";
 @import "@xyflow/react/dist/style.css" layer(base);
+@import "@ryusei/code/dist/css/core/ryuseicode-core.min.css" layer(base);
+@import "@ryusei/code/dist/css/themes/ryuseicode-ryusei.min.css" layer(base);
+@import "../features/editor/codeEditor.css" layer(components);
 @import "./styles.css" layer(base);
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

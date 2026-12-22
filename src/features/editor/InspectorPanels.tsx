@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "../../components/ui/Button";
@@ -34,6 +34,7 @@ import { Text } from "../../components/ui/Text";
 import { Textarea } from "../../components/ui/Textarea";
 import { fetchCatalogJson, CatalogError } from "../../lib/assetCatalog";
 import { connectionPointCount, connectionPointOptions } from "../diagram/dataSchemas";
+import { CodeEditor } from "./CodeEditor";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field, SectionLabel } from "./InspectorField";
 import { InspectorColumns, InspectorContent, EditorHint } from "./InspectorLayout";
@@ -45,7 +46,6 @@ import { IMAGE_UPLOAD_PLACEHOLDER_URL, isOption, useInitialFocus } from "../diag
 import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, NodeData } from "../diagram/types";
-import { useRenderedTheme } from "../themes/renderedColors";
 import { FontPicker } from "./FontPicker";
 import type { StoreIcon } from "./iconStore";
 import { iconCategories, iconManifest, inferIconCategory } from "./iconStore";
@@ -56,8 +56,6 @@ const cleanLabel = (value?: string) =>
     .replaceAll(/<[^>]+>/g, "")
     .replaceAll(/\s+/g, " ")
     .trim();
-
-const MonacoEditor = lazy(() => import("@monaco-editor/react"));
 
 type FontWeightOption = { label: string; value: number };
 
@@ -131,7 +129,6 @@ function ExpandedContentModal({
   onClose: () => void;
   onApply: () => void;
 }) {
-  const renderedTheme = useRenderedTheme();
   const titleId = useId();
   const backdropRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -184,32 +181,14 @@ function ExpandedContentModal({
         </header>
         <div className="[min-height:0] flex-1 overflow-hidden [background:var(--color-ui-teal-20)]">
           {html ? (
-            <Suspense
-              fallback={
-                <div className="grid [height:100%] [place-items:center] text-ui-13 [color:#6c858c]">
-                  Loading code editor…
-                </div>
-              }
-            >
-              <MonacoEditor
-                height="100%"
-                language="html"
-                theme={renderedTheme === "dark" ? "vs-dark" : "light"}
-                value={value}
-                onChange={(nextValue) => onChange(nextValue ?? "")}
-                options={{
-                  automaticLayout: true,
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  lineNumbers: "on",
-                  glyphMargin: false,
-                  folding: true,
-                  wordWrap: "on",
-                  scrollBeyondLastLine: false,
-                  padding: { top: 14, bottom: 14 },
-                }}
-              />
-            </Suspense>
+            <CodeEditor
+              className="size-full"
+              variant="content"
+              value={value}
+              onChange={onChange}
+              language="html"
+              ariaLabel="Expanded HTML source"
+            />
           ) : (
             <textarea
               ref={textareaRef}
