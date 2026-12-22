@@ -31,7 +31,7 @@ export function CommunitySkillsSection({
   }, [published, query]);
   return (
     <section className="mt-10" aria-labelledby="community-skills-title">
-      <Heading id="community-skills-title" size="large">
+      <Heading id="community-skills-title" size="section">
         Community published skills
       </Heading>
       <p className="mt-2 text-sm leading-6 text-[#526a72]">
@@ -115,7 +115,7 @@ function CommunitySkillSkeleton() {
 export function ArchboardSkillsSection({ onPreview }: { onPreview: (skill: SkillDownload) => void }) {
   return (
     <section className="mt-10" aria-labelledby="archboard-skills-title">
-      <Heading id="archboard-skills-title" size="large">
+      <Heading id="archboard-skills-title" size="section">
         Archboard system skills
       </Heading>
       <p className="mt-2 text-sm leading-6 text-[#526a72]">
@@ -163,7 +163,7 @@ export function MySkillsSection({
     <section className="mt-12" aria-labelledby="my-skills-title">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Heading id="my-skills-title" size="large">
+          <Heading id="my-skills-title" size="section">
             My skills
           </Heading>
           <p className="mt-2 text-sm text-[#526a72]">
@@ -224,7 +224,9 @@ export function MySkillsSection({
 function ViewSkillButton({ skill, onPreview }: { skill: SkillVersion; onPreview: (skill: SkillVersion) => void }) {
   return (
     <Button
-      variant="secondary"
+      variant="subtle"
+      iconOnly
+      size="spacious"
       type="button"
       onClick={() => onPreview(skill)}
       aria-label={`View ${skill.name} ${skill.version}`}
@@ -245,7 +247,9 @@ function BuiltInSkillCard({ skill, onPreview }: { skill: SkillDownload; onPrevie
       <p className="mt-4 flex-1 text-sm leading-6 text-[#526a72]">{skill.description}</p>
       <div className="mt-5 flex items-center gap-2">
         <Button
-          variant="secondary"
+          variant="subtle"
+          iconOnly
+          size="spacious"
           type="button"
           aria-label={`View version ${skill.version} SKILL`}
           title="View SKILL"

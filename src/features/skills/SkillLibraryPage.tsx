@@ -191,7 +191,7 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
   const savedFileCount = new Set(saved.map((skill) => skill.id)).size;
 
   return (
-    <main className="min-h-screen overflow-y-auto bg-[#f5f7f7] text-[#173746]">
+    <main className="min-h-screen overflow-y-auto bg-[#f5f7f7] text-[#173746] scheme-light [--border-subtle:#dce5e7] [--button-hover-color:#176b7d] [--control-border:#d2e0e2] [--control-text:#314e58] [--surface-control:#fbfdfd] [--surface-hover:#edf7f8] [--surface-panel:#fff] [--text-primary:#193c48] [--text-secondary:#61777e]">
       <header className="flex min-h-[68px] items-center border-b border-[#dce5e7] bg-white px-6 sm:px-10">
         <a
           className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#176b7d] hover:bg-[#edf7f8]"

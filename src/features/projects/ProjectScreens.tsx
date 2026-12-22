@@ -448,12 +448,12 @@ export function ProfileScreen({
                 <p>Your Archboard identity and sign-in details.</p>
               </div>
             </header>
-            <div className="profile-identity-card flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [&_h2]:m-0 [&_h2]:text-[16px] [&_h2]:text-[#244552] [&_p]:m-[5px_0_0] [&_p]:max-w-47.5 [&_p]:overflow-hidden [&_p]:text-[12px] [&_p]:text-ellipsis [&_p]:whitespace-nowrap [&_p]:text-[#71858b] [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
+            <div className="profile-identity-card flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [&_p]:m-[5px_0_0] [&_p]:max-w-47.5 [&_p]:overflow-hidden [&_p]:text-[12px] [&_p]:text-ellipsis [&_p]:whitespace-nowrap [&_p]:text-[#71858b] [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
               <span className="grid [height:48px] [width:48px] flex-none [place-items:center] [border-radius:50%] [font-size:18px] font-extrabold [color:#fff] [background:#176b7d]">
                 {userName.trim().charAt(0).toUpperCase() || "U"}
               </span>
-              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_h2]:m-0 [&_h2]:block [&_h2]:text-[12px] [&_h2]:[font-weight:650] [&_h2]:text-(--text-primary) [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
-                <Heading>{userName}</Heading>
+              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+                <Heading size="compact">{userName}</Heading>
                 <p>{userEmail}</p>
               </div>
             </div>
@@ -466,7 +466,7 @@ export function ProfileScreen({
               </div>
             </header>
             <div className="flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
-              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_h2]:m-0 [&_h2]:block [&_h2]:text-[12px] [&_h2]:[font-weight:650] [&_h2]:text-(--text-primary) [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
                 <strong>Theme</strong>
                 <p>System follows your operating system and updates when it changes.</p>
               </div>
@@ -498,7 +498,7 @@ export function ProfileScreen({
               </div>
             </header>
             {isDev ? (
-              <p className="m-[12px_0_0] min-w-0 text-[12px] leading-[1.5] text-(--text-secondary) max-[760px]:max-w-full max-[760px]:min-w-0 [&_h2]:m-0 [&_h2]:block [&_h2]:text-[12px] [&_h2]:[font-weight:650] [&_h2]:text-(--text-primary) [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+              <p className="m-[12px_0_0] min-w-0 text-[12px] leading-[1.5] text-(--text-secondary) max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
                 Use the Archboard Cloud version to access this feature.
               </p>
             ) : (
@@ -506,7 +506,7 @@ export function ProfileScreen({
                 className="settings-token-card mt-3.5 rounded-[0] p-[14px_0_0] [box-shadow:none] [background:none] [border:0] max-[760px]:max-w-full max-[760px]:min-w-0 [&_small]:mt-3.5 [&_small]:block [&_small]:text-[11px] [&_small]:text-[#8a9a9e] [&>p]:m-[20px_0_0] [&>p]:mt-2.5 [&>p]:text-[13px] [&>p]:leading-[1.65] [&>p]:text-[#64777f] [&>p_code]:rounded-(--ui-radius) [&>p_code]:bg-[#edf7f8] [&>p_code]:p-[2px_5px] [&>p_code]:text-[#176b7d] [&>p_code]:[font:11px_'Google_Sans',_monospace]"
                 aria-labelledby="profile-token-heading"
               >
-                <div className="profile-token-heading flex [align-items:start] justify-between gap-4 [&_h2]:m-[7px_0_0] [&_h2]:text-[24px] [&_h2]:tracking-[-0.7px] [&_h2]:text-[#17313d] max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:gap-2 [.settings-token-card_&_h2]:text-[13px] [.settings-token-card_&_h2]:tracking-[0]">
+                <div className="profile-token-heading flex [align-items:start] justify-between gap-4 [&_h2]:m-[7px_0_0] [&_h2]:text-[24px] [&_h2]:tracking-[-0.7px] [&_h2]:text-(--text-primary) max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:gap-2 [.settings-token-card_&_h2]:text-[13px] [.settings-token-card_&_h2]:tracking-[0]">
                   <div>
                     <Eyebrow>Developer access</Eyebrow>
                     <Heading id="profile-token-heading">Auth token</Heading>
@@ -1118,7 +1118,7 @@ export function HomeScreen({
       >
         <button
           type="button"
-          className={`absolute [top:9px] [left:9px] [z-index:2] grid [height:24px] [width:24px] [place-items:center] [border-radius:var(--ui-radius)] [padding:0] [color:#176b7d] [opacity:0.8] [background:#fff] [border:1px_solid_#b9dce1] [transition:opacity_0.15s,_background_0.15s,_color_0.15s] hover:[opacity:1] hover:[background:#edf7f8] [&.selected]:border-[#176b7d] [&.selected]:bg-[#176b7d] [&.selected]:text-white [&.selected]:[opacity:1] max-[900px]:[.project-grid:not(.is-selecting)_&]:hidden ${selected ? "selected" : ""}`}
+          className="absolute top-[9px] left-[9px] z-2 grid size-6 place-items-center rounded-full border border-transparent bg-transparent p-0 text-(--text-primary) transition-colors hover:border-(--control-border-hover) hover:bg-(--surface-hover) focus-visible:border-(--control-border-hover) aria-pressed:border-[#176b7d] aria-pressed:bg-[#176b7d] aria-pressed:text-white [.project-grid.is-selecting_&]:border-(--control-border) max-[900px]:[.project-grid:not(.is-selecting)_&]:hidden"
           onClick={(event) => {
             event.stopPropagation();
             toggleProjectSelection(project.id);
@@ -1283,8 +1283,7 @@ export function HomeScreen({
           <div className="contents max-[700px]:hidden">
             {" "}
             <Button
-              variant="secondary"
-              size="large"
+              variant="accent"
               disabled={importing}
               aria-busy={importing}
               onClick={() => importInput.current?.click()}
@@ -1296,17 +1295,11 @@ export function HomeScreen({
               )}{" "}
               {importing ? "Importing…" : "Import"}
             </Button>
-            <Button
-              variant="secondary"
-              size="large"
-              onClick={() => navigate("/skill")}
-              title="Browse and download SKILL versions"
-            >
+            <Button variant="accent" onClick={() => navigate("/skill")} title="Browse and download SKILL versions">
               <FileJson size={16} /> Download SKILL
             </Button>
             <Button
-              variant="secondary"
-              size="large"
+              variant="accent"
               onClick={() => {
                 setDraftName("");
                 setDialog({ type: "workspace-create" });
@@ -1315,13 +1308,13 @@ export function HomeScreen({
               <FolderPlus size={16} /> New workspace
             </Button>
           </div>{" "}
-          <Button variant="primary" size="large" onClick={createProject}>
+          <Button variant="primary" onClick={createProject}>
             <Plus size={16} /> New project
           </Button>
           <div className="profile-menu-wrap relative flex-none max-[700px]:hidden!">
             <button
               type="button"
-              className="grid [height:38px] [width:38px] [place-items:center] rounded-full [padding:0] [font-size:14px] font-extrabold [color:#fff] [box-shadow:0_0_0_1px_#b9dce1] [background:#176b7d] [border:2px_solid_#fff] hover:[background:#0f596a] dark:[.profile-menu-wrap_&]:border-(--surface-panel)"
+              className="grid size-[38px] place-items-center rounded-full border-2 border-(--surface-panel) bg-transparent p-0 text-base font-normal text-(--text-primary) shadow-[0_0_0_1px_#b9dce1] hover:bg-(--surface-hover)"
               onClick={() => navigate("/profile")}
               title="Open profile"
               aria-label="Open profile"
@@ -1817,12 +1810,13 @@ export function HomeScreen({
             )}
           </div>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" type="button" onClick={() => setMoveDialog(null)}>
+            <Button size="medium" variant="secondary" type="button" onClick={() => setMoveDialog(null)}>
               Cancel
             </Button>
             <Button
               type="button"
               variant="primary"
+              size="medium"
               disabled={moveTarget === "__new__" && !moveNewName.trim()}
               onClick={submitMove}
             >
@@ -1836,21 +1830,29 @@ export function HomeScreen({
           <Eyebrow>{dialogEyebrow}</Eyebrow>
           <Heading>{dialogHeading}</Heading>
           {dialogHasInput ? (
-            <Text
-              ref={dialogInputRef}
-              value={draftName}
-              onChange={(event) => setDraftName(event.target.value)}
-              onKeyDown={(event) => event.key === "Enter" && submitDialog()}
-              maxLength={dialog.type === "rename" ? MAX_PROJECT_NAME_LENGTH : undefined}
-            />
+            <div className="pt-1.5 pb-5">
+              <Text
+                variant="spacious"
+                ref={dialogInputRef}
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => event.key === "Enter" && submitDialog()}
+                maxLength={dialog.type === "rename" ? MAX_PROJECT_NAME_LENGTH : undefined}
+              />
+            </div>
           ) : (
             <p>{dialogBody}</p>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" type="button" onClick={closeDialog}>
+            <Button size="medium" variant="secondary" type="button" onClick={closeDialog}>
               Cancel
             </Button>
-            <Button type="button" variant={dialogDanger ? "destructive" : "primary"} onClick={submitDialog}>
+            <Button
+              size="medium"
+              type="button"
+              variant={dialogDanger ? "destructive" : "primary"}
+              onClick={submitDialog}
+            >
               {dialogConfirm}
             </Button>
           </div>
@@ -1864,7 +1866,7 @@ function ProjectDialog({ children }: { children: ReactNode }) {
   return (
     <div className="project-dialog-backdrop fixed [inset:0] [z-index:200] grid [place-items:center] p-6 [background:rgb(18_39_46_/_36%)]">
       <div
-        className="project-dialog [width:min(390px,_100%)] [border-radius:var(--ui-radius)] p-6 [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#fff] [border:1px_solid_#d7e3e5] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[7px_0_8px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:[overflow-wrap:anywhere] [&_h2]:text-[#1d3f4c] [&_p]:m-[0_0_18px] [&_p]:text-[12px] [&_p]:leading-[1.5] [&_p]:text-[#5f737a]"
+        className="project-dialog [width:min(390px,_100%)] [border-radius:var(--ui-radius)] p-6 [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#fff] [border:1px_solid_#d7e3e5] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[7px_0_8px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:[overflow-wrap:anywhere] [&_h2]:text-(--text-primary) [&_p]:m-[0_0_18px] [&_p]:text-[12px] [&_p]:leading-[1.5] [&_p]:text-[#5f737a]"
         role="dialog"
         aria-modal="true"
       >

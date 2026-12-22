@@ -698,7 +698,7 @@ function AssistantSettingsContent({
                 <div className="flex items-center justify-between [font-size:12px] [color:#294650] [&>div]:grid [&>div]:min-w-0 [&>div]:gap-[3px] [.profile-assistant-settings_&]:[grid-column:1_/_-1] max-[700px]:[.profile-assistant-settings_&]:[grid-column:auto]">
                   <div>
                     <strong>{name}</strong>
-                    <span className="assistant-provider-role [font-size:10px] font-medium [color:#8a9ca1] [.assistant-settings_&]:text-[#526b73] [.profile-assistant-settings_&]:text-[#526b73]">
+                    <span className="assistant-provider-role text-[10px] font-medium text-[#526b73] dark:text-(--text-secondary)">
                       {active ? "Active provider" : "Available provider"}
                     </span>
                   </div>

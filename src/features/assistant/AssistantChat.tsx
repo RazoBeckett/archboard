@@ -582,7 +582,7 @@ export function AssistantChat({
       >
         <ChatContainerContent>
           {messages.length === 0 && (
-            <div className="flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center dark:[&_:is(h2,_p)]:text-(--text-primary) [&_h2]:m-[16px_0_6px] [&_h2]:text-[18px] [&_h2]:[font-weight:650] [&_h2]:tracking-[-0.025em] [&_h2]:text-[#203b45] [&_p]:m-0 [&_p]:max-w-67.5 [&_p]:text-[12px] [&_p]:leading-[1.55] [&_p]:text-[#72858b]">
+            <div className="flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center [&_h2]:m-[16px_0_6px] [&_h2]:text-[18px] [&_h2]:[font-weight:650] [&_h2]:tracking-[-0.025em] light:[&_h2]:text-[#203b45] [&_p]:m-0 [&_p]:max-w-67.5 [&_p]:text-[12px] [&_p]:leading-[1.55] [&_p]:text-[#72858b] dark:[&_p]:text-(--text-primary)">
               <span className="grid [height:42px] [width:42px] [place-items:center] [border-radius:var(--ui-radius)] [color:#176b7d] [background:#eaf5f6] [border:1px_solid_#d6ebed] dark:bg-[#2a4147] dark:text-[#b6e5eb]">
                 <ImageIcon size={18} />
               </span>
@@ -893,9 +893,9 @@ export function AssistantChat({
           </div>
         </PromptInput>
         <div className="flex min-w-0 items-center justify-between gap-3 p-[0_2px]">
-          <button
+          <Button
             type="button"
-            className="cursor-pointer [justify-self:start] bg-transparent p-[0_2px] text-[11px] text-[#176b7d] [text-underline-offset:3px] [border:0] [font:inherit] [text-decoration:underline]"
+            variant="text"
             onClick={() => {
               const skill = skillChoices.find((choice) => choice.name === skillName);
               setPreviewMarkdown(skill?.content ?? "Loading skill…");
@@ -909,7 +909,7 @@ export function AssistantChat({
             }}
           >
             {skillName}
-          </button>
+          </Button>
           <span
             className="min-w-0 overflow-hidden text-[10px] leading-[1.4] text-ellipsis whitespace-nowrap text-[#71878e] [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]"
             title="Current assistant model"
