@@ -3,4 +3,4 @@
 - Name things with the terms in `GLOSSARY.md`.
 - Nested `AGENTS.md` files add rules for their folder, such as `api/` and `src/components/ui/`.
 - Record hard-to-reverse decisions as ADRs in `docs/adr/`.
-- UI work: controls come from `src/components/ui`; style with Tailwind v4 utilities in the owning component, never by adding to `src/styles/styles.css` (legacy and deletion-only, enforced by `pnpm check`).
+- UI work: controls come from `src/components/ui`; style with Tailwind v4 utilities in the owning component, do not add component CSS or new stylesheets (`pnpm check` enforces stylesheet boundaries).

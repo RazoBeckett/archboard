@@ -15,10 +15,11 @@ resize handles, swatches, editor surfaces, anything whose behavior or geometry d
 
 Style with Tailwind classes in the component that renders the element.
 
-- Global CSS, in `src/styles/styles.css` or any other stylesheet, is only for what classes on the
-  owning component can't express: generated Markdown or imperative DOM, custom elements and shadow
-  roots, animations, runtime theme variables, and browser or Electron integration.
-- `src/styles/styles.css` is legacy and deletion-only. Do not add rules to it.
+- Component styles belong in Tailwind utilities, including styles for generated descendants.
+- `src/styles/tailwind.css` contains Tailwind imports and theme tokens, runtime theme variables,
+  animation keyframes, and browser defaults. It must not contain component selectors.
+- The only other stylesheet is `src/styles/fonts.css` for font faces.
+  `pnpm check` enforces these boundaries and rejects new stylesheets.
 - No `style={{ ... }}` or inline `<style>` for static values a class covers. Values computed at
   runtime are fine.
 - Theme-only rules use `@variant dark` and `@variant light`, not `.dark` selectors.
@@ -63,7 +64,7 @@ _Avoid_.
 Run `pnpm verify` before you call work done. It runs:
 
 - `pnpm check`: `vp check` (lint and format, with the Cloudflare oxlint preset and the Tailwind class rules,
-  and no `any` or non-null `!`), then `check-casting-wrappers`, `check-legacy-css`, and `check-ui-styles`.
+  and no `any` or non-null `!`), then `check-casting-wrappers`, `check-stylesheets`, and `check-ui-styles`.
 - `pnpm typecheck`, `pnpm test`, and `pnpm build`.
 
 ## Handlers in large components

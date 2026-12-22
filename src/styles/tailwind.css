@@ -3,13 +3,12 @@
 @import "@xyflow/react/dist/style.css" layer(base);
 @import "@ryusei/code/dist/css/core/ryuseicode-core.min.css" layer(base);
 @import "@ryusei/code/dist/css/themes/ryuseicode-ryusei.min.css" layer(base);
-@import "../features/editor/codeEditor.css" layer(components);
-@import "./styles.css" layer(base);
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
 @theme {
+  --font-sans: "Google Sans", sans-serif;
   --text-ui-9: 9px;
   --text-ui-10: 10px;
   --text-ui-11: 11px;
@@ -219,6 +218,114 @@
 }
 
 :root {
+  --ui-radius: 11px;
+  --control-border: #d2e0e2;
+  --control-border-hover: #7db8c2;
+  --control-focus-ring: 0 0 0 2px rgb(74 157 179 / 22%);
+  --control-transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  --button-font-family: "Google Sans", sans-serif;
+  --button-font-size: 12px;
+  --button-font-style: normal;
+  --button-font-weight: 600;
+  --button-hover-background: #edf7f8;
+  --button-hover-border: #b9dce1;
+  --button-hover-color: #176b7d;
+  --button-primary-background: #176b7d;
+  --button-primary-hover-background: #0f596a;
+  --button-danger-color: #a0444d;
+  --button-danger-background: #b34d4d;
+  --button-danger-hover-background: #933e3e;
+  --surface-page: #f4f8f7;
+  --surface-panel: #ffffff;
+  --surface-control: #fbfdfd;
+  --text-primary: #17313d;
+  --text-secondary: #61777e;
+  --border-subtle: #dce5e7;
+  --surface-hover: #edf7f8;
+  --control-text: #314e58;
+  --control-popover-background: #ffffff;
+  --control-popover-text: #17313d;
+  --control-popover-border: #dce5e7;
+}
+
+@layer base {
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button {
+    @apply cursor-pointer border-0 bg-transparent text-inherit;
+    transition: var(--control-transition);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--control-border-hover);
+    outline-offset: 2px;
+  }
+  button:disabled {
+    @apply cursor-not-allowed;
+  }
+  select[aria-hidden="true"] {
+    @apply hidden!;
+  }
+}
+
+@keyframes assistant-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
+}
+@keyframes import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes project-loading-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+@keyframes project-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes inspector-popup-enter {
+  from {
+    opacity: 0;
+    transform: translateX(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes icon-store-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes export-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+:root {
   @variant dark {
     color-scheme: dark;
     --surface-page: #171d20;
@@ -242,30 +349,5 @@
     --button-danger-color: #f0a3a8;
     --button-danger-background: #c35c64;
     --button-danger-hover-background: #a94851;
-    color: var(--text-primary);
-    background: var(--surface-page);
-
-    body {
-      color: var(--text-primary);
-      background: var(--surface-page);
-    }
-    .presentation-flow .react-flow__background pattern circle {
-      fill: #48585d;
-    }
-    .react-flow__controls button {
-      color: var(--text-primary);
-      background: var(--surface-panel);
-      border-color: var(--border-subtle);
-    }
-    .app-shell .react-flow__attribution {
-      padding: 3px 5px;
-      color: var(--text-secondary);
-      background: var(--surface-panel);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--ui-radius);
-    }
-    .app-shell .react-flow__attribution a {
-      color: var(--text-secondary);
-    }
   }
 }

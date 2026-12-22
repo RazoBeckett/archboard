@@ -13,19 +13,18 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { marked } from "marked";
 import type { ChangeEvent, DragEvent, FormEvent, RefObject } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 
-import { RichMarkdown } from "../../components/richText";
 import { Button } from "../../components/ui/Button";
 import { Heading } from "../../components/ui/Heading";
 import { useLatestValue } from "../../components/useLatestValue";
 import { readDataUrl, readText } from "../../lib/readFile";
 import { getSkillMarkdown } from "../skills/skills-api";
 import { ConfigurationIcon } from "./AssistantFields";
+import { AssistantMarkdown } from "./AssistantMarkdown";
 import { ChatContainerContent } from "./ChatContainerContent";
 import { ChatContainerRoot } from "./ChatContainerRoot";
 import { ChatContainerScrollAnchor } from "./ChatContainerScrollAnchor";
@@ -99,15 +98,6 @@ export type AssistantChatProps = {
   modelChoices: Array<string>;
   onSelectModel: (modelId: string) => void;
 };
-
-const AssistantMarkdown = memo(function AssistantMarkdown({ text }: { text: string }) {
-  const html = useMemo(() => marked.parse(text, { async: false }), [text]);
-  return (
-    <div className="assistant-markdown">
-      <RichMarkdown html={html} />
-    </div>
-  );
-});
 
 function skillMarkdownBody(markdown: string) {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").trimStart();
@@ -931,7 +921,7 @@ export function AssistantChat({
             >
               <section
                 ref={previewRef}
-                className="assistant-skill-preview relative inset-[auto] right-4 bottom-20.5 z-[15] flex h-[min(86vh,_900px)] max-h-[none] w-[min(900px,_calc(100vw_-_48px))] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-ui-blue-130 shadow-[0_24px_70px_rgb(12_32_39_/_30%)] [border:1px_solid_var(--color-ui-teal-290)] max-[600px]:h-[calc(100dvh_-_20px)] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&_h3]:m-[0_0_10px] [&_h3]:mb-3.5 [&_h3]:text-ui-16 [&_pre]:m-0 [&_pre]:[font-family:inherit] [&_pre]:text-ui-11 [&_pre]:leading-[1.5] [&_pre]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&>header]:flex [&>header]:[flex:0_0_auto] [&>header]:items-center [&>header]:justify-between [&>header]:gap-5 [&>header]:p-[22px_28px] [&>header]:[border-bottom:1px_solid_#e2eaec] max-[600px]:[&>header]:p-4 [&>header_h3]:m-0 [&>header_h3]:text-ui-20 [&>header_p]:m-[4px_0_0] [&>header_p]:text-ui-12 [&>header_p]:text-ui-slate-160 [&>header>button]:[float:none] [&>header>button]:grid [&>header>button]:h-9.5 [&>header>button]:w-9.5 [&>header>button]:[flex:0_0_38px] [&>header>button]:place-items-center [&>header>button]:rounded-[10px] [&>header>button]:bg-[#f2f7f8] [&>header>button]:text-[26px]"
+                className="relative inset-[auto] right-4 bottom-20.5 z-[15] flex h-[min(86vh,_900px)] max-h-[none] w-[min(900px,_calc(100vw_-_48px))] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-ui-blue-130 shadow-[0_24px_70px_rgb(12_32_39_/_30%)] [border:1px_solid_var(--color-ui-teal-290)] max-[600px]:h-[calc(100dvh_-_20px)] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&>header]:flex [&>header]:[flex:0_0_auto] [&>header]:items-center [&>header]:justify-between [&>header]:gap-5 [&>header]:p-[22px_28px] [&>header]:[border-bottom:1px_solid_#e2eaec] max-[600px]:[&>header]:p-4 [&>header_h3]:m-0 [&>header_h3]:text-ui-20 [&>header_p]:m-[4px_0_0] [&>header_p]:text-ui-12 [&>header_p]:text-ui-slate-160 [&>header>button]:[float:none] [&>header>button]:grid [&>header>button]:h-9.5 [&>header>button]:w-9.5 [&>header>button]:[flex:0_0_38px] [&>header>button]:place-items-center [&>header>button]:rounded-[10px] [&>header>button]:bg-[#f2f7f8] [&>header>button]:text-[26px]"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`${skillName} skill`}
@@ -948,7 +938,7 @@ export function AssistantChat({
                 </header>
                 <div className="min-h-0 overflow-auto p-[24px_30px_36px] max-[600px]:p-[18px_16px_28px]">
                   {previewMarkdown ? (
-                    <AssistantMarkdown text={skillMarkdownBody(previewMarkdown)} />
+                    <AssistantMarkdown text={skillMarkdownBody(previewMarkdown)} preview />
                   ) : (
                     <p>Loading skill…</p>
                   )}

@@ -260,6 +260,19 @@ export default defineConfig(() => {
           "error",
           {
             allowlist: [
+              "app-error",
+              "app-shell",
+              "assistant-shape-picking",
+              "auth-shell",
+              "canvas-stage",
+              "diagram-node",
+              "is-selected",
+              "line-face",
+              "presentation-flow",
+              "presentation-shell",
+              "profile-page",
+              "project-home",
+
               "active",
               "assistant-attachment",
               "assistant-chatgpt-heading",

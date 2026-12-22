@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="font-sans text-ui-blue-220 bg-[#f6f8f8] [font-synthesis:none] [color-scheme:light] dark:text-(--text-primary) dark:bg-(--surface-page)">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,7 +9,7 @@
     <link rel="ard" href="/.well-known/ard.json" />
     <title>Archboard</title>
   </head>
-  <body>
+  <body class="m-0 min-w-[1100px] overflow-hidden dark:bg-(--surface-page) [&:has(:where(.auth-shell,.app-error,.root-entry,.profile-page,#skill-library-title,.presentation-shell,.project-home))]:min-w-0 [&:has(:where(.auth-shell,.app-error,.root-entry,.profile-page,#skill-library-title,.presentation-shell,.project-home))]:overflow-x-hidden [&:has(:where(.auth-shell,.app-error,.root-entry,.profile-page,#skill-library-title,.presentation-shell,.project-home))]:overflow-y-auto [&:has(.presentation-shell)]:overflow-hidden max-[700px]:[&:has(.app-shell)]:min-w-0 max-[700px]:[&:has(.app-shell)]:w-full max-[700px]:[&:has(.app-shell)]:overflow-hidden [&.panel-resizing]:cursor-col-resize [&.panel-resizing]:select-none [&.panel-resizing_*]:cursor-col-resize [&.panel-resizing_*]:select-none">
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>
