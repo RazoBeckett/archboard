@@ -14,6 +14,7 @@ import {
   useViewport,
   ViewportPortal,
 } from "@xyflow/react";
+import { Effect, Schema } from "effect";
 import {
   AlignCenter,
   AlignLeft,
@@ -54,7 +55,6 @@ import md5 from "md5";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { z } from "zod";
 
 import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
 import type { ProjectSaveOptions } from "@/features/projects/latestProjectSave";
@@ -75,6 +75,8 @@ import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
 import { connectionPointCount } from "../diagram/dataSchemas";
+import { ProjectRequestError } from "../projects/projectRequest";
+import { copyText, copyPng } from "./clipboard";
 import { InspectorTabButton } from "./InspectorField";
 const AssistantPanel = lazy(() => import("../assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 import { useAssistantChat } from "../assistant/useAssistantChat";
@@ -110,7 +112,8 @@ import {
   deleteProjectShare,
   getLiveShareSettings,
   getProjectShares,
-  publishProjectShare,
+  saveProjectShare,
+  shareFormatSchema,
   setLiveShareSettings,
 } from "../projects/project-api";
 import type {
@@ -675,7 +678,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   const [shareFormat, setShareFormat] = useState<ShareFormat>("png");
   const [shareUrl, setShareUrl] = useState("");
   const [shareError, setShareError] = useState("");
-  const [sharePublishedRevision, setSharePublishedRevision] = useState("");
+  const [shareRevision, setShareRevision] = useState("");
   const [shareLoadedKey, setShareLoadedKey] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [shareDeleteBusy, setShareDeleteBusy] = useState(false);
@@ -724,10 +727,10 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   );
   const sharedImageStale = useMemo(
     () =>
-      Boolean(sharePublishedRevision) &&
+      Boolean(shareRevision) &&
       ((leftPanelOpen && leftTab === "layers") || exportOpen) &&
-      sharePublishedRevision !== diagramRevision(),
-    [sharePublishedRevision, leftPanelOpen, leftTab, exportOpen, diagramRevision],
+      shareRevision !== diagramRevision(),
+    [shareRevision, leftPanelOpen, leftTab, exportOpen, diagramRevision],
   );
   const shareKey = `${project.id}:${shareFormat}`;
   const shareLoading = shareLoadedKey !== shareKey;
@@ -738,22 +741,25 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       return;
     }
     let active = true;
-    void getProjectShares(getAccessToken, project.id)
-      .then((result) => {
-        if (active) {
-          const current = result.shares.find((share) => share.format === shareFormat);
-          setSharePublishedRevision(current?.revision ?? "");
-          setShareUrl(current?.url ?? "");
-        }
-      })
-      .catch(() => {
-        /* Sharing is optional until the first publish. */
-      })
-      .finally(() => {
-        if (active) {
-          setShareLoadedKey(shareKey);
-        }
-      });
+    const load = Effect.gen(function* () {
+      const result = yield* getProjectShares(getAccessToken, project.id);
+      if (active) {
+        const current = result.shares.find((share) => share.format === shareFormat);
+        setShareRevision(current?.revision ?? "");
+        setShareUrl(current?.url ?? "");
+      }
+    }).pipe(Effect.ignore);
+    Effect.runFork(
+      load.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (active) {
+              setShareLoadedKey(shareKey);
+            }
+          }),
+        ),
+      ),
+    );
     return () => {
       active = false;
     };
@@ -811,25 +817,33 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       return;
     }
     let active = true;
-    void getLiveShareSettings(getAccessToken, project.id)
-      .then((settings) => {
-        if (!active) {
-          return;
-        }
+    const load = Effect.gen(function* () {
+      const settings = yield* getLiveShareSettings(getAccessToken, project.id);
+      if (active) {
         setLiveShareEnabled(settings.enabled);
         setLiveShareTools(settings.tools);
         setLiveSharePath(settings.sharePath);
-      })
-      .catch(() => {
-        if (active) {
-          setLiveShareError("Could not load sharing settings.");
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLiveLoadedKey(liveKey);
-        }
-      });
+      }
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          if (active) {
+            setLiveShareError("Could not load sharing settings.");
+          }
+        }),
+      ),
+    );
+    Effect.runFork(
+      load.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (active) {
+              setLiveLoadedKey(liveKey);
+            }
+          }),
+        ),
+      ),
+    );
     return () => {
       active = false;
     };
@@ -988,40 +1002,28 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     setCodeCopied(false);
     setCodeDraftOverride(null);
   };
-  const copyCodeSource = async () => {
+  const copyCodeSource = () => {
     const source = codeFormat === "mermaid" ? mermaidDiagram(nodes, edges) : codeDraft;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(source);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = source;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.append(textarea);
-        textarea.select();
-        let copied = false;
-        try {
-          copied = document.execCommand("copy");
-        } finally {
-          textarea.remove();
-        }
-        if (!copied) {
-          throw new Error("Clipboard access is unavailable.");
-        }
-      }
+    const copy = Effect.gen(function* () {
+      yield* copyText(source);
       setCodeDraftOverride((current) => (current?.base === synchronizedCode ? { ...current, error: "" } : current));
       setCodeCopied(true);
       window.setTimeout(() => setCodeCopied(false), 1400);
-    } catch {
-      setCodeCopied(false);
-      setCodeDraftOverride({
-        base: synchronizedCode,
-        value: codeDraft,
-        error: "Could not copy the code. Select it and copy it manually.",
-      });
-    }
+    });
+    Effect.runFork(
+      copy.pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            setCodeCopied(false);
+            setCodeDraftOverride({
+              base: synchronizedCode,
+              value: codeDraft,
+              error: "Could not copy the code. Select it and copy it manually.",
+            });
+          }),
+        ),
+      ),
+    );
   };
   const downloadMermaidMarkdown = () => {
     const source = mermaidDiagram(nodes, edges);
@@ -2370,7 +2372,23 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   useLatestValue(assistantImageExportRef, (options) =>
     exportImage("png", { ...options, download: false, transparent: false, dpi: 96 }),
   );
-  const copyPngToClipboard = async () => {
+  function diagramImage(format: ShareFormat) {
+    return Effect.gen(function* () {
+      const data = yield* Effect.tryPromise({
+        try: () => exportImage(format, { download: false, transparent: true }),
+        catch: (cause) =>
+          new ProjectRequestError({
+            message: cause instanceof Error ? cause.message : "Could not compile the diagram image.",
+            cause,
+          }),
+      }).pipe(Effect.withSpan("diagram.renderImage"));
+      if (!data) {
+        return yield* new ProjectRequestError({ message: "Could not compile the diagram image." });
+      }
+      return data;
+    });
+  }
+  const copyPngToClipboard = () => {
     if (copyPngBusy || exportBusyRef.current) {
       return;
     }
@@ -2379,22 +2397,15 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       return;
     }
     setCopyPngBusy(true);
-    try {
-      const data = await exportImage("png", { download: false, transparent: true });
-      if (!data) {
-        throw new Error("Could not compile the diagram image.");
-      }
-      const blob = await (await fetch(data)).blob();
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    const copy = Effect.gen(function* () {
+      const data = yield* diagramImage("png");
+      yield* copyPng(data);
       setCopyPngDone(true);
       window.setTimeout(() => setCopyPngDone(false), 1600);
-    } catch (error) {
-      window.alert(isError(error) ? error.message : "Could not copy the image to the clipboard.");
-    } finally {
-      setCopyPngBusy(false);
-    }
+    }).pipe(Effect.catch((error) => Effect.sync(() => window.alert(error.message))));
+    Effect.runFork(copy.pipe(Effect.ensuring(Effect.sync(() => setCopyPngBusy(false)))));
   };
-  const updateLiveShare = async (enabled: boolean, tools: boolean) => {
+  const updateLiveShare = (enabled: boolean, tools: boolean) => {
     if (isTrial || liveShareBusy || liveShareLoading) {
       return;
     }
@@ -2402,70 +2413,55 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     setLiveShareTools(tools);
     setLiveShareBusy(true);
     setLiveShareError("");
-    try {
-      const settings = await setLiveShareSettings(getAccessToken, project.id, enabled, tools);
+    const update = Effect.gen(function* () {
+      const settings = yield* setLiveShareSettings(getAccessToken, project.id, enabled, tools);
       setLiveSharePath(settings.sharePath);
-    } catch (error) {
-      setLiveShareError(isError(error) ? error.message : "Could not update sharing settings.");
-      void getLiveShareSettings(getAccessToken, project.id)
-        .then((settings) => {
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          setLiveShareError(error.message);
+          const settings = yield* getLiveShareSettings(getAccessToken, project.id);
           setLiveShareEnabled(settings.enabled);
           setLiveShareTools(settings.tools);
           setLiveSharePath(settings.sharePath);
-        })
-        .catch(() => undefined);
-    } finally {
-      setLiveShareBusy(false);
-    }
+        }).pipe(Effect.ignore),
+      ),
+    );
+    Effect.runFork(update.pipe(Effect.ensuring(Effect.sync(() => setLiveShareBusy(false)))));
   };
-  const copyLiveShare = async (value: string, kind: "link" | "iframe") => {
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = value;
-      area.style.position = "fixed";
-      area.style.opacity = "0";
-      document.body.append(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-    }
-    setLiveShareCopied(kind);
-    window.setTimeout(() => setLiveShareCopied(""), 1600);
+  const copyLiveShare = (value: string, kind: "link" | "iframe") => {
+    const copy = Effect.gen(function* () {
+      yield* copyText(value);
+      setLiveShareCopied(kind);
+      window.setTimeout(() => setLiveShareCopied(""), 1600);
+    });
+    Effect.runFork(copy.pipe(Effect.catch((error) => Effect.sync(() => setLiveShareError(error.message)))));
   };
-
-  const publishShare = async () => {
+  const saveShare = () => {
     if (isTrial || shareBusy || exportBusyRef.current) {
       return;
     }
     const sourceRevision = diagramRevision();
     setShareBusy(true);
     setShareError("");
-    try {
-      const data = await exportImage(shareFormat, { download: false, transparent: true });
-      if (!data) {
-        throw new Error("Could not compile the diagram image.");
-      }
+    const save = Effect.gen(function* () {
+      const data = yield* diagramImage(shareFormat);
       if (diagramRevision(latestDiagram.current.nodes, latestDiagram.current.edges) !== sourceRevision) {
-        throw new Error("The diagram changed while compiling. Publish again.");
+        return yield* new ProjectRequestError({ message: "The diagram changed while compiling. Share it again." });
       }
-      const result = await publishProjectShare(getAccessToken, {
+      const result = yield* saveProjectShare(getAccessToken, {
         projectId: project.id,
         format: shareFormat,
         data,
         revision: sourceRevision,
         sourceUpdatedAt: project.updatedAt,
       });
-      setSharePublishedRevision(result.share.revision);
+      setShareRevision(result.share.revision);
       setShareUrl(result.share.url);
-    } catch (error) {
-      setShareError(isError(error) ? error.message : "Could not publish the shared image.");
-    } finally {
-      setShareBusy(false);
-    }
+    }).pipe(Effect.catch((error) => Effect.sync(() => setShareError(error.message))));
+    Effect.runFork(save.pipe(Effect.ensuring(Effect.sync(() => setShareBusy(false)))));
   };
-  const stopSharing = async () => {
+  const stopSharing = () => {
     if (
       isTrial ||
       shareBusy ||
@@ -2477,15 +2473,12 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     }
     setShareDeleteBusy(true);
     setShareError("");
-    try {
-      await deleteProjectShare(getAccessToken, project.id, shareFormat);
+    const remove = Effect.gen(function* () {
+      yield* deleteProjectShare(getAccessToken, project.id, shareFormat);
       setShareUrl("");
-      setSharePublishedRevision("");
-    } catch (error) {
-      setShareError(isError(error) ? error.message : "Could not delete the public image URL.");
-    } finally {
-      setShareDeleteBusy(false);
-    }
+      setShareRevision("");
+    }).pipe(Effect.catch((error) => Effect.sync(() => setShareError(error.message))));
+    Effect.runFork(remove.pipe(Effect.ensuring(Effect.sync(() => setShareDeleteBusy(false)))));
   };
   const selectSingleNode = (id: string) => {
     setNodes((items) => withSelection(items, id));
@@ -2797,7 +2790,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                     setExportTab("link");
                   }}
                 >
-                  Publish updated image
+                  Share updated image
                 </Button>
               </div>
             )}
@@ -3785,7 +3778,11 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                     <Field label="Format">
                       <Select
                         value={exportFormat}
-                        onChange={(e) => setExportFormat(z.enum(["png", "svg", "jpg", "json"]).parse(e.target.value))}
+                        onChange={(e) =>
+                          setExportFormat(
+                            Schema.decodeUnknownSync(Schema.Literals(["png", "svg", "jpg", "json"]))(e.target.value),
+                          )
+                        }
                       >
                         <option value="json">JSON</option>
                         <option value="png">PNG</option>
@@ -3864,7 +3861,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                         disabled={shareLoading || Boolean(shareUrl) || shareBusy || shareDeleteBusy}
                         title={shareUrl ? "Delete the current public URL before changing format" : undefined}
                         onChange={(event) => {
-                          setShareFormat(z.enum(["png", "svg"]).parse(event.target.value));
+                          setShareFormat(Schema.decodeUnknownSync(shareFormatSchema)(event.target.value));
                           setShareUrl("");
                           setShareError("");
                         }}
@@ -3887,9 +3884,9 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                           variant="secondary"
                           type="button"
                           disabled={shareBusy || shareDeleteBusy || exportBusy}
-                          onClick={() => void publishShare()}
+                          onClick={() => void saveShare()}
                         >
-                          {shareBusy ? "Publishing…" : "Update public URL"}
+                          {shareBusy ? "Sharing…" : "Update public URL"}
                         </Button>
                       </div>
                     )}
@@ -3940,9 +3937,9 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                             type="button"
                             variant="primary"
                             disabled={shareBusy || shareDeleteBusy || exportBusy}
-                            onClick={() => void publishShare()}
+                            onClick={() => void saveShare()}
                           >
-                            {shareBusy ? "Publishing…" : "Update public URL"}
+                            {shareBusy ? "Sharing…" : "Update public URL"}
                           </Button>
                         ) : (
                           <span
@@ -3957,9 +3954,9 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                           type="button"
                           variant="primary"
                           disabled={shareBusy || shareDeleteBusy || exportBusy}
-                          onClick={() => void publishShare()}
+                          onClick={() => void saveShare()}
                         >
-                          {shareBusy ? "Publishing…" : "Create public URL"}
+                          {shareBusy ? "Sharing…" : "Create public URL"}
                         </Button>
                       )}
                     </div>

@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect";
 import type { ProjectRequestOptions } from "./projectRequest";
 import {
   authenticatedProjectRequest,
+  timedProjectRequest,
   ProjectRequestError,
   readResponseMetadata,
   responseMetadata,
@@ -66,9 +67,10 @@ export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null
     },
   );
 
-export type ShareFormat = "png" | "svg";
+export const shareFormatSchema = Schema.Literals(["png", "svg"]);
+export type ShareFormat = typeof shareFormatSchema.Type;
 const projectShareSchema = looseStruct({
-  format: Schema.Literals(["png", "svg"]),
+  format: shareFormatSchema,
   url: Schema.String,
   revision: Schema.String,
   publishedAt: Schema.Finite,
@@ -76,7 +78,7 @@ const projectShareSchema = looseStruct({
 export type ProjectShare = typeof projectShareSchema.Type;
 
 export const getProjectShares = (getAccessToken: () => Promise<string | null>, projectId: string) =>
-  authenticatedProjectRequest(
+  timedProjectRequest(
     looseStruct({
       ok: Schema.Literal(true),
       shares: Schema.mutable(Schema.Array(projectShareSchema)),
@@ -85,11 +87,11 @@ export const getProjectShares = (getAccessToken: () => Promise<string | null>, p
     `/api/project-share?projectId=${encodeURIComponent(projectId)}`,
   );
 
-export const publishProjectShare = (
+export const saveProjectShare = (
   getAccessToken: () => Promise<string | null>,
   payload: { projectId: string; format: ShareFormat; data: string; revision: string; sourceUpdatedAt: number },
 ) =>
-  authenticatedProjectRequest(
+  timedProjectRequest(
     looseStruct({
       ok: Schema.Literal(true),
       share: projectShareSchema,
@@ -107,7 +109,7 @@ export const deleteProjectShare = (
   projectId: string,
   format: ShareFormat,
 ) =>
-  authenticatedProjectRequest(
+  timedProjectRequest(
     looseStruct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
     getAccessToken,
     "/api/project-share",
@@ -121,7 +123,7 @@ const liveSettingsSchema = looseStruct({ enabled: Schema.Boolean, tools: Schema.
 export type LiveShareSettings = typeof liveSettingsSchema.Type;
 
 export const getLiveShareSettings = (getAccessToken: () => Promise<string | null>, projectId: string) =>
-  authenticatedProjectRequest(
+  timedProjectRequest(
     liveSettingsSchema,
     getAccessToken,
     `/api/live-presentation?projectId=${encodeURIComponent(projectId)}`,
@@ -133,7 +135,7 @@ export const setLiveShareSettings = (
   enabled: boolean,
   tools: boolean,
 ) =>
-  authenticatedProjectRequest(liveSettingsSchema, getAccessToken, "/api/live-presentation", {
+  timedProjectRequest(liveSettingsSchema, getAccessToken, "/api/live-presentation", {
     method: "POST",
     body: JSON.stringify({ projectId, enabled, tools }),
   });
