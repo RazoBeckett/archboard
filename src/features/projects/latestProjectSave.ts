@@ -1,4 +1,4 @@
-import { Effect, Fiber, Queue } from "effect";
+import { Data, Effect, Fiber, Queue } from "effect";
 
 import {
   isRetryableProjectError,
@@ -7,6 +7,8 @@ import {
   projectSyncRetrySchedule,
 } from "./projectSyncRetry";
 import type { ProjectSyncStatus } from "./projectSyncRetry";
+
+class ProjectSaveError extends Data.TaggedError("ProjectSaveError")<{ cause: unknown }> {}
 
 export type ProjectSaveOptions = { keepalive?: boolean };
 type WorkerOptions = {
@@ -45,8 +47,8 @@ export function createLatestProjectSave<T>(
       yield* Effect.sync(() => publish("saving"));
       yield* Effect.tryPromise({
         try: (signal) => save(snapshot, signal, { keepalive }),
-        catch: (error) => error,
-      });
+        catch: (cause) => new ProjectSaveError({ cause }),
+      }).pipe(Effect.withSpan("project.save"));
       yield* Effect.sync(() => {
         if (current === revision) {
           saved = snapshot;
@@ -54,11 +56,11 @@ export function createLatestProjectSave<T>(
         publish(dirty ? "saving" : "saved");
       });
     });
-    return attempt.pipe(
+    const retried = attempt.pipe(
       Effect.retry({
         times: keepalive ? 0 : PROJECT_SYNC_RETRIES,
         schedule: projectSyncRetrySchedule,
-        while: (error) => {
+        while: ({ cause: error }) => {
           const retry = isRetryableProjectError(error);
           if (retry) {
             publish(projectFailureStatus(error) === "offline" ? "offline" : "retrying");
@@ -66,7 +68,9 @@ export function createLatestProjectSave<T>(
           return retry;
         },
       }),
-      Effect.catch((error) =>
+    );
+    return retried.pipe(
+      Effect.catch(({ cause: error }) =>
         Effect.sync(() => {
           if (current !== revision || closed) {
             return;
@@ -98,7 +102,9 @@ export function createLatestProjectSave<T>(
         return;
       }
       active = yield* Effect.forkChild(upload(job.snapshot, job.revision));
-    }).pipe(Effect.forever, Effect.withSpan("project.autosave")),
+    })
+      .pipe(Effect.forever)
+      .pipe(Effect.withSpan("project.autosave")),
   );
   const submit = (snapshot: T) => {
     if (closed) {
@@ -135,10 +141,10 @@ export function createLatestProjectSave<T>(
       // Page teardown must not cancel the best-effort keepalive request. Its request deadline still applies.
       active = Effect.runFork(upload(snapshot, revision, true));
     },
-    async close() {
+    close() {
       closed = true;
       Queue.shutdownUnsafe(queue);
-      await Effect.runPromise(Fiber.interrupt(worker));
+      return Effect.runPromise(Fiber.interrupt(worker));
     },
   };
 }
