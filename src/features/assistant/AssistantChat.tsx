@@ -13,13 +13,14 @@ import {
   X,
 } from "lucide-react";
 import { marked } from "marked";
-import type { ChangeEvent, DragEvent, FormEvent, ReactNode, RefObject } from "react";
+import type { ChangeEvent, DragEvent, FormEvent, RefObject } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { StickToBottomContext } from "use-stick-to-bottom";
 
 import { RichMarkdown } from "../../components/richText";
 import { Button } from "../../components/ui/Button";
+import { Heading } from "../../components/ui/Heading";
 import { useLatestValue } from "../../components/useLatestValue";
 import { ChatContainerContent } from "./ChatContainerContent";
 import { ChatContainerRoot } from "./ChatContainerRoot";
@@ -95,44 +96,6 @@ export type AssistantChatProps = {
   onSelectModel: (modelId: string) => void;
 };
 
-function TooltipIconButton({
-  label,
-  children,
-  onClick,
-  disabled,
-  pressed,
-  className = "",
-  type = "button",
-}: {
-  label: string;
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  pressed?: boolean;
-  className?: string;
-  type?: "button" | "submit";
-}) {
-  return (
-    <Button
-      variant="bare"
-      type={type === "submit" ? "submit" : "button"}
-      className={`assistant-tooltip-button relative [display:inline-grid] [height:32px] [width:32px] [flex:0_0_32px] cursor-pointer [place-items:center] [border-radius:var(--ui-radius)] [padding:0] [color:#607780] [background:transparent] [border:1px_solid_transparent] focus-visible:[outline:2px_solid_#78bcc6] focus-visible:[outline-offset:2px] disabled:cursor-not-allowed disabled:[opacity:0.45] motion-reduce:[transition:none] ${className}`}
-      aria-label={label}
-      {...(pressed === undefined ? {} : { "aria-pressed": pressed })}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-      <span
-        className="assistant-tooltip [pointer-events:none] absolute [right:0] [bottom:calc(100%_+_7px)] [z-index:8] [width:max-content] [max-width:220px] [transform:translateY(3px)] [border-radius:var(--ui-radius)] [padding:6px_8px] [font-size:10px] [line-height:1.3] font-medium [color:#fff] [opacity:0] [box-shadow:0_3px_10px_rgb(23_49_61_/_18%)] [background:#203b45] [transition:opacity_0.12s,_transform_0.12s]"
-        role="tooltip"
-      >
-        {label}
-      </span>
-    </Button>
-  );
-}
-
 const AssistantMarkdown = memo(function AssistantMarkdown({ text }: { text: string }) {
   const html = useMemo(() => marked.parse(text, { async: false }), [text]);
   return (
@@ -150,26 +113,26 @@ function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachmen
   const isImage = attachment.mimeType.startsWith("image/");
   return (
     <div
-      className={`assistant-attachment relative flex [height:48px] [width:150px] [min-width:150px] items-center gap-2 [border-radius:var(--ui-radius)] [padding:5px_7px] [background:#f7fafb] [border:1px_solid_#e1e9eb] ${isImage ? "image" : "file"}`}
+      className={`assistant-attachment relative flex [height:48px] [width:150px] [min-width:150px] items-center gap-2 [border-radius:var(--ui-radius)] [padding:5px_7px] [background:#f7fafb] [border:1px_solid_#e1e9eb] [&.image]:w-42.5 [&.image]:min-w-42.5 [&>img]:h-9 [&>img]:w-9 [&>img]:rounded-(--ui-radius) [&>img]:bg-[#edf3f4] [&>img]:[object-fit:cover] ${isImage ? "image" : ""}`}
     >
       {isImage ? (
         <img src={attachment.dataUrl} alt={attachment.name} />
       ) : (
-        <span className="assistant-file-icon grid [height:32px] [width:32px] [flex:0_0_32px] [place-items:center] [border-radius:var(--ui-radius)] [color:#347987] [background:#e8f3f4]">
+        <span className="grid [height:32px] [width:32px] [flex:0_0_32px] [place-items:center] [border-radius:var(--ui-radius)] [color:#347987] [background:#e8f3f4]">
           <FileText size={17} />
         </span>
       )}
       <span
-        className="assistant-attachment-name grid [min-width:0] flex-1 gap-0.5 overflow-hidden [font-size:9px] font-semibold [text-overflow:ellipsis] whitespace-nowrap [color:#36545e]"
+        className="grid [min-width:0] flex-1 gap-0.5 overflow-hidden [font-size:9px] font-semibold [text-overflow:ellipsis] whitespace-nowrap [color:#36545e] [&_small]:text-[9px] [&_small]:font-normal [&_small]:text-[#84969b]"
         title={attachment.name}
       >
         {attachment.name}
         <small>{formatBytes(attachment.size)}</small>
       </span>
       {onRemove && (
-        <TooltipIconButton label={`Remove ${attachment.name}`} onClick={onRemove}>
+        <PromptInputAction label={`Remove ${attachment.name}`} onClick={onRemove}>
           <X size={14} />
-        </TooltipIconButton>
+        </PromptInputAction>
       )}
     </div>
   );
@@ -189,7 +152,7 @@ function PartImage({ data, mimeType, alt = "Diagram attachment" }: { data: strin
   const src = data.startsWith("data:") ? data : `data:${mimeType};base64,${data}`;
   return (
     <a
-      className="assistant-image-preview relative [margin:4px_0_10px] block [width:min(100%,_300px)] overflow-hidden [border-radius:var(--ui-radius)] [background:#f4f8f9] [border:1px_solid_#dce7e9]"
+      className="relative [margin:4px_0_10px] block [width:min(100%,_300px)] overflow-hidden [border-radius:var(--ui-radius)] [background:#f4f8f9] [border:1px_solid_#dce7e9] [&_img]:m-auto [&_img]:block [&_img]:max-h-60 [&_img]:max-w-full [&_img]:[object-fit:contain] [&>span]:flex [&>span]:items-center [&>span]:gap-[5px] [&>span]:bg-[#f8fafb] [&>span]:p-[6px_8px] [&>span]:text-[9px] [&>span]:text-[#60777e] [&>span]:[border-top:1px_solid_#e6edef]"
       href={src}
       target="_blank"
       rel="noreferrer"
@@ -214,18 +177,20 @@ const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPa
   }
   return (
     <details
-      className={`assistant-tool-card overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#fff] [border:1px_solid_#e3ebed] ${status}`}
+      className={`assistant-tool-card overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#fff] [border:1px_solid_#e3ebed] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:text-[#42606a] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)] ${status}`}
       open={isArgsOpen}
       onToggle={(event) => setIsArgsOpen(event.currentTarget.open)}
     >
       <summary>
-        <span className="assistant-tool-status-dot [height:7px] [width:7px] [border-radius:50%] [background:#4b9b71]" />
+        <span className="[height:7px] [width:7px] [border-radius:50%] [background:#4b9b71] [.assistant-tool-card.error_&]:bg-[#c24e4e] [.assistant-tool-card.running_&]:[animation:assistant-pulse_1.2s_ease-in-out_infinite] [.assistant-tool-card.running_&]:bg-[#c8953c] motion-reduce:[.assistant-tool-card.running_&]:[animation:none]" />
         <span>{status === "running" ? `${title}…` : status === "error" ? `${title} failed` : title}</span>
         <ChevronDown size={14} />
       </summary>
-      <div className="assistant-tool-body grid [gap:7px] p-2 [border-top:1px_solid_#e8eef0]">
+      <div className="grid [gap:7px] p-2 [border-top:1px_solid_#e8eef0]">
         {isArgsOpen && part.args !== undefined && (
-          <pre className="assistant-tool-json">{JSON.stringify(part.args, null, 2)}</pre>
+          <pre className="m-0 max-h-35 overflow-auto rounded-(--ui-radius) bg-[#f6f9fa] p-2 whitespace-pre-wrap text-[#526b73] [font:10px_/_1.5_'Google_Sans',_monospace]">
+            {JSON.stringify(part.args, null, 2)}
+          </pre>
         )}
         {part.result?.map((result, resultIndex) =>
           result.type === "text" ? (
@@ -245,7 +210,7 @@ const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPa
           ) : null,
         )}
         {!part.result?.length && status === "running" && (
-          <span className="assistant-tool-wait [font-size:10px] [color:#809297]">Working…</span>
+          <span className="[font-size:10px] [color:#809297]">Working…</span>
         )}
       </div>
     </details>
@@ -296,22 +261,22 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
     }
   }
   return (
-    <div className="assistant-message-parts [font-size:12px] [line-height:1.65] [overflow-wrap:anywhere] [color:#294650]">
+    <div className="[font-size:12px] [line-height:1.65] [overflow-wrap:anywhere] [color:#294650] [.assistant-message.user_&]:inline-flex [.assistant-message.user_&]:max-w-[94%] [.assistant-message.user_&]:flex-col [.assistant-message.user_&]:items-start [.assistant-message.user_&]:gap-[7px] [.assistant-message.user_&]:rounded-[var(--ui-radius)_var(--ui-radius)_var(--ui-radius)_var(--ui-radius)] [.assistant-message.user_&]:bg-[#edf7f8] [.assistant-message.user_&]:p-[10px_12px] [.assistant-message.user_&]:text-[#25434d] [.assistant-message.user_&]:[border:1px_solid_#e1f0f1]">
       {groups.map((group) => {
         if (group.type === "tools") {
           return (
             <details
-              className="assistant-tool-group [margin:0_0_12px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed]"
+              className="[margin:0_0_12px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:bg-[#f6f9fa] [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:text-[#49636c] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
               key={`tools-${group.parts[0].id}`}
             >
               <summary>
-                <span className="assistant-tool-group-mark grid [height:19px] [width:19px] [place-items:center] [border-radius:50%] [color:#397b60] [background:#e7f3ed]">
+                <span className="grid [height:19px] [width:19px] [place-items:center] [border-radius:50%] [color:#397b60] [background:#e7f3ed]">
                   <Check size={12} />
                 </span>
                 {group.parts.length === 1 ? "Used 1 tool" : `Used ${group.parts.length} tools`}
                 <ChevronDown size={14} />
               </summary>
-              <div className="assistant-tool-group-list grid gap-1.5 [padding:0_7px_7px]">
+              <div className="grid gap-1.5 [padding:0_7px_7px]">
                 {group.parts.map((part) => (
                   <ToolCallCard key={part.id} part={part} />
                 ))}
@@ -326,11 +291,11 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
         if (part.type === "reasoning") {
           return (
             <details
-              className="assistant-reasoning [margin:0_0_10px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed]"
+              className="[margin:0_0_10px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed] [&>div]:p-[9px_11px] [&>div]:text-[11px] [&>div]:text-[#71858c] [&>div]:[border-top:1px_solid_#e5edef] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
               key={partKey(part, index)}
             >
               <summary>
-                <span className="assistant-reasoning-mark [font-size:14px] [color:#758e94]">✳</span>Reasoning
+                <span className="[font-size:14px] [color:#758e94]">✳</span>Reasoning
                 <ChevronDown size={14} />
               </summary>
               <div>
@@ -352,7 +317,7 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
         if (part.type === "file") {
           return part.dataUrl ? (
             <a
-              className="assistant-message-file flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6]"
+              className="flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6] [&_small]:text-[9px] [&_small]:text-[#839398] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
               href={part.dataUrl}
               download={part.name}
               key={partKey(part, index)}
@@ -368,7 +333,7 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
             </a>
           ) : (
             <div
-              className="assistant-message-file flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6]"
+              className="flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6] [&_small]:text-[9px] [&_small]:text-[#839398] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
               key={partKey(part, index)}
             >
               <FileText size={15} />
@@ -603,10 +568,10 @@ export function AssistantChat({
   const suggestions = messages.length === 0 ? starterPrompts : followUpPrompts;
   return (
     <div
-      className={`assistant-thread relative flex [min-height:0] flex-1 flex-col [background:#fff] ${dragActive ? "drag-active" : ""}`}
+      className={`assistant-thread relative flex [min-height:0] flex-1 flex-col [background:#fff] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-active]:bg-[#f5fbfc] ${dragActive ? "drag-active" : ""}`}
     >
       <ChatContainerRoot
-        className="assistant-thread-viewport relative [min-height:0] flex-1 overflow-auto [overscroll-behavior:contain] [scroll-behavior:smooth] [padding:22px_18px_18px] motion-reduce:[scroll-behavior:auto]"
+        className="relative [min-height:0] flex-1 overflow-auto [overscroll-behavior:contain] [scroll-behavior:smooth] [padding:22px_18px_18px] motion-reduce:[scroll-behavior:auto]"
         contextRef={chatContainerRef}
         onScroll={(event) => {
           const viewport = event.currentTarget;
@@ -617,15 +582,15 @@ export function AssistantChat({
       >
         <ChatContainerContent>
           {messages.length === 0 && (
-            <div className="assistant-welcome flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center">
-              <span className="assistant-welcome-mark grid [height:42px] [width:42px] [place-items:center] [border-radius:var(--ui-radius)] [color:#176b7d] [background:#eaf5f6] [border:1px_solid_#d6ebed]">
+            <div className="flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center [&_h2]:m-[16px_0_6px] [&_h2]:text-[18px] [&_h2]:[font-weight:650] [&_h2]:tracking-[-0.025em] light:[&_h2]:text-[#203b45] [&_p]:m-0 [&_p]:max-w-67.5 [&_p]:text-[12px] [&_p]:leading-[1.55] [&_p]:text-[#72858b] dark:[&_p]:text-(--text-primary)">
+              <span className="grid [height:42px] [width:42px] [place-items:center] [border-radius:var(--ui-radius)] [color:#176b7d] [background:#eaf5f6] [border:1px_solid_#d6ebed] dark:bg-[#2a4147] dark:text-[#b6e5eb]">
                 <ImageIcon size={18} />
               </span>
-              <h2>What are you designing?</h2>
+              <Heading>What are you designing?</Heading>
               <p>Explore your architecture, refine the layout, or ask for a diagram edit.</p>
-              <div className="assistant-suggestions mt-5 flex [width:100%] flex-wrap justify-center gap-2">
+              <div className="mt-5 flex [width:100%] flex-wrap justify-center gap-2">
                 {suggestions.map((prompt) => (
-                  <Button variant="bare" type="button" key={prompt} onClick={() => onSend(prompt, [])}>
+                  <Button variant="pill" type="button" key={prompt} onClick={() => onSend(prompt, [])}>
                     {prompt}
                     <span>↗</span>
                   </Button>
@@ -636,14 +601,14 @@ export function AssistantChat({
           {messages.map((message) => (
             <article
               key={message.id}
-              className={`assistant-message [margin:0_0_20px] [max-width:100%] ${message.role}`}
+              className={`assistant-message [margin:0_0_20px] [max-width:100%] dark:[.assistant-thread_&]:text-(--text-primary) ${message.role}`}
             >
-              <div className="assistant-message-meta [margin:0_0_6px] flex items-center [gap:7px] [font-size:10px] font-bold [letter-spacing:0.035em] [color:#74888e]">
+              <div className="[margin:0_0_6px] flex items-center [gap:7px] [font-size:10px] font-bold [letter-spacing:0.035em] [color:#74888e] [.assistant-message.assistant_&]:text-[#176b7d] dark:[.assistant-thread_&]:text-(--text-secondary)">
                 <span>{message.role === "user" ? "You" : "Archboard assistant"}</span>
               </div>
               <MessageParts parts={message.parts} />
               {message.status && (
-                <small className="assistant-interrupted mt-1.5 block [font-size:10px] [line-height:1.5] [color:#8a6767]">
+                <small className="mt-1.5 block [font-size:10px] [line-height:1.5] [color:#8a6767]">
                   {message.status}
                 </small>
               )}
@@ -651,23 +616,23 @@ export function AssistantChat({
           ))}
           {busy && (
             <div
-              className="assistant-working [margin:4px_0_14px] flex items-center gap-2 [font-size:11px] [color:#60777e]"
+              className="[margin:4px_0_14px] flex items-center gap-2 [font-size:11px] [color:#60777e] [&_button]:ml-auto"
               role="status"
             >
-              <span className="assistant-working-indicator [height:7px] [width:7px] [animation:assistant-pulse_1.2s_ease-in-out_infinite] [border-radius:50%] [background:#3e91a0] motion-reduce:[animation:none]" />
+              <span className="[height:7px] [width:7px] [animation:assistant-pulse_1.2s_ease-in-out_infinite] [border-radius:50%] [background:#3e91a0] motion-reduce:[animation:none]" />
               Thinking through your diagram…{" "}
-              <Button variant="bare" type="button" onClick={onStop}>
+              <Button variant="quiet" size="compact" type="button" onClick={onStop}>
                 Stop
               </Button>
             </div>
           )}
           {hasLatestAssistant && (
             <section
-              className="assistant-followups [margin:-2px_0_15px] mt-5 flex [width:100%] flex-wrap justify-start gap-2"
+              className="[margin:-2px_0_15px] mt-5 flex [width:100%] flex-wrap justify-start gap-2"
               aria-label="Suggested follow-up prompts"
             >
               {followUpPrompts.map((prompt) => (
-                <Button variant="bare" type="button" key={prompt} onClick={() => onSend(prompt, [])}>
+                <Button variant="pill" type="button" key={prompt} onClick={() => onSend(prompt, [])}>
                   {prompt}
                 </Button>
               ))}
@@ -675,7 +640,7 @@ export function AssistantChat({
           )}
           {error && (
             <p
-              className="assistant-error [margin:0] [padding:8px_16px] [font-size:12px] [color:#a32828] [background:#fff3f1]"
+              className="[margin:0] [padding:8px_16px] [font-size:12px] [color:#a32828] [background:#fff3f1]"
               role="alert"
             >
               {error}
@@ -685,28 +650,26 @@ export function AssistantChat({
         </ChatContainerContent>
       </ChatContainerRoot>
       {showScrollButton && (
-        <TooltipIconButton
-          className="assistant-scroll-bottom absolute [right:16px] [bottom:116px] [z-index:2] [box-shadow:0_2px_9px_rgb(23_49_61_/_14%)]"
-          label="Scroll to latest message"
-          onClick={() => void chatContainerRef.current?.scrollToBottom({ animation: "smooth" })}
-        >
-          <ArrowDown size={16} />
-        </TooltipIconButton>
+        <div className="absolute right-4 bottom-[116px] z-2 shadow-[0_2px_9px_rgb(23_49_61_/_14%)]">
+          <PromptInputAction
+            label="Scroll to latest message"
+            onClick={() => void chatContainerRef.current?.scrollToBottom({ animation: "smooth" })}
+          >
+            <ArrowDown size={16} />
+          </PromptInputAction>
+        </div>
       )}
       {dragActive && (
-        <div className="assistant-drop-overlay [pointer-events:none] absolute [inset:8px] [z-index:4] grid [place-items:center] [border-radius:var(--ui-radius)] [font-size:13px] [font-weight:650] [color:#176b7d] [background:rgb(234_245_246_/_94%)] [border:2px_dashed_#79b8c2]">
+        <div className="[pointer-events:none] absolute [inset:8px] [z-index:4] grid [place-items:center] [border-radius:var(--ui-radius)] [font-size:13px] [font-weight:650] [color:#176b7d] [background:rgb(234_245_246_/_94%)] [border:2px_dashed_#79b8c2]">
           Drop images or text files to attach
         </div>
       )}
       <form
-        className="assistant-compose grid [flex:0_0_auto] gap-2 [padding:10px_13px_8px] [background:#fff] [border-top:1px_solid_#e8eef0]"
+        className="assistant-compose relative z-[3] grid [flex:0_0_auto] gap-2 [padding:10px_13px_8px] [background:#fff] [border-top:1px_solid_#e8eef0] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_textarea]:max-h-35 [&_textarea]:min-h-9.5 [&_textarea]:w-full [&_textarea]:[resize:vertical] [&_textarea]:bg-transparent [&_textarea]:p-[8px_9px] [&_textarea]:text-[12px] [&_textarea]:leading-[1.5] [&_textarea]:text-[#243e48] [&_textarea]:[outline:0] [&_textarea]:[border:0] [&_textarea]:[font:inherit] [&_textarea::placeholder]:text-[#94a4a8] [&_textarea:focus]:border-[#176b7d] [&_textarea:focus]:[outline:0] [&_textarea:focus]:[outline-offset:1px]"
         onSubmit={onSubmit}
       >
         {attachments.length > 0 && (
-          <section
-            className="assistant-attachments flex [gap:7px] [overflow-x:auto] [padding:0_1px_2px]"
-            aria-label="Attachments"
-          >
+          <section className="flex [gap:7px] [overflow-x:auto] [padding:0_1px_2px]" aria-label="Attachments">
             {attachments.map((attachment) => (
               <AttachmentPreview
                 key={attachment.id}
@@ -717,27 +680,24 @@ export function AssistantChat({
           </section>
         )}
         {attachmentError && (
-          <p
-            className="assistant-attachment-error [margin:0_2px] [font-size:10px] [line-height:1.4] [color:#a33a3a]"
-            role="alert"
-          >
+          <p className="[margin:0_2px] [font-size:10px] [line-height:1.4] [color:#a33a3a]" role="alert">
             {attachmentError}
           </p>
         )}
         {shapePicking && (
-          <p className="assistant-shape-pick-hint" role="status">
+          <p className="m-[0_2px] text-[10px] leading-[1.4] text-(--button-hover-color)" role="status">
             Click a shape on the canvas to add it to your prompt.
           </p>
         )}
         <PromptInput
-          className="assistant-prompt-kit"
+          className="w-full min-w-0"
           value={input}
           onValueChange={handleInputChange}
           onSubmit={submitPrompt}
           maxHeight={140}
           isLoading={busy}
         >
-          <div className="assistant-compose-box grid [grid-template-columns:minmax(0,_1fr)_auto] [align-items:end] [gap:5px] [border-radius:var(--ui-radius)] [padding:7px] [background:#fff] [border:1px_solid_#d4e0e3] [transition:border-color_0.15s,_box-shadow_0.15s] focus-within:[border-color:#70b4bf] focus-within:[box-shadow:0_0_0_3px_rgb(23_107_125_/_9%)]">
+          <div className="grid [grid-template-columns:minmax(0,_1fr)_auto] [align-items:end] [gap:5px] [border-radius:var(--ui-radius)] [padding:7px] [background:#fff] [border:1px_solid_#d4e0e3] [transition:border-color_0.15s,_box-shadow_0.15s] focus-within:[border-color:#70b4bf] focus-within:[box-shadow:0_0_0_3px_rgb(23_107_125_/_9%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)">
             <PromptInputTextarea
               aria-label="Message"
               placeholder="Message the assistant…"
@@ -745,7 +705,7 @@ export function AssistantChat({
               shapeOptions={shapeOptions}
               onSelectShape={onSelectShapeMention}
             />
-            <PromptInputActions className="assistant-compose-actions flex items-center [gap:5px] [padding-bottom:1px]">
+            <PromptInputActions>
               <div className="relative" ref={configRef}>
                 <PromptInputAction
                   label="Assistant settings"
@@ -758,54 +718,72 @@ export function AssistantChat({
                   <Settings2 size={17} />
                 </PromptInputAction>
                 {configOpen && (
-                  <div className="assistant-config-menu absolute [right:0] [bottom:calc(100%_+_8px)] [z-index:12] [width:210px] overflow-hidden [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_8px_24px_rgb(25_56_67_/_16%)] [background:#fff] [border:1px_solid_#dce7e9]">
+                  <div className="absolute [right:0] [bottom:calc(100%_+_8px)] [z-index:12] max-h-[min(60vh,_520px)] w-72.5 [scrollbar-gutter:stable] overflow-hidden overflow-x-hidden overflow-y-auto [overscroll-behavior:contain] [border-radius:var(--ui-radius)] p-2 text-[#36525b] [box-shadow:0_8px_24px_rgb(25_56_67_/_16%)] [background:#fff] [border:1px_solid_#dce7e9] [&::-webkit-scrollbar]:w-[7px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#b8cbd0] [&::-webkit-scrollbar-thumb]:[border:2px_solid_#fff]">
                     {skillStep === "root" ? (
                       <>
                         <button
                           type="button"
-                          className="assistant-config-item"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => {
                             fileRef.current?.click();
                             setConfigOpen(false);
                           }}
                         >
-                          <span className="assistant-config-icon">
+                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
                             <Paperclip size={16} />
                           </span>
                           <span>Attach image or file</span>
                         </button>
                         <button
                           type="button"
-                          className="assistant-config-item"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => {
                             onToggleShapePicking();
                             setConfigOpen(false);
                           }}
                         >
-                          <span className="assistant-config-icon">
-                            <span className="assistant-shape-picker-icon" />
+                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
+                            <span className="block h-[19px] w-[19px] [flex:0_0_19px] [background-color:currentColor] [-webkit-mask:url('/icons/assistant-shape-picker.svg')_center_/_contain_no-repeat] [mask:url('/icons/assistant-shape-picker.svg')_center_/_contain_no-repeat] [.assistant-config-icon_&]:block" />
                           </span>
                           <span>Pick canvas shape</span>
                         </button>
-                        <div className="assistant-config-divider" />
-                        <button type="button" className="assistant-config-item" onClick={() => setSkillStep("system")}>
-                          <span className="assistant-config-icon">
+                        <div className="m-[7px_4px] h-[1px] bg-[#e5edef]" />
+                        <button
+                          type="button"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          onClick={() => setSkillStep("system")}
+                        >
+                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
                             <FileText size={16} />
                           </span>
                           <span>Skill</span>
-                          <ChevronDown className="assistant-config-chevron" size={14} />
+                          <ChevronDown
+                            className="assistant-config-chevron ml-auto [flex:0_0_16px] [transform:rotate(-90deg)] [.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:[transform:rotate(-90deg)] [.assistant-config-item_&]:[justify-self:end]"
+                            size={14}
+                          />
                         </button>
-                        <button type="button" className="assistant-config-item" onClick={() => setSkillStep("models")}>
-                          <span className="assistant-config-icon">
+                        <button
+                          type="button"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          onClick={() => setSkillStep("models")}
+                        >
+                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
                             <Settings2 size={16} />
                           </span>
                           <span>Model · {modelId}</span>
-                          <ChevronDown className="assistant-config-chevron" size={14} />
+                          <ChevronDown
+                            className="assistant-config-chevron ml-auto [flex:0_0_16px] [transform:rotate(-90deg)] [.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:[transform:rotate(-90deg)] [.assistant-config-item_&]:[justify-self:end]"
+                            size={14}
+                          />
                         </button>
                       </>
                     ) : (
                       <>
-                        <button type="button" className="assistant-config-back" onClick={() => setSkillStep("root")}>
+                        <button
+                          type="button"
+                          className="flex min-h-10 w-full cursor-pointer items-center [justify-content:flex-start] gap-[9px] rounded-(--ui-radius) bg-transparent p-[8px_12px] text-left text-[14px] font-bold text-[#176b7d] [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d]"
+                          onClick={() => setSkillStep("root")}
+                        >
                           <ArrowLeft size={16} /> {skillStep === "models" ? "Model" : "Skills"}
                         </button>
                         {skillStep === "models" ? (
@@ -813,63 +791,73 @@ export function AssistantChat({
                             <button
                               key={model}
                               type="button"
-                              className={`assistant-config-item${model === modelId ? " selected" : ""}`}
+                              className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${model === modelId ? " selected" : ""}`}
                               onClick={() => {
                                 onSelectModel(model);
                                 setConfigOpen(false);
                                 setSkillStep("root");
                               }}
                             >
-                              <span className="assistant-config-icon" />
+                              <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block" />
                               <span>{model}</span>
                             </button>
                           ))
                         ) : (
                           <>
-                            <p className="assistant-config-section">Archboard system skills</p>
+                            <p className="m-[10px_12px_4px] text-[10px] font-bold tracking-[0.04em] text-[#71878e] uppercase">
+                              Archboard system skills
+                            </p>
                             {skillChoices
                               .filter((skill) => skill.source === "system")
                               .map((skill) => (
                                 <button
                                   key={skill.id}
                                   type="button"
-                                  className={`assistant-config-item${skill.id === skillId ? " selected" : ""}`}
+                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
                                   onClick={() => {
                                     onSelectSkill(skill);
                                     setConfigOpen(false);
                                     setSkillStep("root");
                                   }}
                                 >
-                                  <span className="assistant-config-icon" />
+                                  <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block" />
                                   <span>{skill.name}</span>
                                   {skill.id === skillId && (
-                                    <CircleCheck className="assistant-config-selected-check" size={17} />
+                                    <CircleCheck
+                                      className="[.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:m-0! [.assistant-config-item_&]:[transform:none]! [.assistant-config-item_&]:[justify-self:end]"
+                                      size={17}
+                                    />
                                   )}
                                 </button>
                               ))}
-                            <p className="assistant-config-section">My skills</p>
+                            <p className="m-[10px_12px_4px] text-[10px] font-bold tracking-[0.04em] text-[#71878e] uppercase">
+                              My skills
+                            </p>
                             {skillChoices
                               .filter((skill) => skill.source === "mine")
                               .map((skill) => (
                                 <button
                                   key={skill.id}
                                   type="button"
-                                  className={`assistant-config-item${skill.id === skillId ? " selected" : ""}`}
+                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
                                   onClick={() => {
                                     onSelectSkill(skill);
                                     setConfigOpen(false);
                                     setSkillStep("root");
                                   }}
                                 >
-                                  <span className="assistant-config-icon" />
+                                  <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block" />
                                   <span>{skill.name}</span>
                                   {skill.id === skillId && (
-                                    <CircleCheck className="assistant-config-selected-check" size={17} />
+                                    <CircleCheck
+                                      className="[.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:m-0! [.assistant-config-item_&]:[transform:none]! [.assistant-config-item_&]:[justify-self:end]"
+                                      size={17}
+                                    />
                                   )}
                                 </button>
                               ))}
                             {!skillChoices.some((skill) => skill.source === "mine") && (
-                              <p className="assistant-config-empty">No saved skills yet.</p>
+                              <p className="m-[6px_10px_9px] text-[11px] text-[#788d93]">No saved skills yet.</p>
                             )}
                           </>
                         )}
@@ -880,24 +868,20 @@ export function AssistantChat({
               </div>
               <input
                 ref={fileRef}
-                className="assistant-file-input hidden"
+                className="hidden"
                 type="file"
                 accept="image/*,.txt,.md,.markdown,.json,.csv,.xml,.yaml,.yml,.log,.ts,.tsx,.js,.jsx,.css,.html,.sql"
                 multiple
                 onChange={onFileInput}
               />
               {busy ? (
-                <PromptInputAction
-                  className="assistant-send-button stop [border-color:#176b7d] [color:#fff] [background:#176b7d] disabled:[border-color:#a8b9bd] disabled:[color:#f4f7f7] disabled:[background:#a8b9bd]"
-                  label="Stop response"
-                  onClick={onStop}
-                >
+                <PromptInputAction variant="destructive" label="Stop response" onClick={onStop}>
                   <Square size={13} fill="currentColor" />
                 </PromptInputAction>
               ) : (
                 <PromptInputAction
                   type="submit"
-                  className="assistant-send-button [border-color:#176b7d] [color:#fff] [background:#176b7d] disabled:[border-color:#a8b9bd] disabled:[color:#f4f7f7] disabled:[background:#a8b9bd]"
+                  variant="primary"
                   label="Send message"
                   onClick={() => {}}
                   disabled={!input.trim() && attachments.length === 0}
@@ -908,10 +892,10 @@ export function AssistantChat({
             </PromptInputActions>
           </div>
         </PromptInput>
-        <div className="assistant-compose-meta">
-          <button
+        <div className="flex min-w-0 items-center justify-between gap-3 p-[0_2px]">
+          <Button
             type="button"
-            className="assistant-active-skill"
+            variant="text"
             onClick={() => {
               const skill = skillChoices.find((choice) => choice.name === skillName);
               setPreviewMarkdown(skill?.content ?? "Loading skill…");
@@ -925,21 +909,24 @@ export function AssistantChat({
             }}
           >
             {skillName}
-          </button>
-          <span className="assistant-active-model" title="Current assistant model">
+          </Button>
+          <span
+            className="min-w-0 overflow-hidden text-[10px] leading-[1.4] text-ellipsis whitespace-nowrap text-[#71878e] [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]"
+            title="Current assistant model"
+          >
             {modelId || "Loading model…"}
           </span>
         </div>
         {skillPreviewOpen &&
           createPortal(
             <div
-              className="assistant-skill-preview-backdrop"
+              className="fixed inset-0 z-[2147483000] grid place-items-center p-6 [background:rgb(19_39_46_/_48%)] max-[600px]:p-2.5"
               role="presentation"
               onClick={() => setSkillPreviewOpen(false)}
             >
               <section
                 ref={previewRef}
-                className="assistant-skill-preview"
+                className="assistant-skill-preview relative inset-[auto] right-4 bottom-20.5 z-[15] flex h-[min(86vh,_900px)] max-h-[none] w-[min(900px,_calc(100vw_-_48px))] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-[#36525b] shadow-[0_24px_70px_rgb(12_32_39_/_30%)] [border:1px_solid_#dce7e9] max-[600px]:h-[calc(100dvh_-_20px)] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&_h3]:m-[0_0_10px] [&_h3]:mb-3.5 [&_h3]:text-[16px] [&_pre]:m-0 [&_pre]:text-[11px] [&_pre]:leading-[1.5] [&_pre]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_pre]:[font:inherit] [&>header]:flex [&>header]:[flex:0_0_auto] [&>header]:items-center [&>header]:justify-between [&>header]:gap-5 [&>header]:p-[22px_28px] [&>header]:[border-bottom:1px_solid_#e2eaec] max-[600px]:[&>header]:p-4 [&>header_h3]:m-0 [&>header_h3]:text-[20px] [&>header_p]:m-[4px_0_0] [&>header_p]:text-[12px] [&>header_p]:text-[#71878e] [&>header>button]:[float:none] [&>header>button]:grid [&>header>button]:h-9.5 [&>header>button]:w-9.5 [&>header>button]:[flex:0_0_38px] [&>header>button]:place-items-center [&>header>button]:rounded-[10px] [&>header>button]:bg-[#f2f7f8] [&>header>button]:text-[26px]"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`${skillName} skill`}
@@ -954,7 +941,7 @@ export function AssistantChat({
                     ×
                   </button>
                 </header>
-                <div className="assistant-skill-preview-body">
+                <div className="min-h-0 overflow-auto p-[24px_30px_36px] max-[600px]:p-[18px_16px_28px]">
                   {previewMarkdown ? (
                     <AssistantMarkdown text={skillMarkdownBody(previewMarkdown)} />
                   ) : (

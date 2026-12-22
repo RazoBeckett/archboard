@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { isDomNode } from "../../lib/dom";
-import { Button } from "./Button";
 import { Select } from "./Select";
 import { Text } from "./Text";
 
@@ -15,7 +14,7 @@ export type ColorPickerProps = {
   showValue?: boolean;
   showOpacity?: boolean;
   disabled?: boolean;
-  className?: string;
+  size?: "default" | "compact";
   "aria-label"?: string;
   "aria-labelledby"?: string;
 };
@@ -80,7 +79,7 @@ export function ColorPicker({
   showValue = false,
   showOpacity = true,
   disabled = false,
-  className = "",
+  size = "default",
   "aria-label": ariaLabel,
   "aria-labelledby": labelledBy,
 }: ColorPickerProps) {
@@ -158,24 +157,26 @@ export function ColorPicker({
     setOpen(!open);
   };
   return (
-    <div className={`color-picker relative${className ? ` ${className}` : ""}`} ref={root}>
-      <Button
-        variant="bare"
-        className={`color-swatch${showValue ? " color-swatch-with-value" : ""} [height:32px] [width:100%] cursor-pointer [border-radius:var(--ui-radius)] [padding:3px] [background:var(--surface-control)] [border:1px_solid_var(--control-border)]`}
+    <div className={`color-picker relative`} ref={root}>
+      <button
+        className={`color-swatch${showValue ? " flex min-h-11 min-w-0 items-center gap-2 text-(--control-text) [&>svg]:flex-none [&>svg]:text-(--text-secondary)" : ""} ${showValue ? "px-2 py-[5px]" : size === "compact" ? "h-[26px] p-0.5" : "h-8 p-[3px]"} w-full cursor-pointer rounded-(--ui-radius) [background:var(--surface-control)] [border:1px_solid_var(--control-border)]`}
         type="button"
         aria-label={ariaLabel ?? "Open color picker"}
         aria-labelledby={labelledBy}
         disabled={disabled}
         onClick={togglePicker}
       >
-        <span className="color-swatch-color" style={{ background: rgba(value, opacity) }} />
-        {showValue && <span className="color-swatch-value">{value.toUpperCase()}</span>}
+        <span
+          className={`block rounded-(--ui-radius) border border-(--control-border) ${showValue ? "size-8 flex-none" : "size-full"}`}
+          style={{ background: rgba(value, opacity) }}
+        />
+        {showValue && <span className="min-w-0 flex-1 truncate text-left text-[10px]">{value.toUpperCase()}</span>}
         {showValue && <ChevronDown size={16} aria-hidden="true" />}
-      </Button>
+      </button>
       {open &&
         createPortal(
           <div
-            className="color-popover fixed [z-index:1000] [width:264px] [border-radius:var(--ui-radius)] p-3 [color:var(--control-popover-text)] [box-shadow:0_16px_34px_rgb(0_0_0_/_28%)] [background:var(--control-popover-background)] [border:1px_solid_var(--control-popover-border)]"
+            className="color-popover fixed [z-index:1000] [width:264px] [border-radius:var(--ui-radius)] p-3 [color:var(--control-popover-text)] [box-shadow:0_16px_34px_rgb(0_0_0_/_28%)] [background:var(--control-popover-background)] [border:1px_solid_var(--control-popover-border)] dark:border-(--border-subtle)! dark:bg-(--surface-panel)! dark:text-(--text-primary)! light:border-(--border-subtle)! light:bg-(--surface-panel)! light:text-(--text-primary)!"
             ref={popover}
             style={{ left: popoverPosition.left, top: popoverPosition.top }}
           >
@@ -194,22 +195,18 @@ export function ColorPicker({
                 }
               }}
             >
-              <span
-                className="color-picker-handle [pointer-events:none] absolute [z-index:1] [height:14px] [width:14px] [transform:translate(-50%,_-50%)] [border-radius:50%] [box-shadow:0_1px_3px_rgb(0_0_0_/_65%)] [border:3px_solid_#fff]"
-                style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%` }}
-              />
+              <PickerHandle left={hsv.s} top={100 - hsv.v} />
             </div>
-            <div className="color-control-row [margin:12px_5px_10px] flex items-center gap-2.5">
-              <Button
-                variant="bare"
-                className="color-eyedropper grid [height:22px] [width:22px] [flex:0_0_auto] [place-items:center] [border-radius:var(--ui-radius)] [padding:0] [color:#e7e7e7] hover:[color:#fff] hover:[background:#454545] focus-visible:[outline:2px_solid_#76c8d4] focus-visible:[outline-offset:2px]"
+            <div className="[margin:12px_5px_10px] flex items-center gap-2.5">
+              <button
+                className="grid [height:22px] [width:22px] [flex:0_0_auto] [place-items:center] [border-radius:var(--ui-radius)] [padding:0] [color:#e7e7e7] hover:[color:#fff] hover:[background:#454545] focus-visible:[outline:2px_solid_#76c8d4] focus-visible:[outline-offset:2px]"
                 type="button"
                 title="Pick a color from the screen"
                 aria-label="Pick a color from the screen"
                 onClick={() => void sampleColor()}
               >
                 <Pipette size={16} />
-              </Button>
+              </button>
               <div
                 className="color-hue relative [height:18px] flex-1 [cursor:ew-resize] [border-radius:var(--ui-radius)] [background:linear-gradient(_to_right,_#ff0000_0%,_#ffff00_17%,_#00ff00_33%,_#00ffff_50%,_#0000ff_67%,_#ff00ff_83%,_#ff0000_100%_)]"
                 onPointerDown={(event) => {
@@ -222,15 +219,12 @@ export function ColorPicker({
                   }
                 }}
               >
-                <span
-                  className="color-picker-handle [pointer-events:none] absolute [z-index:1] [height:14px] [width:14px] [transform:translate(-50%,_-50%)] [border-radius:50%] [box-shadow:0_1px_3px_rgb(0_0_0_/_65%)] [border:3px_solid_#fff]"
-                  style={{ left: `${hsv.h / 3.6}%` }}
-                />
+                <PickerHandle left={hsv.h / 3.6} />
               </div>
             </div>
             {showOpacity && (
               <div
-                className="color-alpha relative [margin:0_5px_13px] [height:18px] [cursor:ew-resize] overflow-hidden [border-radius:var(--ui-radius)] [background-color:#4a4a4a] [background-image:linear-gradient(45deg,_#555_25%,_transparent_25%),_linear-gradient(-45deg,_#555_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#555_75%),_linear-gradient(-45deg,_transparent_75%,_#555_75%)] [background-size:10px_10px] [background-position:0_0,_0_5px,_5px_-5px,_-5px_0px]"
+                className="color-alpha relative [margin:0_5px_13px] [height:18px] [cursor:ew-resize] overflow-hidden [border-radius:var(--ui-radius)] [background-color:#4a4a4a] [background-image:linear-gradient(45deg,_#555_25%,_transparent_25%),_linear-gradient(-45deg,_#555_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#555_75%),_linear-gradient(-45deg,_transparent_75%,_#555_75%)] [background-size:10px_10px] [background-position:0_0,_0_5px,_5px_-5px,_-5px_0px] [&>span]:absolute [&>span]:inset-0"
                 onPointerDown={(event) => {
                   event.currentTarget.setPointerCapture(event.pointerId);
                   setFromPointer(event, "alpha");
@@ -242,14 +236,11 @@ export function ColorPicker({
                 }}
               >
                 <span style={{ background: rgba(hsvToHex(hsv.h, hsv.s, hsv.v), alpha) }} />
-                <i
-                  className="color-picker-handle [pointer-events:none] absolute [z-index:1] [height:14px] [width:14px] [transform:translate(-50%,_-50%)] [border-radius:50%] [box-shadow:0_1px_3px_rgb(0_0_0_/_65%)] [border:3px_solid_#fff]"
-                  style={{ left: `${alpha}%` }}
-                />
+                <PickerHandle left={alpha} />
               </div>
             )}
             <div
-              className={`color-value-row grid [gap:5px] items-center${showOpacity ? " [grid-template-columns:68px_1fr_54px_12px]" : " color-value-row-no-opacity"}`}
+              className={`grid [gap:5px] dark:[&_:is(select,_input)]:border-(--border-subtle) dark:[&_:is(select,_input)]:bg-(--surface-control) dark:[&_:is(select,_input)]:text-(--text-primary) light:[&_:is(select,_input)]:border-(--border-subtle) light:[&_:is(select,_input)]:bg-(--surface-control) light:[&_:is(select,_input)]:text-(--text-primary) [&_input]:h-7.5 [&_input]:min-w-0 [&_input]:rounded-(--ui-radius) [&_input]:bg-[#3a3a3a] [&_input]:p-[0_8px] [&_input]:text-[#f0f0f0] [&_input]:outline-none [&_input]:[border:1px_solid_#4a4a4a] [&_input]:[font:11px_'Google_Sans',_monospace] [&_select]:h-7.5 [&_select]:min-w-0 [&_select]:rounded-(--ui-radius) [&_select]:bg-[#3a3a3a] [&_select]:p-[0_8px] [&_select]:text-[#f0f0f0] [&_select]:outline-none [&_select]:[border:1px_solid_#4a4a4a] [&_select]:[font:11px_'Google_Sans',_monospace] [&_span]:text-[11px] [&_span]:text-[#a7a7a7] items-center${showOpacity ? " [grid-template-columns:68px_1fr_54px_12px]" : " grid-cols-[68px_minmax(0,1fr)]"}`}
             >
               <Select aria-label="Color format" defaultValue="hex">
                 <option value="hex">Hex</option>
@@ -284,5 +275,14 @@ export function ColorPicker({
           document.body,
         )}
     </div>
+  );
+}
+
+function PickerHandle({ left, top = 50 }: { left: number; top?: number }) {
+  return (
+    <i
+      className="pointer-events-none absolute z-1 size-3.5 -translate-1/2 rounded-full border-[3px] border-white shadow-[0_1px_3px_rgb(0_0_0_/_65%)]"
+      style={{ left: left + "%", top: top + "%" }}
+    />
   );
 }

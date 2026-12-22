@@ -7,7 +7,7 @@ type SliderChangeEvent = { target: { value: string } };
 
 type SliderProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
-  "type" | "min" | "max" | "step" | "value" | "defaultValue" | "onChange"
+  "className" | "type" | "min" | "max" | "step" | "value" | "defaultValue" | "onChange"
 > & {
   min?: string | number;
   max?: string | number;
@@ -24,7 +24,7 @@ export function Slider({
   value,
   defaultValue,
   onChange,
-  className = "",
+
   disabled,
   name,
   id,
@@ -49,13 +49,17 @@ export function Slider({
       onValueChange={(nextValue) => {
         onChange?.({ target: { value: String(nextValue) } });
       }}
-      className={`ui-slider${className ? ` ${className}` : ""}`}
+      className={`ui-slider flex min-h-4.5 cursor-pointer touch-none items-center [accent-color:var(--button-primary-background)] focus-visible:[outline:2px_solid_var(--control-border-hover)] focus-visible:[outline-offset:1px] data-disabled:cursor-not-allowed data-disabled:[opacity:0.55]`}
     >
-      <SliderPrimitive.Control className="ui-slider-control" aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
-        <SliderPrimitive.Track className="ui-slider-track">
-          <SliderPrimitive.Indicator className="ui-slider-indicator" />
+      <SliderPrimitive.Control
+        className="relative flex h-4.5 w-full items-center"
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+      >
+        <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-[#dce7e8]">
+          <SliderPrimitive.Indicator className="absolute h-full rounded-[inherit] bg-(--button-primary-background)" />
         </SliderPrimitive.Track>
-        <SliderPrimitive.Thumb className="ui-slider-thumb" />
+        <SliderPrimitive.Thumb className="ui-slider-thumb h-3 w-3 rounded-full bg-white shadow-[0_1px_3px_rgb(25_51_59_/_20%)] [border:2px_solid_var(--button-primary-background)] focus-visible:[outline:2px_solid_var(--control-border-hover)] focus-visible:[outline-offset:2px]" />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>
   );

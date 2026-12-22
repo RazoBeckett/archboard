@@ -2,7 +2,6 @@ import { Square } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode, TextareaHTMLAttributes } from "react";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { Textarea } from "../../components/ui/Textarea";
 import { usePromptInput } from "./PromptInput";
 
 type ShapeOption = { id: string; name: string; kind?: string };
@@ -74,7 +73,10 @@ function renderHighlightedTerms(value: string, terms: Array<string>): Array<Reac
       parts.push(value.slice(offset, nextIndex));
     }
     parts.push(
-      <mark className="assistant-shape-mention" key={`mention-${nextIndex}-${parts.length}`}>
+      <mark
+        className="rounded-(--ui-radius) bg-(--button-hover-background) [box-decoration-break:clone] [font-weight:650] text-(--button-hover-color) [-webkit-box-decoration-break:clone]"
+        key={`mention-${nextIndex}-${parts.length}`}
+      >
         {nextToken}
       </mark>,
     );
@@ -200,16 +202,25 @@ export function PromptInputTextarea({
   };
 
   return (
-    <div className="assistant-prompt-field">
-      <div ref={highlightRef} className="assistant-prompt-highlight" aria-hidden="true">
+    <div className="relative w-full min-w-0">
+      <div
+        ref={highlightRef}
+        className="pointer-events-none absolute inset-0 z-[1] overflow-hidden p-[8px_9px] text-[12px] leading-[1.5] [overflow-wrap:anywhere] [word-break:break-word] whitespace-pre-wrap text-(--text-primary) [font:inherit]"
+        aria-hidden="true"
+      >
         {renderHighlightedTerms(value, highlightedTerms)}
       </div>
       {showSuggestions && (
-        <div className="assistant-shape-suggestions" id={listboxId} role="listbox" aria-label="Shapes">
+        <div
+          className="absolute right-0 bottom-[calc(100%_+_8px)] left-0 z-[12] max-h-65 w-[min(340px,_calc(100vw_-_48px))] overflow-y-auto rounded-(--ui-radius) bg-(--surface-panel) p-[5px] text-(--text-primary) shadow-[0_10px_30px_rgb(24_62_72_/_18%)] [border:1px_solid_var(--border-subtle)]"
+          id={listboxId}
+          role="listbox"
+          aria-label="Shapes"
+        >
           {matchingShapes.length > 0 ? (
             matchingShapes.map((shape, index) => (
               <div
-                className={`assistant-shape-suggestion${index === selectedIndex ? " active" : ""}`}
+                className={`flex min-h-9.5 cursor-pointer items-center gap-[9px] rounded-(--ui-radius) p-[7px_9px] text-[12px] text-(--text-primary) hover:bg-(--button-hover-background) hover:text-(--button-hover-color) [&.active]:bg-(--button-hover-background) [&.active]:text-(--button-hover-color) assistant-shape-suggestion${index === selectedIndex ? " active" : ""}`}
                 id={`${listboxId}-${shape.id}`}
                 key={shape.id}
                 role="option"
@@ -217,21 +228,26 @@ export function PromptInputTextarea({
                 onPointerDown={handleSuggestionPointerDown}
                 onClick={() => selectShape(shape)}
               >
-                <span className="assistant-shape-suggestion-icon" aria-hidden="true">
+                <span
+                  className="grid h-6 w-6 [flex:0_0_24px] place-items-center rounded-(--ui-radius) bg-(--surface-control) text-(--button-primary-background)"
+                  aria-hidden="true"
+                >
                   <Square size={15} />
                 </span>
-                <span className="assistant-shape-suggestion-name">{shape.name}</span>
-                {shape.kind && <span className="assistant-shape-suggestion-kind">{shape.kind}</span>}
+                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{shape.name}</span>
+                {shape.kind && (
+                  <span className="ml-auto text-[9px] text-(--text-secondary) uppercase">{shape.kind}</span>
+                )}
               </div>
             ))
           ) : (
-            <div className="assistant-shape-suggestions-empty" role="status">
+            <div className="p-[12px_10px] text-[11px] text-(--text-secondary)" role="status">
               {shapeOptions.length === 0 ? "No shapes on the canvas" : "No matching shapes"}
             </div>
           )}
         </div>
       )}
-      <Textarea
+      <textarea
         {...props}
         ref={textareaRef}
         value={value}
@@ -275,7 +291,7 @@ export function PromptInputTextarea({
           }
           onScroll?.(event);
         }}
-        className={`assistant-prompt-textarea${className ? ` ${className}` : ""}`}
+        className={`[.assistant-compose_&]:relative [.assistant-compose_&]:z-[2] [.assistant-compose_&]:block [.assistant-compose_&]:max-h-35 [.assistant-compose_&]:min-h-9.5 [.assistant-compose_&]:resize-none [.assistant-compose_&]:overflow-auto [.assistant-compose_&]:bg-transparent [.assistant-compose_&]:text-[12px] [.assistant-compose_&]:leading-[1.5] [.assistant-compose_&]:[color:transparent] [.assistant-compose_&]:[caret-color:var(--text-primary)] [.assistant-compose_&]:[outline:0] [.assistant-compose_&]:[-webkit-text-fill-color:transparent] [.assistant-compose_&]:[border:0] [.assistant-compose_&]:[font:inherit] [.assistant-compose_&::placeholder]:text-[#94a4a8] [.assistant-compose_&::placeholder]:[-webkit-text-fill-color:#94a4a8] [.assistant-compose_&::selection]:[color:transparent] [.assistant-compose_&::selection]:[background:rgb(23_107_125_/_20%)] assistant-prompt-textarea${className ? ` ${className}` : ""}`}
         rows={1}
         disabled={disabled}
       />

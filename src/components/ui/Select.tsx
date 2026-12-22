@@ -11,7 +11,7 @@ type SelectProps = {
   value?: string | number;
   defaultValue?: string | number;
   onChange?: (event: SelectChangeEvent) => void;
-  className?: string;
+
   disabled?: boolean;
   required?: boolean;
   name?: string;
@@ -28,7 +28,7 @@ export function Select({
   value,
   defaultValue,
   onChange,
-  className = "",
+
   disabled,
   required,
   name,
@@ -79,7 +79,7 @@ export function Select({
       id={id}
     >
       <SelectPrimitive.Trigger
-        className={`ui-select${className ? ` ${className}` : ""}`}
+        className={`box-border flex min-h-8 w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-(--ui-radius) border-(--control-border) bg-(--surface-control) p-[7px_9px] text-left [font-family:inherit] text-[11px] leading-[1.35] font-medium text-(--control-text) [border:1px_solid_var(--control-border)] focus-visible:[outline:2px_solid_var(--control-border-hover)] focus-visible:[outline-offset:1px] enabled:hover:border-(--control-border-hover) disabled:cursor-not-allowed disabled:[opacity:0.55] [&[aria-expanded='true']]:border-(--control-border-hover)`}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         title={title}
@@ -88,15 +88,15 @@ export function Select({
         <SelectPrimitive.Icon aria-hidden="true">▾</SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
-        <SelectPrimitive.Positioner sideOffset={4} className="ui-select-positioner">
-          <SelectPrimitive.Popup className="ui-select-popup">
+        <SelectPrimitive.Positioner sideOffset={4} className="z-[1000]">
+          <SelectPrimitive.Popup className="box-border max-h-[min(280px,_var(--available-height))] w-[var(--anchor-width)] max-w-[min(var(--available-width),_280px)] min-w-[var(--anchor-width)] overflow-auto rounded-(--ui-radius) bg-(--control-popover-background) p-1 [font-family:inherit] text-[11px] leading-[1.35] text-(--control-popover-text) shadow-[0_6px_18px_rgb(31_62_70_/_12%)] [border:1px_solid_var(--control-popover-border)]">
             <SelectPrimitive.List>
               {options.map(({ value: optionValue, label, disabled }) => (
                 <SelectPrimitive.Item
                   key={optionValue}
                   value={optionValue}
                   disabled={disabled}
-                  className="ui-select-item"
+                  className="flex min-h-7.5 cursor-pointer items-center overflow-hidden rounded-(--ui-radius) p-[6px_8px] text-ellipsis whitespace-nowrap outline-none data-disabled:cursor-not-allowed data-disabled:[opacity:0.5] data-highlighted:bg-(--surface-hover) data-highlighted:text-(--button-hover-color)"
                 >
                   <SelectPrimitive.ItemText>{label}</SelectPrimitive.ItemText>
                 </SelectPrimitive.Item>
