@@ -1,9 +1,9 @@
 import type { Edge, Node } from "@xyflow/react";
+import { Schema } from "effect";
 import md5 from "md5";
-import { z } from "zod";
 import { create } from "zustand";
 
-import { isRecord, metadataSchema } from "../../lib/validation";
+import { isRecord } from "../../lib/validation";
 import type { ChatPart } from "../assistant/AssistantChat";
 import { deflateCompress, deflateDecompress } from "../diagram/compression";
 import type { DiagramState } from "../diagram/editorModel";
@@ -19,6 +19,8 @@ import { huffmanDecompress } from "../diagram/huffman";
 import type { EdgeData, NodeData, Project } from "../diagram/types";
 import type { RemoteProject } from "./project-api";
 import type { ActiveProjectRecord, LegacyProjectSummary, ProjectSummary, Workspace, WorkspaceState } from "./types";
+
+const storedMetadata = Schema.Record(Schema.String, Schema.Unknown);
 
 export type AssistantRenderOptions = {
   width?: number;
@@ -90,7 +92,9 @@ const defaultExportSettings: ExportSettings = { format: "png", transparent: fals
 export const clampExportMargin = (value: number) => Math.max(0, Math.min(400, Math.round(value)));
 export function readExportSettings(): ExportSettings {
   try {
-    const saved = metadataSchema.nullable().parse(JSON.parse(localStorage.getItem(exportSettingsKey) || "null"));
+    const saved = Schema.decodeUnknownSync(Schema.NullOr(storedMetadata))(
+      JSON.parse(localStorage.getItem(exportSettingsKey) || "null"),
+    );
     const format = saved?.format;
     const quality = Number(saved?.quality);
     const dpi = Number(saved?.dpi);
@@ -138,11 +142,12 @@ export function assistantTextParts(text: string): Array<ChatPart> {
   return parts;
 }
 export const inspectorScrollKey = "archboard-inspector-scroll";
-const inspectorTabSchema = z.enum(["text", "appearance", "themes", "connector"]);
-export type InspectorTab = z.infer<typeof inspectorTabSchema>;
-const inspectorTabValues = inspectorTabSchema.options;
+const inspectorTabValues = ["text", "appearance", "themes", "connector"] as const;
+const inspectorTabSchema = Schema.Literals(inspectorTabValues);
+export type InspectorTab = typeof inspectorTabSchema.Type;
+
 function isInspectorTab(value: unknown): value is InspectorTab {
-  return inspectorTabSchema.safeParse(value).success;
+  return Schema.is(inspectorTabSchema)(value);
 }
 export function readInspectorTab(): InspectorTab {
   try {
@@ -186,35 +191,43 @@ export function writeInspectorScrollPositions(positions: InspectorScrollPosition
   }
 }
 // Historical storage checks accept every JS number, including overflowed JSON exponents.
-const storedNumber = z.custom<number>((value) => typeof value === "number");
-const projectHeader = z.object({
-  id: z.string(),
-  name: z.string(),
+const storedNumber = Schema.Number;
+const projectHeader = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
   createdAt: storedNumber,
   updatedAt: storedNumber,
 });
-const summaryHeader = projectHeader.extend({ nodeCount: storedNumber });
-const deflateSummary = summaryHeader.extend({
-  compression: z.object({ codec: z.literal("deflate"), data: z.string(), originalSize: storedNumber }),
+const summaryHeader = Schema.Struct({ ...projectHeader.fields, nodeCount: storedNumber });
+const deflateSummary = Schema.Struct({
+  ...summaryHeader.fields,
+  compression: Schema.Struct({ codec: Schema.Literal("deflate"), data: Schema.String, originalSize: storedNumber }),
 });
-const huffmanSummary = summaryHeader.extend({
-  huffman: z.object({ tree: z.string(), data: z.string(), bitLength: storedNumber, originalSize: storedNumber }),
+const huffmanSummary = Schema.Struct({
+  ...summaryHeader.fields,
+  huffman: Schema.Struct({
+    tree: Schema.String,
+    data: Schema.String,
+    bitLength: storedNumber,
+    originalSize: storedNumber,
+  }),
 });
-const storedSnapshot = projectHeader.extend({
-  nodes: z.custom<Array<unknown>>(Array.isArray),
-  edges: z.custom<Array<unknown>>(Array.isArray),
+const storedSnapshot = Schema.Struct({
+  ...projectHeader.fields,
+  nodes: Schema.Array(Schema.Unknown),
+  edges: Schema.Array(Schema.Unknown),
 });
 
 // Keep the historical shallow checks and original objects. Stored presentation flags
 // and snapshot contents are trusted for compatibility, including on active restore.
 function hasDeflateSummary(value: unknown): value is ProjectSummary {
-  return deflateSummary.safeParse(value).success;
+  return Schema.is(deflateSummary)(value);
 }
 function hasHuffmanSummary(value: unknown): value is LegacyProjectSummary {
-  return huffmanSummary.safeParse(value).success;
+  return Schema.is(huffmanSummary)(value);
 }
 function hasStoredSnapshot(value: unknown): value is Project {
-  return storedSnapshot.safeParse(value).success;
+  return Schema.is(storedSnapshot)(value);
 }
 export function compressProject(project: Project): ProjectSummary {
   const result: ProjectSummary = {
@@ -346,7 +359,7 @@ export function clearActiveProject() {
 }
 export function decompressProject(summary: ProjectSummary): Project | null {
   try {
-    const diagram = metadataSchema.parse(JSON.parse(deflateDecompress(summary.compression)));
+    const diagram = Schema.decodeUnknownSync(storedMetadata)(JSON.parse(deflateDecompress(summary.compression)));
     if (!Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges)) {
       return null;
     }
@@ -541,9 +554,9 @@ export function deleteProjectRecords(ids: Array<string>) {
   );
   writeWorkspaces({ ...workspaces, membership });
 }
-const workspaceSchema = projectHeader.pick({ id: true, name: true, createdAt: true });
+const workspaceSchema = Schema.Struct({ id: Schema.String, name: Schema.String, createdAt: storedNumber });
 function isWorkspace(value: unknown): value is Workspace {
-  return workspaceSchema.safeParse(value).success;
+  return Schema.is(workspaceSchema)(value);
 }
 export function readWorkspaces(): WorkspaceState {
   let saved: unknown;
@@ -555,7 +568,7 @@ export function readWorkspaces(): WorkspaceState {
   if (!isRecord(saved)) {
     return { workspaces: [], membership: {} };
   }
-  const workspaces = Array.isArray(saved.folders) ? saved.folders.filter(isWorkspace) : [];
+  const workspaces = Array.isArray(saved.workspaces) ? saved.workspaces.filter(isWorkspace) : [];
   const ids = new Set(workspaces.map((workspace) => workspace.id));
   const membership: Record<string, string> = {};
   const stored = saved.membership;
@@ -569,10 +582,7 @@ export function readWorkspaces(): WorkspaceState {
   return { workspaces, membership };
 }
 export function writeWorkspaces(state: WorkspaceState) {
-  localStorage.setItem(
-    scopedStorageKey(workspacesKey),
-    JSON.stringify({ folders: state.workspaces, membership: state.membership }),
-  );
+  localStorage.setItem(scopedStorageKey(workspacesKey), JSON.stringify(state));
 }
 export function createWorkspaceRecord(name: string) {
   const state = readWorkspaces();
@@ -627,7 +637,7 @@ export function decodeViewPayload(value: string) {
   const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return z.json().parse(JSON.parse(new TextDecoder().decode(bytes)));
+  return Schema.decodeUnknownSync(Schema.Json)(JSON.parse(new TextDecoder().decode(bytes)));
 }
 export function projectFromViewPayload(payload: unknown, id: string): Project | null {
   if (!isRecord(payload)) {

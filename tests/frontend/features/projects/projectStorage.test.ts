@@ -60,13 +60,13 @@ describe("project storage compatibility", () => {
     localStorage.setItem(
       scopedStorageKey(workspacesKey),
       JSON.stringify({
-        folders: [{ id: "folder", name: "Workspace", createdAt: 1 }, { id: 4 }],
-        membership: { project: "folder", missing: "unknown", invalid: 42 },
+        workspaces: [{ id: "workspace-1", name: "Workspace", createdAt: 1 }, { id: 4 }],
+        membership: { project: "workspace-1", missing: "unknown", invalid: 42 },
       }),
     );
     expect(readWorkspaces()).toEqual({
-      workspaces: [{ id: "folder", name: "Workspace", createdAt: 1 }],
-      membership: { project: "folder" },
+      workspaces: [{ id: "workspace-1", name: "Workspace", createdAt: 1 }],
+      membership: { project: "workspace-1" },
     });
   });
 });
