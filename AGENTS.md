@@ -1,2 +1,6 @@
 - Never touch production, live databases, or daily-driver build/preview channels unless explicitly told to. Name affected resources before touching them.
-- UI work: follow `CODING_STANDARDS.md`. Controls come from `src/components/ui`; style with Tailwind v4 utilities in the owning component, never by adding to `src/styles/styles.css` (legacy and deletion-only, enforced by `pnpm check`).
+- Read `CODING_STANDARDS.md` before writing or changing code. It covers UI, Tailwind, Effect, domain terms, and checks.
+- Name things with the terms in `GLOSSARY.md`.
+- Nested `AGENTS.md` files add rules for their folder, such as `api/` and `src/components/ui/`.
+- Record hard-to-reverse decisions as ADRs in `docs/adr/`.
+- UI work: controls come from `src/components/ui`; style with Tailwind v4 utilities in the owning component, never by adding to `src/styles/styles.css` (legacy and deletion-only, enforced by `pnpm check`).
