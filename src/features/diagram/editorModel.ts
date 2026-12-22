@@ -1,4 +1,5 @@
 import type { Edge, Node, Viewport } from "@xyflow/react";
+import { Schema } from "effect";
 import type React from "react";
 import { useCallback, useEffect } from "react";
 
@@ -244,8 +245,8 @@ export function normalizeDiagramNodes(input: Array<unknown>): Array<Node<NodeDat
       throw new Error(`Node "${raw.id}" has an invalid position.`);
     }
     const sourceData = isRecord(raw.data) ? raw.data : {};
-    const kind = shapeKindSchema.catch("rectangle").parse(sourceData.kind);
-    const data = nodeDataSchema.parse({
+    const kind = Schema.is(shapeKindSchema)(sourceData.kind) ? sourceData.kind : "rectangle";
+    const data = Schema.decodeUnknownSync(nodeDataSchema)({
       ...baseData(kind, typeof sourceData.label === "string" ? sourceData.label : undefined),
       ...sourceData,
       kind,
@@ -273,7 +274,7 @@ export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeDat
       throw new Error(`Edge ${index + 1} is missing an id, source, or target.`);
     }
     const sourceData = isRecord(raw.data) ? raw.data : {};
-    const data = edgeDataSchema.parse({
+    const data = Schema.decodeUnknownSync(edgeDataSchema)({
       route: "straight",
       arrow: "single",
       stroke: "#27576B",

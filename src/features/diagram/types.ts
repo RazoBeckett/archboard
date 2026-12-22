@@ -1,5 +1,5 @@
 import type { Edge, Node, ReactFlowInstance } from "@xyflow/react";
-import type { z } from "zod";
+import type { Types } from "effect";
 
 import type {
   shapeKindSchema,
@@ -10,13 +10,13 @@ import type {
 } from "./dataSchemas";
 import type { DiagramReference } from "./diagram";
 
-export type ShapeKind = z.infer<typeof shapeKindSchema>;
-export type ConnectionPointCount = z.infer<typeof connectionPointCountSchema>;
-export type LabelShape = z.infer<typeof labelShapeSchema>;
+export type ShapeKind = typeof shapeKindSchema.Type;
+export type ConnectionPointCount = typeof connectionPointCountSchema.Type;
+export type LabelShape = typeof labelShapeSchema.Type;
 export type ConnectionSide = "top" | "right" | "bottom" | "left";
 export type ConnectionPoint = { id: string; side: ConnectionSide; x: number; y: number };
-export type NodeData = z.infer<typeof nodeDataSchema>;
-export type EdgeData = z.infer<typeof edgeDataSchema>;
+export type NodeData = Types.Mutable<typeof nodeDataSchema.Type>;
+export type EdgeData = Types.Mutable<typeof edgeDataSchema.Type>;
 export type Theme = { name: string; fill: string; border: string; text: string };
 export type DiagramSnapshot = {
   nodes: Array<Node<NodeData>>;

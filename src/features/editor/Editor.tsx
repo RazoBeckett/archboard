@@ -485,10 +485,10 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   useLatestValue(assistantDiagramRef, { nodes, edges, referenceImage, projectName: project.name });
   const dispatchAssistantTool = async (name: string, args: Metadata): Promise<Metadata> => {
     const current = assistantDiagramRef.current;
-    const diagram = diagramSchema.parse({ nodes: current.nodes, edges: current.edges });
-    if (current.referenceImage) {
-      diagram.referenceImage = current.referenceImage;
-    }
+    const diagram = Schema.decodeUnknownSync(diagramSchema)({
+      ...current,
+      referenceImage: current.referenceImage ?? undefined,
+    });
     if (name === "read_diagram") {
       return { ok: true, ...readDiagram(diagram) };
     }
