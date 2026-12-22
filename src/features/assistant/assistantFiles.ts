@@ -13,7 +13,7 @@ import type { FileInfo, FileSystem, Result } from "@earendil-works/pi-durable/en
 // IndexedDB JSONL filesystem adapted from mitsuhiko/dungeon-crawler learn/tutor/files.js.
 // The original tutor is MIT-licensed. This adapter keeps its atomic, owner-checked storage pattern.
 import { err, FileError, ok } from "@earendil-works/pi-durable/env";
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { isError } from "../../lib/validation";
 
@@ -73,13 +73,13 @@ interface StorageRequest {
   readonly error: DOMException | null;
   addEventListener(type: "success" | "error", listener: () => void, options: AddEventListenerOptions): void;
 }
-function all<T>(request: StorageRequest, schema: z.ZodType<T>): Promise<T> {
+function all<T>(request: StorageRequest, schema: Schema.Decoder<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.addEventListener(
       "success",
       () => {
         try {
-          resolve(schema.parse(request.result));
+          resolve(Schema.decodeUnknownSync(schema)(request.result));
         } catch (error) {
           reject(error);
         }
@@ -146,13 +146,19 @@ export async function idbVolume(
     async load(): Promise<Map<string, LoadedFile>> {
       const tx = db.transaction(["files", "chunks"], "readonly");
       const [paths, metas, keys, datas] = await Promise.all([
-        all(tx.objectStore("files").getAllKeys(), z.array(z.string())),
+        all(tx.objectStore("files").getAllKeys(), Schema.Array(Schema.String)),
         all(
           tx.objectStore("files").getAll(),
-          z.array(z.object({ kind: z.enum(["file", "directory"]), mtimeMs: z.number(), chunks: z.number() })),
+          Schema.Array(
+            Schema.Struct({
+              kind: Schema.Literals(["file", "directory"]),
+              mtimeMs: Schema.Finite,
+              chunks: Schema.Finite,
+            }),
+          ),
         ),
-        all(tx.objectStore("chunks").getAllKeys(), z.array(z.tuple([z.string(), z.number()]))),
-        all(tx.objectStore("chunks").getAll(), z.array(z.instanceof(Uint8Array))),
+        all(tx.objectStore("chunks").getAllKeys(), Schema.Array(Schema.Tuple([Schema.String, Schema.Finite]))),
+        all(tx.objectStore("chunks").getAll(), Schema.Array(Schema.instanceOf(Uint8Array))),
       ]);
       const files = new Map<string, LoadedFile>();
       paths.forEach((path, index) => {
