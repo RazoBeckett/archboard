@@ -22,11 +22,49 @@ Style with Tailwind classes in the component that renders the element.
 - No `style={{ ... }}` or inline `<style>` for static values a class covers. Values computed at
   runtime are fine.
 - Theme-only rules use `@variant dark` and `@variant light`, not `.dark` selectors.
+- Arbitrary values like `[margin:-5px_0_0]` are fine for one-off values. A color, spacing, or font size
+  that repeats belongs in the Tailwind theme (`src/styles/tailwind.css`).
 
 ### Composition
 
 Compose or extend a component instead of copying its markup and classes. When a call site repeats a
 treatment another one already uses, make it a variant or a slot on the shared component.
+
+## Effect
+
+Effect v4 (`effect`) is the standard for work that can fail: saves, sync, retries, auth, network calls, and
+assistant sessions. Apply it to new and changed code. Existing code migrates when you touch it. See
+[ADR 0001](docs/adr/0001-effect-v4-for-failure-prone-work.md).
+
+Pure work stays plain TypeScript: diagram geometry, compression, image encoding, and synchronous UI state.
+
+- Import from `effect`. Use `Schema` for validation, not `zod`.
+- Write effects with `Effect.gen` and `yield*`. Use `pipe` only for single operators such as
+  `Effect.withSpan` or `Effect.retry`.
+- Model each failure as a `Data.TaggedError` class. Inside Effect code, never throw or reject with a bare
+  `new Error(...)`.
+- Wrap each promise-based call with `Effect.tryPromise` or `Effect.try`.
+- Give every I/O effect `Effect.withSpan` with a dotted name, such as `project.request`.
+- Retry with a `Schedule`, not a hand-written loop.
+- Call `Effect.runPromise` or `Effect.runFork` only at the edges: React hooks, event handlers, and server
+  entry points. Never call them inside Effect code.
+- In new or changed code that does I/O, don't use `async`/`await` or bare Promise chains. Use `await`
+  only where a library needs a Promise at the edge.
+
+No lint rule enforces these yet. Review checks them.
+
+## Domain terms
+
+Use the names in [GLOSSARY.md](GLOSSARY.md) for code, types, and UI copy. Don't use the words listed under
+_Avoid_.
+
+## Checks
+
+Run `pnpm verify` before you call work done. It runs:
+
+- `pnpm check`: `vp check` (lint and format, with the Cloudflare oxlint preset and the Tailwind class rules,
+  and no `any` or non-null `!`), then `check-casting-wrappers`, `check-legacy-css`, and `check-ui-styles`.
+- `pnpm typecheck`, `pnpm test`, and `pnpm build`.
 
 ## Handlers in large components
 
