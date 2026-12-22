@@ -1,8 +1,13 @@
+import { Effect, Fiber } from "effect";
 import { X } from "lucide-react";
 import { marked } from "marked";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { RichMarkdown } from "../../components/richText";
+import { Button } from "../../components/ui/Button";
+import { Heading } from "../../components/ui/Heading";
+import { SkillMarkdown } from "./SkillMarkdown";
+import { getSkillMarkdown } from "./skills-api";
 import type { SkillDownload } from "./skills.constants";
 import type { SkillVersion } from "./skills.model";
 
@@ -45,30 +50,23 @@ export function SkillPreviewDialog({ skill, onClose }: { skill: PreviewSkill; on
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
     if (isSavedSkill(skill)) {
-      return () => controller.abort();
+      return;
     }
-    void fetch(skill.href, { signal: controller.signal })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Skill preview request failed (${response.status}).`);
-        }
-        return response.text();
-      })
-      .then((markdown) => setContent({ status: "ready", markdown: removeFrontMatter(markdown) }))
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setContent({ status: "error" });
-        }
-      });
-    return () => controller.abort();
+    const load = Effect.gen(function* () {
+      const markdown = yield* getSkillMarkdown(skill.href);
+      setContent({ status: "ready", markdown: removeFrontMatter(markdown) });
+    });
+    const loading = Effect.runFork(load.pipe(Effect.catch(() => Effect.sync(() => setContent({ status: "error" })))));
+    return () => {
+      Effect.runFork(Fiber.interrupt(loading));
+    };
   }, [skill]);
 
   return (
     <dialog
       ref={dialog}
-      className="skill-preview-dialog"
+      className="m-auto max-h-[min(88vh,_960px)] w-[min(920px,_calc(100vw_-_32px))] max-w-[none] overflow-hidden rounded-[18px] bg-white p-0 text-ui-blue-210 shadow-[0_24px_80px_rgb(11_39_49_/_24%)] [border:1px_solid_var(--color-ui-teal-330)] max-[600px]:max-h-[92vh] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&::backdrop]:[backdrop-filter:blur(3px)] [&::backdrop]:[background:rgb(10_28_38_/_56%)]"
       aria-labelledby="skill-preview-title"
       onClose={onClose}
       onClick={(event) => {
@@ -77,24 +75,24 @@ export function SkillPreviewDialog({ skill, onClose }: { skill: PreviewSkill; on
         }
       }}
     >
-      <header className="skill-preview-header">
+      <header className="sticky top-0 z-[1] flex items-center justify-between gap-4 bg-white p-[18px_22px] [border-bottom:1px_solid_var(--color-ui-teal-330)] [&_h2]:m-0 [&_h2]:text-ui-16 [&_h2]:[font-weight:750] [&_p]:m-[4px_0_0] [&_p]:text-ui-12 [&_p]:text-ui-slate-160">
         <div>
-          <h2 id="skill-preview-title">
+          <Heading id="skill-preview-title">
             {"name" in skill ? skill.name : "Diagram generation"} · {skill.version}
-          </h2>
+          </Heading>
           <p>{"status" in skill ? skill.status : skill.publishedAt ? "Published skill" : "Saved skill"}</p>
         </div>
-        <button className="skill-preview-close" type="button" aria-label="Close skill preview" onClick={onClose}>
+        <Button variant="secondary" iconOnly type="button" aria-label="Close skill preview" onClick={onClose}>
           <X size={18} aria-hidden="true" />
-        </button>
+        </Button>
       </header>
-      <div className="skill-preview-content" aria-live="polite">
+      <SkillMarkdown>
         {previewMarkdown === null && content.status === "loading" && <p role="status">Loading skill…</p>}
         {previewMarkdown === null && content.status === "error" && (
           <p role="alert">This skill preview could not be loaded.</p>
         )}
         {previewMarkdown !== null && <RichMarkdown html={renderedMarkdown} />}
-      </div>
+      </SkillMarkdown>
     </dialog>
   );
 }

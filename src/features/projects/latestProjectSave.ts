@@ -8,6 +8,8 @@ import {
 } from "./projectSyncRetry";
 import type { ProjectSyncStatus } from "./projectSyncRetry";
 
+export type ProjectSave<T> = (snapshot: T, options: ProjectSaveOptions) => Effect.Effect<void, Error>;
+
 export type ProjectSaveOptions = { keepalive?: boolean };
 type WorkerOptions = {
   onStatusChange?: (status: ProjectSyncStatus) => void;
@@ -16,7 +18,7 @@ type WorkerOptions = {
 
 /** Preempt obsolete uploads and retain only the newest snapshot, including during retry. */
 export function createLatestProjectSave<T>(
-  save: (snapshot: T, signal: AbortSignal, options: ProjectSaveOptions) => Promise<void>,
+  save: ProjectSave<T>,
   onError: (error: unknown) => void,
   options: WorkerOptions = {},
 ) {
@@ -36,42 +38,39 @@ export function createLatestProjectSave<T>(
     options.onStatusChange?.(next);
   };
   const upload = (snapshot: T, current: number, keepalive = false) => {
-    const publish = (next: ProjectSyncStatus) => {
+    const reportStatus = (next: ProjectSyncStatus) => {
       if (current === revision) {
         setStatus(next);
       }
     };
     const attempt = Effect.gen(function* () {
-      yield* Effect.sync(() => publish("saving"));
-      yield* Effect.tryPromise({
-        try: (signal) => save(snapshot, signal, { keepalive }),
-        catch: (error) => error,
-      });
-      yield* Effect.sync(() => {
-        if (current === revision) {
-          saved = snapshot;
-        }
-        publish(dirty ? "saving" : "saved");
-      });
-    });
-    return attempt.pipe(
+      reportStatus("saving");
+      yield* save(snapshot, { keepalive });
+      if (current === revision) {
+        saved = snapshot;
+      }
+      reportStatus(dirty ? "saving" : "saved");
+    }).pipe(Effect.withSpan("project.save"));
+    const retried = attempt.pipe(
       Effect.retry({
         times: keepalive ? 0 : PROJECT_SYNC_RETRIES,
         schedule: projectSyncRetrySchedule,
         while: (error) => {
           const retry = isRetryableProjectError(error);
           if (retry) {
-            publish(projectFailureStatus(error) === "offline" ? "offline" : "retrying");
+            reportStatus(projectFailureStatus(error) === "offline" ? "offline" : "retrying");
           }
           return retry;
         },
       }),
+    );
+    return retried.pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
           if (current !== revision || closed) {
             return;
           }
-          publish(
+          reportStatus(
             isRetryableProjectError(error) && projectFailureStatus(error) !== "offline"
               ? "retrying"
               : projectFailureStatus(error),
@@ -98,7 +97,9 @@ export function createLatestProjectSave<T>(
         return;
       }
       active = yield* Effect.forkChild(upload(job.snapshot, job.revision));
-    }).pipe(Effect.forever, Effect.withSpan("project.autosave")),
+    })
+      .pipe(Effect.forever)
+      .pipe(Effect.withSpan("project.autosave")),
   );
   const submit = (snapshot: T) => {
     if (closed) {
@@ -135,10 +136,10 @@ export function createLatestProjectSave<T>(
       // Page teardown must not cancel the best-effort keepalive request. Its request deadline still applies.
       active = Effect.runFork(upload(snapshot, revision, true));
     },
-    async close() {
+    close() {
       closed = true;
       Queue.shutdownUnsafe(queue);
-      await Effect.runPromise(Fiber.interrupt(worker));
+      return Effect.runPromise(Fiber.interrupt(worker));
     },
   };
 }

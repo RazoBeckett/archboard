@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -7,6 +8,8 @@ import {
   deleteRemoteSkill,
   getPublishedSkills,
   getSavedSkills,
+  getSkillMarkdown,
+  SkillError,
   saveRemoteSkill,
   updateRemotePublication,
 } from "./skills-api";
@@ -43,57 +46,69 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
   const [isBusy, setIsBusy] = useState(false);
   const [isCommunityLoading, setIsCommunityLoading] = useState(true);
 
-  const loadSkills = useCallback(async () => {
-    const [communityResult, owned] = await Promise.all([
-      getPublishedSkills()
-        .then((community) => ({ community, communityError: "" }))
-        .catch(() => ({
-          community: [],
-          communityError: "Community skills are temporarily unavailable. Your own drafts are still available.",
-        })),
-      user && !isDev ? getSavedSkills(getAccessToken) : Promise.resolve(readLocalSkills()),
-    ]);
-    return { ...communityResult, owned };
-  }, [getAccessToken, isDev, user]);
+  const loadSkills = useCallback(
+    () =>
+      Effect.gen(function* () {
+        const [communityResult, owned] = yield* Effect.all(
+          [
+            getPublishedSkills().pipe(
+              Effect.match({
+                onSuccess: (community) => ({ community, communityError: "" }),
+                onFailure: () => ({
+                  community: [],
+                  communityError: "Community skills are temporarily unavailable. Your own drafts are still available.",
+                }),
+              }),
+            ),
+            user && !isDev ? getSavedSkills(getAccessToken) : Effect.sync(readLocalSkills),
+          ],
+          { concurrency: "unbounded" },
+        );
+        return { ...communityResult, owned };
+      }).pipe(Effect.withSpan("skills.load")),
+    [getAccessToken, isDev, user],
+  );
 
-  const refresh = useCallback(async () => {
-    setIsCommunityLoading(true);
-    const { community, communityError, owned } = await loadSkills();
-    setPublished(community);
-    setSaved(owned);
-    setNotice(communityError);
-    setIsCommunityLoading(false);
-  }, [loadSkills]);
-
-  useEffect(() => {
-    let isActive = true;
-    void loadSkills()
-      .then(({ community, communityError, owned }) => {
-        if (!isActive) {
-          return;
-        }
-        setPublished(community);
-        setSaved(owned);
-        setNotice(communityError);
-        setIsCommunityLoading(false);
-      })
-      .catch((error: unknown) => {
-        if (isActive) {
-          setNotice(error instanceof Error ? error.message : "Could not load your saved skills.");
+  const refresh = useCallback(
+    (isActive: () => boolean = () => true) =>
+      Effect.gen(function* () {
+        const { community, communityError, owned } = yield* loadSkills();
+        if (isActive()) {
+          setPublished(community);
+          setSaved(owned);
+          setNotice(communityError);
           setIsCommunityLoading(false);
         }
-      });
-    void fetch("/SKILL.md")
-      .then((response) => (response.ok ? response.text() : ""))
-      .then((markdown) => {
-        if (isActive) {
+      }).pipe(Effect.withSpan("skills.refresh")),
+    [loadSkills],
+  );
+
+  useEffect(() => {
+    let active = true;
+    Effect.runFork(
+      refresh(() => active).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (active) {
+              setNotice(error.message);
+              setIsCommunityLoading(false);
+            }
+          }),
+        ),
+      ),
+    );
+    Effect.runFork(
+      Effect.gen(function* () {
+        const markdown = yield* getSkillMarkdown("/SKILL.md").pipe(Effect.catch(() => Effect.succeed("")));
+        if (active) {
           setSourceSkill(markdown);
         }
-      });
+      }),
+    );
     return () => {
-      isActive = false;
+      active = false;
     };
-  }, [loadSkills]);
+  }, [refresh]);
 
   const beginNewSkill = () => {
     setDraft({ ...EMPTY_DRAFT, content: sourceSkill });
@@ -111,72 +126,82 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
     setNotice("Edit the content and version, then save it as a draft.");
   };
 
-  const saveDraft = async () => {
+  function runMutation<E extends { message: string }>(operation: Effect.Effect<void, E>) {
+    setIsBusy(true);
+    const handled = operation.pipe(Effect.catch((error) => Effect.sync(() => setNotice(error.message))));
+    Effect.runFork(handled.pipe(Effect.ensuring(Effect.sync(() => setIsBusy(false)))));
+  }
+
+  const saveDraft = () => {
     if (!draft || isBusy) {
       return;
     }
-    setIsBusy(true);
     setNotice("");
-    try {
-      const normalized = { ...draft, name: draft.name.trim(), description: draft.description.trim() };
-      if (!normalized.name || !normalized.content.trim()) {
-        setNotice("Add a skill name and Markdown content before saving.");
-        return;
-      }
-      if (user && !isDev) {
-        await saveRemoteSkill(getAccessToken, normalized);
-        await refresh();
-        setNotice("Draft version saved to your account.");
-      } else {
-        const local = saveLocalSkill(normalized, readLocalSkills());
-        if (!local) {
-          throw new Error("Local storage is full. Download a copy and remove older drafts.");
+    runMutation(
+      Effect.gen(function* () {
+        const normalized = { ...draft, name: draft.name.trim(), description: draft.description.trim() };
+        if (!normalized.name || !normalized.content.trim()) {
+          setNotice("Add a skill name and Markdown content before saving.");
+          return;
         }
-        setSaved(readLocalSkills());
-        setNotice("Draft saved on this device.");
-      }
-      setDraft(null);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not save this skill.");
-    } finally {
-      setIsBusy(false);
-    }
+        if (user && !isDev) {
+          yield* saveRemoteSkill(getAccessToken, normalized);
+          setIsCommunityLoading(true);
+          yield* refresh();
+          setNotice("Draft version saved to your account.");
+        } else {
+          const local = yield* Effect.try({
+            try: () => saveLocalSkill(normalized, readLocalSkills()),
+            catch: (cause) =>
+              new SkillError({ message: cause instanceof Error ? cause.message : "Could not save this skill.", cause }),
+          });
+          if (!local) {
+            return yield* new SkillError({
+              message: "Local storage is full. Download a copy and remove older drafts.",
+            });
+          }
+          setSaved(readLocalSkills());
+          setNotice("Draft saved on this device.");
+        }
+        setDraft(null);
+      }).pipe(Effect.withSpan("skills.save")),
+    );
   };
 
-  const publishVersion = async (skill: SkillVersion) => {
+  const publishVersion = (skill: SkillVersion) => {
     if (!user || isDev) {
       return;
     }
-    setIsBusy(true);
-    try {
-      await updateRemotePublication(getAccessToken, { skillId: skill.id, version: skill.version, action: "publish" });
-      await refresh();
-      setNotice(`${skill.name} ${skill.version} is now published.`);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not publish this version.");
-    } finally {
-      setIsBusy(false);
-    }
+    runMutation(
+      Effect.gen(function* () {
+        yield* updateRemotePublication(getAccessToken, {
+          skillId: skill.id,
+          version: skill.version,
+          action: "publish",
+        });
+        setIsCommunityLoading(true);
+        yield* refresh();
+        setNotice(`${skill.name} ${skill.version} is now published.`);
+      }).pipe(Effect.withSpan("skills.publish")),
+    );
   };
 
-  const removeSkill = async (skill: SkillVersion) => {
-    setIsBusy(true);
-    try {
-      if (user && !isDev) {
-        await deleteRemoteSkill(getAccessToken, skill.id, skill.version);
-        await refresh();
-      } else {
-        const next = deleteLocalSkill(skill.id, skill.version, readLocalSkills());
-        if (!next) {
-          throw new Error("Could not update local skill storage.");
+  const removeSkill = (skill: SkillVersion) => {
+    runMutation(
+      Effect.gen(function* () {
+        if (user && !isDev) {
+          yield* deleteRemoteSkill(getAccessToken, skill.id, skill.version);
+          setIsCommunityLoading(true);
+          yield* refresh();
+        } else {
+          const next = deleteLocalSkill(skill.id, skill.version, readLocalSkills());
+          if (!next) {
+            return yield* new SkillError({ message: "Could not update local skill storage." });
+          }
+          setSaved(next);
         }
-        setSaved(next);
-      }
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not delete this draft.");
-    } finally {
-      setIsBusy(false);
-    }
+      }).pipe(Effect.withSpan("skills.delete")),
+    );
   };
 
   const startFromPublished = (skill: SkillVersion) => {
@@ -191,10 +216,10 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
   const savedFileCount = new Set(saved.map((skill) => skill.id)).size;
 
   return (
-    <main className="min-h-screen overflow-y-auto bg-[#f5f7f7] text-[#173746]">
-      <header className="flex min-h-[68px] items-center border-b border-[#dce5e7] bg-white px-6 sm:px-10">
+    <main className="min-h-screen overflow-y-auto bg-ui-slate-10 text-ui-blue-210 scheme-light [--border-subtle:var(--color-ui-teal-330)] [--button-hover-color:var(--color-ui-teal-840)] [--control-border:#d2e0e2] [--control-text:var(--color-ui-blue-140)] [--surface-control:var(--color-ui-teal-10)] [--surface-hover:var(--color-ui-teal-120)] [--surface-panel:#fff] [--text-primary:#193c48] [--text-secondary:#61777e]">
+      <header className="flex min-h-[68px] items-center border-b border-ui-teal-330 bg-white px-6 sm:px-10">
         <a
-          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#176b7d] hover:bg-[#edf7f8]"
+          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ui-teal-840 hover:bg-ui-teal-120"
           href="/"
         >
           <ArrowLeft size={16} aria-hidden="true" /> Back to Archboard
@@ -206,11 +231,11 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
           <h1 id="skill-library-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
             Archboard skills
           </h1>
-          <p className="mt-4 max-w-2xl text-base leading-7 text-[#526a72]">
+          <p className="mt-4 max-w-2xl text-base leading-7 text-ui-slate-280">
             Browse published skills, download versions, or create your own from the Archboard diagram skill.
           </p>
           {notice && (
-            <p className="mt-4 rounded-lg bg-[#edf7f8] p-3 text-sm text-[#315e68]" role="status">
+            <p className="mt-4 rounded-lg bg-ui-teal-120 p-3 text-sm text-[#315e68]" role="status">
               {notice}
             </p>
           )}
@@ -249,9 +274,9 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
             ) : null
           }
         />
-        <aside className="mt-10 rounded-2xl border border-[#cfe2e5] bg-[#edf7f8] p-6">
+        <aside className="mt-10 rounded-2xl border border-ui-teal-400 bg-ui-teal-120 p-6">
           <h2 className="text-lg font-bold">Specialized skills are planned</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#526a72]">
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-ui-slate-280">
             This library can grow to include focused skills for different diagram types.
           </p>
         </aside>

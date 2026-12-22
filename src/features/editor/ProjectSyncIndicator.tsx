@@ -56,14 +56,14 @@ export function ProjectSyncIndicator({ status }: { status: ProjectSyncStatus }) 
       aria-atomic="true"
       aria-label={state.label}
       title={state.detail}
-      className="project-sync-indicator"
+      className="inline-flex size-10 shrink-0 items-center justify-center rounded-(--ui-radius) border border-(--control-border) bg-(--surface-panel)"
       style={{ color: state.color }}
     >
       <Icon
         aria-hidden="true"
         size={17}
         strokeWidth={2}
-        className={state.spinning ? "project-sync-spinning" : undefined}
+        className={state.spinning ? "animate-spin motion-reduce:animate-none" : undefined}
       />
     </span>
   );

@@ -6,7 +6,7 @@ import type { EdgeData, NodeData, Project } from "@/features/diagram/types";
 
 import { logger } from "../../../scripts/logger.mjs";
 import { createLatestProjectSave } from "./latestProjectSave";
-import type { ProjectSaveOptions } from "./latestProjectSave";
+import type { ProjectSave } from "./latestProjectSave";
 import { createProjectSaveSchedule } from "./projectSaveSchedule";
 import { readActiveProject, saveActiveDiagram } from "./projectStorage";
 import { observeProjectSyncLifecycle } from "./projectSyncLifecycle";
@@ -17,7 +17,7 @@ type PersistenceOptions = {
   nodes: Array<Node<NodeData>>;
   edges: Array<Edge<EdgeData>>;
   setDiagram: (nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) => void;
-  syncProjectToRemote: (project: Project, signal: AbortSignal, options: ProjectSaveOptions) => Promise<void>;
+  syncProjectToRemote: ProjectSave<Project>;
 };
 
 type DiagramEdit = Pick<PersistenceOptions, "projectId" | "nodes" | "edges">;

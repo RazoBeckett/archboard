@@ -14,19 +14,17 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { DragEvent as ReactDragEvent } from "react";
 
 import { RichLabel } from "../../components/richText";
-import { Button } from "../../components/ui/Button";
-import { Textarea } from "../../components/ui/Textarea";
 import { isDomNode } from "../../lib/dom";
 import { useDiagram } from "../projects/projectStorage";
 import { renderedColor, useRenderedTheme } from "../themes/renderedColors";
+import { connectionPointCount } from "./dataSchemas";
 import {
   absoluteNodePosition,
-  connectionPointCount,
   connectionPointStyle,
   connectionPointsFor,
   IMAGE_UPLOAD_PLACEHOLDER_URL,
 } from "./editorModel";
-import { imageUploadFromFile, withUploadedImage } from "./imageUpload";
+import { readImageUpload, withUploadedImage } from "./imageUpload";
 import { ImageUploadArea } from "./ImageUploadArea";
 import { LabelShapeArtwork } from "./LabelShapeArtwork";
 import { DEFAULT_LABEL_APPEARANCE, labelSurfaceStyle, labelTextStyle } from "./labelShapes";
@@ -144,9 +142,9 @@ function NodeLabelTextarea({ value, label, className, style, onCommit, onCancel 
   }, []);
 
   return (
-    <Textarea
+    <textarea
       ref={input}
-      className={`${className} label-editor-input nodrag nopan nowheel [box-sizing:border-box] block [min-height:1.4em] [width:100%] [cursor:text] [resize:none] [padding:0] [text-align:inherit] [overflow-wrap:anywhere] whitespace-pre-wrap [color:inherit] [outline:0] [background:transparent] [border:0] [font:inherit] focus:[outline:2px_solid_rgb(28_141_165_/_70%)] focus:[outline-offset:2px]`}
+      className={`${className} nodrag nopan nowheel [box-sizing:border-box] block [min-height:1.4em] [width:100%] [cursor:text] [resize:none] [padding:0] [text-align:inherit] [overflow-wrap:anywhere] whitespace-pre-wrap [color:inherit] [outline:0] [background:transparent] [border:0] [font:inherit] focus:[outline:2px_solid_rgb(28_141_165_/_70%)] focus:[outline-offset:2px]`}
       style={style}
       aria-label={label}
       value={draft}
@@ -196,7 +194,7 @@ export const NodeLabelEditor = memo(function NodeLabelEditor({
 }) {
   if (!editing) {
     return (
-      <div className={`${className} label-editor-display [min-width:0]`} style={style}>
+      <div className={`${className} [min-width:0]`} style={style}>
         {html ? <RichLabel html={value} fullHtml /> : value}
       </div>
     );
@@ -264,25 +262,25 @@ export const ShapeNode = memo(function ShapeNode({
     reactFlow.setNodes(nextNodes);
     setDiagram(nextNodes, edges);
   };
-  const uploadImageFile = async (file: File) => {
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setImageUploadError(result.error);
-      return;
-    }
-    const currentNodes = reactFlow.getNodes();
-    const currentNode = currentNodes.find((node) => node.id === id);
-    if (!currentNode || currentNode.data.kind !== "image") {
-      return;
-    }
-    const nextNodes = currentNodes.map((node) =>
-      node.id === id ? { ...node, data: withUploadedImage(node.data, result.image) } : node,
+  const uploadImageFile = (file: File) =>
+    readImageUpload(
+      file,
+      (image) => {
+        const currentNodes = reactFlow.getNodes();
+        const currentNode = currentNodes.find((node) => node.id === id);
+        if (!currentNode || currentNode.data.kind !== "image") {
+          return;
+        }
+        const nextNodes = currentNodes.map((node) =>
+          node.id === id ? { ...node, data: withUploadedImage(node.data, image) } : node,
+        );
+        setImageUploadError("");
+        useDiagram.getState().snapshot();
+        reactFlow.setNodes(nextNodes);
+        useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
+      },
+      setImageUploadError,
     );
-    setImageUploadError("");
-    useDiagram.getState().snapshot();
-    reactFlow.setNodes(nextNodes);
-    useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
-  };
   const handleImageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) {
       return;
@@ -428,7 +426,7 @@ export const ShapeNode = memo(function ShapeNode({
         };
   return (
     <div
-      className={`diagram-node relative flex [height:100%] [width:100%] items-center justify-center overflow-visible [line-height:1.35] [transition:box-shadow_0.12s] ${data.kind} ${data.kind === "image" ? "image-node gap-2.5" : ""} ${selected ? "is-selected" : ""}`}
+      className={`diagram-node relative flex [height:100%] [width:100%] items-center justify-center overflow-visible [line-height:1.35] [transition:box-shadow_0.12s] [&.diamond]:bg-transparent [&.diamond]:[border:0] [&.diamond]:[clip-path:none] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,_0_3px_10px_rgba(27,_89,_103,_0.14)] [&.line]:min-h-6 [&.line]:min-w-15 [&.line]:overflow-visible [&.line.is-selected]:[box-shadow:none] [&.text]:overflow-visible [.canvas-stage.exporting_&.is-selected]:[box-shadow:none] ${data.kind} ${data.kind === "image" ? "image-node gap-2.5" : ""} ${selected ? "is-selected" : ""}`}
       style={{
         background:
           data.kind === "text" || data.kind === "line" || data.kind === "diamond" || data.kind === "freehand"
@@ -481,7 +479,7 @@ export const ShapeNode = memo(function ShapeNode({
     >
       {data.kind === "freehand" && freehandPoints.length > 1 && (
         <svg
-          className="freehand-face [pointer-events:none] absolute [inset:0] [z-index:1] [height:100%] [width:100%] overflow-visible"
+          className="[pointer-events:none] absolute [inset:0] [z-index:1] [height:100%] [width:100%] overflow-visible"
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -500,15 +498,14 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "line" && (
         <div
-          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible"
+          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-ui-teal-730 [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-ui-teal-640 dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0"
           style={{ transform: `rotate(${data.lineAngle ?? 0}deg)` }}
         >
           <span
-            className="line-stroke absolute block [height:0] [transform:translateY(-50%)]"
+            className="absolute top-1/2 block [height:0] [transform:translateY(-50%)]"
             style={{
               left: lineStart,
               right: lineWidth - lineEnd,
-              top: "50%",
               borderTopWidth: data.lineWidth,
               borderTopStyle: data.lineDashed ? "dashed" : "solid",
               borderTopColor: lineStroke,
@@ -516,13 +513,13 @@ export const ShapeNode = memo(function ShapeNode({
           />
           {data.lineArrow !== "none" && (
             <span
-              className="line-arrow line-arrow-end absolute [top:50%] [right:0] [height:0] [width:0] [transform:translateY(-50%)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
+              className="absolute [top:50%] [right:0] [height:0] [width:0] [transform:translateY(-50%)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
               style={{ borderLeftColor: lineStroke }}
             />
           )}
           {data.lineArrow === "double" && (
             <span
-              className="line-arrow line-arrow-start absolute [top:50%] [left:0] [height:0] [width:0] [transform:translateY(-50%)] [transform:translateY(-50%)_rotate(180deg)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
+              className="absolute [top:50%] [left:0] [height:0] [width:0] [transform:translateY(-50%)_rotate(180deg)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
               style={{ borderLeftColor: lineStroke }}
             />
           )}
@@ -533,7 +530,7 @@ export const ShapeNode = memo(function ShapeNode({
               <button
                 key={control}
                 type="button"
-                className={`line-point-control line-point-control-${control} nodrag nopan`}
+                className={`[.line-face_&]:[pointer-events:auto] [.line-face_&]:absolute [.line-face_&]:top-[50%] [.line-face_&]:z-[4] [.line-face_&]:h-4.5 [.line-face_&]:w-4.5 [.line-face_&]:[transform:translate(-50%,_-50%)] [.line-face_&]:cursor-grab [.line-face_&]:touch-none [.line-face_&]:rounded-full [.line-face_&]:bg-white [.line-face_&]:p-0 [.line-face_&]:shadow-[0_1px_3px_rgba(27,_89,_103,_0.2)] [.line-face_&]:[border:2px_solid_var(--color-ui-teal-730)] dark:[.line-face_&]:border-ui-teal-640 dark:[.line-face_&]:bg-ui-slate-310 [.line-face_&:active]:cursor-grabbing line-point-control-${control} nodrag nopan`}
                 aria-label={`Move line ${control} point`}
                 onPointerDown={(event) => onLineControlPointerDown(event, control)}
                 onPointerMove={onLineControlPointerMove}
@@ -546,8 +543,8 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "line" && data.label && lineLabelAppearance && (
         <div
-          className="line-label-box node-copy [box-shadow:0_1px_3px_rgb(34_76_87_/_8%)]"
-          style={{ ...labelSurfaceStyle(lineLabelAppearance), maxWidth: "90%" }}
+          className="node-copy max-w-[90%] [box-shadow:0_1px_3px_rgb(34_76_87_/_8%)] [.diagram-node_&]:w-full [.diagram-node_&]:[overflow-wrap:anywhere] [.diagram-node_&]:outline-none [.diagram-node.diamond_&]:relative [.diagram-node.diamond_&]:z-[1] [.diagram-node.line_&]:relative [.diagram-node.line_&]:z-[1] [.diagram-node.line_&]:box-border [.diagram-node.line_&]:w-[max-content] [.image-node_&]:overflow-auto [.presentation-flow_&]:pointer-events-none"
+          style={labelSurfaceStyle(lineLabelAppearance)}
         >
           <LabelShapeArtwork {...lineLabelAppearance} />
           <NodeLabelEditor
@@ -555,8 +552,8 @@ export const ShapeNode = memo(function ShapeNode({
             html={data.lineLabelHtml ?? false}
             editing={editing}
             label={`Label for ${data.kind}`}
-            className="line-label-content"
-            style={{ ...labelTextStyle(lineLabelAppearance), maxWidth: "100%" }}
+            className="max-w-full [.diagram-node.line_&]:relative [.diagram-node.line_&]:z-[1] [.diagram-node.line_&]:w-[max-content]"
+            style={labelTextStyle(lineLabelAppearance)}
             onCommit={(value) => {
               useDiagram.getState().snapshot();
               updateLabel(value);
@@ -568,7 +565,7 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "diamond" && (
         <svg
-          className="diamond-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible"
+          className="[pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible"
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -586,7 +583,7 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "container" && data.borderWidth > 0 && (
         <svg
-          className="container-border [pointer-events:none] absolute [inset:0] overflow-visible"
+          className="[pointer-events:none] absolute [inset:0] overflow-visible"
           aria-hidden="true"
           width="100%"
           height="100%"
@@ -607,7 +604,7 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "image" && (
         <div
-          className={`image-media relative [min-height:0] [min-width:0] overflow-hidden${imageDragActive ? " is-drag-active" : ""}`}
+          className={`image-media relative [min-height:0] [min-width:0] [&_img]:block [&_img]:h-full [&_img]:w-full [&_img]:select-none overflow-hidden${imageDragActive ? " is-drag-active" : ""}`}
           style={{
             flex: `0 0 ${data.imageSize ?? 100}%`,
             width: imageCentered ? `${data.imageSize ?? 100}%` : undefined,
@@ -631,18 +628,26 @@ export const ShapeNode = memo(function ShapeNode({
               }}
             />
           ) : !imageEditable ? (
-            <span className="image-empty-export">No Image is Uploaded</span>
+            <span className="box-border grid h-full min-h-15 w-full place-items-center rounded-[max(8px,_var(--ui-radius))] p-3 text-center text-ui-13 font-semibold text-[#648087] [background:rgb(237_247_248_/_70%)] [border:1px_dashed_#b5cdd1]">
+              No Image is Uploaded
+            </span>
           ) : (
             <ImageUploadArea error={imageUploadError} onUpload={(file) => void uploadImageFile(file)} />
           )}
           {imageDragActive && imageUrl && (
-            <div className="image-drop-overlay" aria-hidden="true">
+            <div
+              className="pointer-events-none absolute inset-[5px] z-[2] grid [align-content:center] [justify-items:center] gap-2 rounded-[max(8px,_var(--ui-radius))] text-ui-12 text-ui-teal-840 [background:rgb(229_247_248_/_92%)] [border:2px_dashed_var(--color-ui-teal-700)]"
+              aria-hidden="true"
+            >
               <ImagePlus size={24} />
               <strong>Drop to replace image</strong>
             </div>
           )}
           {imageUploadError && imageUrl && (
-            <span className="image-upload-error" role="alert">
+            <span
+              className="absolute right-2 bottom-[7px] left-2 z-[3] rounded-[6px] p-[5px_7px] text-center text-ui-9 leading-[1.35] text-ui-rose-130 [background:rgb(255_246_246_/_96%)] [border:1px_solid_var(--color-ui-rose-60)]"
+              role="alert"
+            >
               {imageUploadError}
             </span>
           )}
@@ -708,7 +713,7 @@ export const ShapeNode = memo(function ShapeNode({
           html={data.html}
           editing={editing}
           label={`Label for ${data.kind}`}
-          className="node-copy"
+          className="node-copy [.diagram-node_&]:w-full [.diagram-node_&]:[overflow-wrap:anywhere] [.diagram-node_&]:outline-none [.diagram-node.diamond_&]:relative [.diagram-node.diamond_&]:z-[1] [.image-node_&]:overflow-auto [.presentation-flow_&]:pointer-events-none"
           style={labelStyle}
           onCommit={(value) => {
             useDiagram.getState().snapshot();
@@ -867,7 +872,7 @@ export const SmartEdge = memo(function SmartEdge({
       />
       {data?.arrow !== "none" && (
         <polygon
-          className="edge-arrow [pointer-events:none]"
+          className="[pointer-events:none]"
           points="0,0 -10,-5 -10,5"
           transform={`translate(${lineTarget.x} ${lineTarget.y}) rotate(${endAngle})`}
           fill={stroke}
@@ -877,7 +882,7 @@ export const SmartEdge = memo(function SmartEdge({
       )}
       {data?.arrow === "double" && (
         <polygon
-          className="edge-arrow [pointer-events:none]"
+          className="[pointer-events:none]"
           points="0,0 -10,-5 -10,5"
           transform={`translate(${lineSource.x} ${lineSource.y}) rotate(${startAngle + 180})`}
           fill={stroke}
@@ -887,16 +892,13 @@ export const SmartEdge = memo(function SmartEdge({
       )}
       {data?.label && (
         <EdgeLabelRenderer>
-          <Button
-            variant="bare"
+          <button
             type="button"
-            className="edge-label nodrag nopan"
+            className="edge-label nodrag nopan [pointer-events:all] absolute z-[1001] box-border [display:inline-block] h-auto min-h-auto w-[max-content] max-w-[none] overflow-visible bg-white p-[3px_6px] text-center [overflow-wrap:normal] whitespace-pre-wrap text-[#42606b] [border:1px_solid_var(--color-ui-teal-490)] [font:var(--text-ui-10)_'Google_Sans',_monospace]"
             data-edge-id={id}
             style={{
               ...labelSurfaceStyle(labelAppearance),
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px) rotate(${labelAngle}deg)`,
-              height: "auto",
-              minHeight: "auto",
             }}
             onDoubleClick={() => {
               const label = prompt("Connector label", data.label);
@@ -912,10 +914,10 @@ export const SmartEdge = memo(function SmartEdge({
             }}
           >
             <LabelShapeArtwork {...labelAppearance} />
-            <span className="edge-label-text" style={labelTextStyle(labelAppearance)}>
+            <span style={labelTextStyle(labelAppearance)}>
               {data.labelHtml ? <RichLabel html={data.label} /> : data.label}
             </span>
-          </Button>
+          </button>
         </EdgeLabelRenderer>
       )}
     </>

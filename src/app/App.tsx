@@ -1,13 +1,17 @@
+import { Effect, Fiber } from "effect";
 import md5 from "md5";
+import type { ReactNode } from "react";
 import type { ComponentProps } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
+import { ScreenMessage, ScreenStatus } from "../components/ScreenState";
 import { Button } from "../components/ui/Button";
 import { useAppAuth } from "../features/auth/useAppAuth";
 import type { Project } from "../features/diagram/types";
 import { BrandMark } from "../features/projects/BrandMark";
-import type { ProjectSaveOptions } from "../features/projects/latestProjectSave";
+import type { ProjectSave } from "../features/projects/latestProjectSave";
 import { listRemoteProjects, saveRemoteProject } from "../features/projects/project-api";
+import { accessToken } from "../features/projects/projectRequest";
 import {
   clearLegacySharedProjectStorage,
   clearProjectStorage,
@@ -68,9 +72,9 @@ const SkillLibraryPage = lazy(() =>
 );
 
 const routeLoadingFallback = (
-  <div className="auth-loading grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7]">
+  <ScreenMessage>
     <span>Loading…</span>
-  </div>
+  </ScreenMessage>
 );
 const trialProjectReturnTo = `/project/${TRIAL_PROJECT_ID}?trial=1`;
 function App() {
@@ -163,23 +167,23 @@ function App() {
             ? presentationAuthResult.status
             : "checking";
 
-  const handleSignOut = useCallback(async () => {
+  const handleSignOut = useCallback(() => {
     clearProjectStorage(user?.id ?? null);
     setProjectStorageScope(null);
     setProjects([]);
     setLoadedProject(null);
     void signOut();
   }, [signOut, user?.id]);
-  const syncProjectToRemote = useCallback(
-    async (project: Project, signal: AbortSignal, options: ProjectSaveOptions) => {
+  const syncProjectToRemote = useCallback<ProjectSave<Project>>(
+    (project, options) => {
       if (!user && !isDev) {
-        return;
+        return Effect.void;
       }
-      await saveRemoteProject(
+      return saveRemoteProject(
         getAccessToken,
         { ...compressProject(project), workspaceId: readWorkspaces().membership[project.id] ?? null },
-        { signal, ...options },
-      );
+        options,
+      ).pipe(Effect.asVoid);
     },
     [getAccessToken, user, isDev],
   );
@@ -250,56 +254,36 @@ function App() {
     if (!user && !isDev) {
       return;
     }
-    let cancelled = false;
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const remote = await listRemoteProjects(getAccessToken, { signal: controller.signal });
-        if (cancelled) {
-          return;
-        }
-        const summaries = remote.projects.map(remoteProjectSummary);
-        writeProjectSummaries(summaries);
+    const load = Effect.gen(function* () {
+      const remote = yield* listRemoteProjects(getAccessToken);
+      const summaries = remote.projects.map(remoteProjectSummary);
+      writeProjectSummaries(summaries);
+      return summaries;
+    }).pipe(Effect.catch(() => Effect.sync(() => readProjectSummaries(false))));
+    const loading = Effect.runFork(
+      Effect.gen(function* () {
+        const summaries = yield* load;
         setProjects(summaries);
         setRemoteError("");
-      } catch {
-        if (cancelled) {
-          return;
-        }
-        setRemoteError("");
-        setProjects(readProjectSummaries(false));
-      } finally {
-        if (!cancelled) {
-          setProjectListStatus("ready");
-        }
-      }
-    })();
+        setProjectListStatus("ready");
+      }),
+    );
     return () => {
-      cancelled = true;
-      controller.abort();
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [isLoading, user, isDev, getAccessToken]);
   useEffect(() => {
     if (!presentationId || isDev || isLoading || user || isLocalTrialPresentation) {
       return;
     }
-    let cancelled = false;
-    void getAccessToken({ forceRefresh: true })
-      .then((token) => {
-        if (!cancelled) {
-          setPresentationAuthResult({
-            key: presentationId,
-            status: token ? "authenticated" : "unauthenticated",
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setPresentationAuthResult({ key: presentationId, status: "unauthenticated" });
-        }
-      });
+    const checking = Effect.runFork(
+      Effect.gen(function* () {
+        const token = yield* accessToken(getAccessToken, true).pipe(Effect.catch(() => Effect.succeed(null)));
+        setPresentationAuthResult({ key: presentationId, status: token ? "authenticated" : "unauthenticated" });
+      }),
+    );
     return () => {
-      cancelled = true;
+      Effect.runFork(Fiber.interrupt(checking));
     };
   }, [presentationId, isLoading, isDev, user, isLocalTrialPresentation, getAccessToken]);
   useEffect(() => {
@@ -312,32 +296,27 @@ function App() {
       return;
     }
 
-    let cancelled = false;
-    const controller = new AbortController();
-    void listRemoteProjects(getAccessToken, { signal: controller.signal })
-      .then((remote) => {
-        if (cancelled) {
-          return;
-        }
-        const summary = remote.projects.find((project) => project.id === presentationId);
-        setRemotePresentationError(null);
-        setRemotePresentation({
-          id: presentationId,
-          project: summary ? decompressProject(remoteProjectSummary(summary)) : null,
-        });
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setRemotePresentation({ id: presentationId, project: null });
-          setRemotePresentationError({
-            id: presentationId,
-            message: error instanceof Error ? error.message : "Could not load this project.",
-          });
-        }
+    const load = Effect.gen(function* () {
+      const remote = yield* listRemoteProjects(getAccessToken);
+      const summary = remote.projects.find((project) => project.id === presentationId);
+      setRemotePresentationError(null);
+      setRemotePresentation({
+        id: presentationId,
+        project: summary ? decompressProject(remoteProjectSummary(summary)) : null,
       });
+    });
+    const loading = Effect.runFork(
+      load.pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            setRemotePresentation({ id: presentationId, project: null });
+            setRemotePresentationError({ id: presentationId, message: error.message });
+          }),
+        ),
+      ),
+    );
     return () => {
-      cancelled = true;
-      controller.abort();
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [
     presentationId,
@@ -452,8 +431,9 @@ function App() {
         navigate(profileHash ? `/${profileHash}` : "/");
       }
       if (isDev) {
-        void listRemoteProjects(getAccessToken)
-          .then((remote) => {
+        Effect.runFork(
+          Effect.gen(function* () {
+            const remote = yield* listRemoteProjects(getAccessToken);
             const summary = remote.projects.find((item) => item.id === projectId);
             if (!summary) {
               return;
@@ -465,8 +445,8 @@ function App() {
             if (loaded) {
               setLoadedProject(loaded);
             }
-          })
-          .catch(() => {});
+          }).pipe(Effect.ignore),
+        );
       }
       return;
     }
@@ -486,10 +466,10 @@ function App() {
         <PresentationRoute project={viewProject} showExit={false} showToolbar={viewProject.presentation === true} />
       </Suspense>
     ) : (
-      <div className="presentation-missing">
+      <ScreenStatus>
         No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and
         auth_token.
-      </div>
+      </ScreenStatus>
     );
   }
   if (presentationId) {
@@ -504,25 +484,18 @@ function App() {
       hasPresentationAuth && !scopedLocalPresentation && remotePresentation?.id !== presentationId;
     if (presentationAuthChecking || remotePresentationLoading) {
       return (
-        <div className="auth-loading grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7]">
+        <ScreenMessage>
           <span>Loading presentation…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     if (!hasPresentationAuth) {
       return (
-        <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:#f8fbfa] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block">
-          <section className="auth-card flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:#fbfdfc] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5">
-            <BrandMark />
-            <h1>Authentication required</h1>
-            <p>Sign in to open this project.</p>
-            <div className="auth-actions mt-9 flex [max-width:520px] max-[520px]:[width:100%] max-[520px]:flex-wrap max-[520px]:gap-2">
-              <Button variant="bare" className="primary" type="button" onClick={startAuth}>
-                Sign in
-              </Button>
-            </div>
-          </section>
-        </main>
+        <AuthNotice title="Authentication required" message="Sign in to open this project.">
+          <Button variant="primary" type="button" onClick={startAuth}>
+            Sign in
+          </Button>
+        </AuthNotice>
       );
     }
     return project ? (
@@ -530,9 +503,9 @@ function App() {
         <PresentationRoute project={project} />
       </Suspense>
     ) : remotePresentationError?.id === presentationId ? (
-      <div className="presentation-missing">{remotePresentationError.message}</div>
+      <ScreenStatus>{remotePresentationError.message}</ScreenStatus>
     ) : (
-      <div className="presentation-missing">Project not found.</div>
+      <ScreenStatus>Project not found.</ScreenStatus>
     );
   }
   if (isSkillPage) {
@@ -545,39 +518,35 @@ function App() {
   if (isLoading) {
     if (showAuthTimeout) {
       return (
-        <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:#f8fbfa] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block">
-          <section className="auth-card flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:#fbfdfc] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5">
-            <BrandMark />
-            <h1>Login is taking too long</h1>
-            <p>The callback may not have completed. Retry sign-in or clear this browser session and try again.</p>
-            <div className="auth-actions mt-9 flex [max-width:520px] max-[520px]:[width:100%] max-[520px]:flex-wrap max-[520px]:gap-2">
-              <Button variant="bare" type="button" className="primary" onClick={startAuth}>
-                Retry sign-in
-              </Button>
-              <Button
-                variant="bare"
-                type="button"
-                onClick={() => {
-                  for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
-                    const key = sessionStorage.key(index);
-                    if (key?.startsWith("workos") || key?.includes("authkit") || key === "archboard-post-auth-return") {
-                      sessionStorage.removeItem(key);
-                    }
-                  }
-                  window.location.replace("/auth");
-                }}
-              >
-                Reset login state
-              </Button>
-            </div>
-          </section>
-        </main>
+        <AuthNotice
+          title="Login is taking too long"
+          message="The callback may not have completed. Retry sign-in or clear this browser session and try again."
+        >
+          <Button type="button" variant="primary" onClick={startAuth}>
+            Retry sign-in
+          </Button>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={() => {
+              for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+                const key = sessionStorage.key(index);
+                if (key?.startsWith("workos") || key?.includes("authkit") || key === "archboard-post-auth-return") {
+                  sessionStorage.removeItem(key);
+                }
+              }
+              window.location.replace("/auth");
+            }}
+          >
+            Reset login state
+          </Button>
+        </AuthNotice>
       );
     }
     return (
-      <div className="auth-loading grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7]">
+      <ScreenMessage>
         <span>Checking Your Workspace...</span>
-      </div>
+      </ScreenMessage>
     );
   }
   if (!user && !isDev && !isRoot) {
@@ -589,18 +558,11 @@ function App() {
       );
     }
     return (
-      <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:#f8fbfa] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block">
-        <section className="auth-card flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:#fbfdfc] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5">
-          <BrandMark />
-          <h1>Authentication required</h1>
-          <p>Sign in to open this project.</p>
-          <div className="auth-actions mt-9 flex [max-width:520px] max-[520px]:[width:100%] max-[520px]:flex-wrap max-[520px]:gap-2">
-            <Button variant="bare" type="button" className="primary" onClick={startAuth}>
-              Sign in
-            </Button>
-          </div>
-        </section>
-      </main>
+      <AuthNotice title="Authentication required" message="Sign in to open this project.">
+        <Button type="button" variant="primary" onClick={startAuth}>
+          Sign in
+        </Button>
+      </AuthNotice>
     );
   }
   if (isDev && (isRoot || isAuth)) {
@@ -670,16 +632,16 @@ function App() {
   if (!loadedProject || loadedProject.id !== projectId) {
     if (isDev && projectId) {
       return (
-        <div className="auth-loading grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7]">
+        <ScreenMessage>
           <span>Loading local project…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     if (!isDev && !user && isRoot) {
       return (
-        <div className="auth-loading grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7]">
+        <ScreenMessage>
           <span>Preparing your trial workspace…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     return null;
@@ -698,3 +660,16 @@ function App() {
   );
 }
 export default App;
+
+function AuthNotice({ title, message, children }: { title: string; message: string; children: ReactNode }) {
+  return (
+    <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:var(--color-ui-green-20)] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block dark:bg-(--surface-page) dark:text-(--text-primary)">
+      <section className="flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:var(--color-ui-green-10)] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5 dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_22px] [&_h2]:tracking-[-3.8px] [&_h2]:text-ui-teal-970 [&_h2]:[font:700_clamp(42px,_4.3vw,_65px)_/_0.99_'Google_Sans',_sans-serif] max-[800px]:[&_h2]:[font-size:clamp(40px,_10vw,_56px)] max-[520px]:[&_h2]:tracking-[-2.6px] dark:[&_h2]:text-(--text-primary) [&_h2_em]:text-ui-teal-860 [&_h2_em]:[font-style:normal] [&_p]:m-0 [&_p]:max-w-100 [&_p]:text-ui-15 [&_p]:leading-[1.8] [&_p]:text-ui-slate-210 dark:[&_p]:text-(--text-secondary)">
+        <BrandMark />
+        <h1>{title}</h1>
+        <p>{message}</p>
+        <div className="mt-9 flex max-w-[520px] flex-wrap gap-2">{children}</div>
+      </section>
+    </main>
+  );
+}

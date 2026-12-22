@@ -1,10 +1,11 @@
 import type { Edge, Node, Viewport } from "@xyflow/react";
+import { Schema } from "effect";
 import type React from "react";
 import { useCallback, useEffect } from "react";
 
 import { isDomNode, isElement } from "../../lib/dom";
 import { isRecord } from "../../lib/validation";
-import { edgeDataSchema, nodeDataSchema, shapeKindSchema } from "./dataSchemas";
+import { connectionPointCount, shapeKinds, edgeDataSchema, nodeDataSchema, shapeKindSchema } from "./dataSchemas";
 import type { DiagramReference } from "./diagram";
 import type {
   CanvasFlow,
@@ -188,18 +189,10 @@ export function isOption<T extends string>(value: string, ...options: Array<T>):
   return options.some((option) => option === value);
 }
 
-export const shapeKinds = new Set<ShapeKind>([
-  "rectangle",
-  "rounded",
-  "ellipse",
-  "diamond",
-  "text",
-  "image",
-  "container",
-  "line",
-]);
+// This older normalization path treats freehand as a rectangle.
+const legacyKinds = new Set<ShapeKind>(shapeKinds.filter((kind) => kind !== "freehand"));
 export const normalizeDiamondNode = (node: Node<NodeData>): Node<NodeData> => {
-  const kind = shapeKinds.has(node.data?.kind) ? node.data.kind : "rectangle";
+  const kind = legacyKinds.has(node.data?.kind) ? node.data.kind : "rectangle";
   const data = { ...baseData(kind), ...node.data, kind };
   if (kind !== "diamond") {
     return { ...node, type: node.type ?? "shape", data };
@@ -252,8 +245,8 @@ export function normalizeDiagramNodes(input: Array<unknown>): Array<Node<NodeDat
       throw new Error(`Node "${raw.id}" has an invalid position.`);
     }
     const sourceData = isRecord(raw.data) ? raw.data : {};
-    const kind = shapeKindSchema.catch("rectangle").parse(sourceData.kind);
-    const data = nodeDataSchema.parse({
+    const kind = Schema.is(shapeKindSchema)(sourceData.kind) ? sourceData.kind : "rectangle";
+    const data = Schema.decodeUnknownSync(nodeDataSchema)({
       ...baseData(kind, typeof sourceData.label === "string" ? sourceData.label : undefined),
       ...sourceData,
       kind,
@@ -281,7 +274,7 @@ export function normalizeDiagramEdges(input: Array<unknown>): Array<Edge<EdgeDat
       throw new Error(`Edge ${index + 1} is missing an id, source, or target.`);
     }
     const sourceData = isRecord(raw.data) ? raw.data : {};
-    const data = edgeDataSchema.parse({
+    const data = Schema.decodeUnknownSync(edgeDataSchema)({
       route: "straight",
       arrow: "single",
       stroke: "#27576B",
@@ -398,10 +391,6 @@ export const baseData = (kind: ShapeKind, label?: string): NodeData => ({
   lineLabelDirection: "horizontal",
   lineLabelHtml: false,
 });
-export const connectionPointOptions: Array<ConnectionPointCount> = [4, 8, 12, 16];
-export function connectionPointCount(value?: number): ConnectionPointCount {
-  return connectionPointOptions.find((option) => option === value) ?? 4;
-}
 function rectangleConnectionPoints(count: ConnectionPointCount): Array<ConnectionPoint> {
   const perSide = count / 4;
   const sides: Array<{ side: ConnectionSide; point: (ratio: number) => { x: number; y: number } }> = [

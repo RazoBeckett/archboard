@@ -1,25 +1,25 @@
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Schema } from "effect";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { z } from "zod";
 
 import type { Metadata } from "../../lib/validation";
 import { isError } from "../../lib/validation";
 import type { AssistantProvider } from "../projects/projectStorage";
-import { assistantContentParts, assistantTextParts, defaultAssistantModel } from "../projects/projectStorage";
+import { assistantTextParts, defaultAssistantModel } from "../projects/projectStorage";
 import { ASSISTANT_DISABLED_MESSAGE, ASSISTANT_OPERATIONS_ENABLED } from "./assistant.constants";
 import type { ChatAttachment, ChatMessage, ChatPart } from "./AssistantChat";
 import { loadAssistantModule } from "./assistantLoader";
 import { assistantModelSelection } from "./assistantModels";
 import { readActiveSkill, resolveAssistantSkill } from "./assistantSkills";
 import type { ActiveAssistantSkill } from "./assistantSkills";
+import { assistantContentParts } from "./contentParts";
 
-const assistantMessageSchema = z.object({
-  role: z.string(),
-  content: z.unknown(),
-  errorMessage: z.string().optional(),
-  toolCallId: z.string().optional(),
-  toolName: z.string().optional(),
-  isError: z.boolean().optional(),
+const assistantMessageSchema = Schema.Struct({
+  role: Schema.String,
+  content: Schema.Unknown,
+  errorMessage: Schema.optional(Schema.String),
+  toolCallId: Schema.optional(Schema.String),
+  toolName: Schema.optional(Schema.String),
+  isError: Schema.optional(Schema.Boolean),
 });
 
 export type AssistantDispatch = (name: string, args: Metadata) => Promise<Metadata>;
@@ -68,19 +68,13 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     if (!ASSISTANT_OPERATIONS_ENABLED) {
       return;
     }
-    const load = assistantModelSelection(loadAssistantModule).pipe(
-      Effect.tap(({ module, provider, models, selected }) =>
-        Effect.sync(() => {
-          assistantModuleRef.current = module;
-          modelProvider.current = provider;
-          setModelChoices(models);
-          setChatModel(selected);
-        }),
-      ),
-      Effect.catch((error) =>
-        Effect.sync(() => setChatError(isError(error) ? error.message : "Could not load assistant models.")),
-      ),
-    );
+    const load = Effect.gen(function* () {
+      const { module, provider, models, selected } = yield* assistantModelSelection(loadAssistantModule);
+      assistantModuleRef.current = module;
+      modelProvider.current = provider;
+      setModelChoices(models);
+      setChatModel(selected);
+    }).pipe(Effect.catch((error) => Effect.sync(() => setChatError(error.message))));
     let loading = Effect.runFork(load);
     const refresh = () => {
       Effect.runFork(Fiber.interrupt(loading));
@@ -156,7 +150,7 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
           const next: Array<ChatMessage> = [];
           for (const entry of view.entries) {
             for (const [messageIndex, rawMessage] of (entry.model ?? []).entries()) {
-              const message = assistantMessageSchema.parse(rawMessage);
+              const message = Schema.decodeUnknownSync(assistantMessageSchema)(rawMessage);
               const rawParts = assistantContentParts(message.content);
               if (message.role === "user" || message.role === "assistant") {
                 const parts: Array<ChatPart> = [];

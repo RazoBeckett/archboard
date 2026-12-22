@@ -1,0 +1,97 @@
+[data-code-editor] {
+  --code-background: #f8fbfb;
+  --code-text: #244650;
+  --code-gutter-background: #eef5f6;
+  --code-gutter-border: #d2e0e2;
+  --code-gutter-active: #e4f2f3;
+  --code-gutter-number: #789097;
+  --code-gutter-active-number: #244650;
+  --code-caret: #176b7d;
+  --code-selection: #c8e9ed;
+  --code-marker-selection: #c8e2e6;
+  --code-keyword: #176b7d;
+  --code-attribute: #287d91;
+  --code-string: #607d2a;
+  --code-number: #a34e59;
+  --code-comment: #789097;
+
+  @variant dark {
+    --code-background: #171d20;
+    --code-text: #d6e6e9;
+    --code-gutter-background: #202a2e;
+    --code-gutter-border: #33474c;
+    --code-gutter-active: #263439;
+    --code-gutter-number: #90a8ad;
+    --code-gutter-active-number: #d6e6e9;
+    --code-caret: #74c0ca;
+    --code-selection: #35535a;
+    --code-marker-selection: #35535a;
+    --code-keyword: #75c7dc;
+    --code-attribute: #8bb9ef;
+    --code-string: #c4d979;
+    --code-number: #f28c94;
+    --code-comment: #90a8ad;
+  }
+}
+
+[data-code-editor] .ryuseicode {
+  color: var(--code-text);
+  font-size: inherit;
+}
+
+[data-code-editor] .ryuseicode.is-readonly .ryuseicode__editor {
+  cursor: default;
+}
+
+[data-code-editor] .ryuseicode__view {
+  background: var(--code-background);
+}
+
+[data-code-editor] .ryuseicode__gutter {
+  background: var(--code-gutter-background);
+  border-right-color: var(--code-gutter-border);
+}
+
+[data-code-editor] .ryuseicode__gutter__row.is-active {
+  background: var(--code-gutter-active);
+}
+
+[data-code-editor] .ryuseicode__gutter__number {
+  color: var(--code-gutter-number);
+}
+
+[data-code-editor] .ryuseicode__gutter__row.is-active .ryuseicode__gutter__number {
+  color: var(--code-gutter-active-number);
+}
+
+[data-code-editor] .ryuseicode__caret {
+  border-left-color: var(--code-caret);
+}
+
+[data-code-editor] .ryuseicode ::selection {
+  background: var(--code-selection);
+}
+
+[data-code-editor] .ryuseicode__markers--selection .ryuseicode__marker {
+  background: var(--code-marker-selection);
+}
+
+[data-code-editor] :is(.rc__keyword, .rc__tag) {
+  color: var(--code-keyword);
+}
+
+[data-code-editor] :is(.rc__attr, .rc__prop, .rc__variable, .rc__operator) {
+  color: var(--code-attribute);
+}
+
+[data-code-editor] :is(.rc__string, .rc__value, .rc__regexp) {
+  color: var(--code-string);
+}
+
+[data-code-editor] :is(.rc__number, .rc__boolean, .rc__constant) {
+  color: var(--code-number);
+}
+
+[data-code-editor] :is(.rc__comment, .rc__cdata, .rc__prolog) {
+  color: var(--code-comment);
+}

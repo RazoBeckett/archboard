@@ -1,73 +1,67 @@
+import type { Types } from "effect";
+import { Schema } from "effect";
 import { applyPatch, deepClone } from "fast-json-patch";
-import { z } from "zod";
 
-import type { Metadata } from "../../lib/validation";
-import { isError, metadataSchema } from "../../lib/validation";
+import { isRecord, isError, metadataSchema, extensibleStruct } from "../../lib/validation";
+import { connectionPointCount, shapeKinds } from "./dataSchemas";
 
-export const pointSchema = z.object({ x: z.number(), y: z.number() });
-export type DiagramPoint = z.infer<typeof pointSchema>;
-export const diagramNodeSchema = z.looseObject({
-  id: z.string(),
+export const pointSchema = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+export type DiagramPoint = typeof pointSchema.Type;
+export const diagramNodeSchema = extensibleStruct({
+  id: Schema.String,
   position: pointSchema,
   data: metadataSchema,
-  type: z.string().optional(),
-  parentId: z.string().optional(),
-  extent: z.string().optional(),
-  zIndex: z.number().optional(),
-  style: metadataSchema.optional(),
+  type: Schema.optional(Schema.String),
+  parentId: Schema.optional(Schema.String),
+  extent: Schema.optional(Schema.String),
+  zIndex: Schema.optional(Schema.Finite),
+  style: Schema.optional(metadataSchema),
 });
-export const diagramEdgeSchema = z.looseObject({
-  id: z.string(),
-  source: z.string(),
-  target: z.string(),
-  data: metadataSchema.optional(),
-  sourceHandle: z.string().nullable().optional(),
-  targetHandle: z.string().nullable().optional(),
-  markerEnd: z.unknown().optional(),
-  markerStart: z.unknown().optional(),
+export const diagramEdgeSchema = extensibleStruct({
+  id: Schema.String,
+  source: Schema.String,
+  target: Schema.String,
+  data: Schema.optional(metadataSchema),
+  sourceHandle: Schema.optional(Schema.NullOr(Schema.String)),
+  targetHandle: Schema.optional(Schema.NullOr(Schema.String)),
+  markerEnd: Schema.optional(Schema.Unknown),
+  markerStart: Schema.optional(Schema.Unknown),
 });
-export const diagramReferenceSchema = z.object({
-  src: z.string(),
-  width: z.number().optional(),
-  height: z.number().optional(),
-  opacity: z.number(),
+export const diagramReferenceSchema = Schema.Struct({
+  src: Schema.String,
+  width: Schema.optional(Schema.Finite),
+  height: Schema.optional(Schema.Finite),
+  opacity: Schema.Finite,
   position: pointSchema,
 });
-export const diagramSchema = z.object({
-  nodes: z.array(diagramNodeSchema),
-  edges: z.array(diagramEdgeSchema),
-  referenceImage: diagramReferenceSchema.optional(),
+export const diagramSchema = Schema.Struct({
+  nodes: Schema.mutable(Schema.Array(diagramNodeSchema)),
+  edges: Schema.mutable(Schema.Array(diagramEdgeSchema)),
+  referenceImage: Schema.optional(diagramReferenceSchema),
 });
-export type DiagramNode = z.infer<typeof diagramNodeSchema>;
-export type DiagramEdge = z.infer<typeof diagramEdgeSchema>;
-export type DiagramReference = z.infer<typeof diagramReferenceSchema>;
-export type Diagram = z.infer<typeof diagramSchema>;
-const patchSchema = z.array(
-  z.discriminatedUnion("op", [
-    z.object({ op: z.literal("add"), path: z.string(), value: z.unknown() }),
-    z.object({ op: z.literal("replace"), path: z.string(), value: z.unknown() }),
-    z.object({ op: z.literal("test"), path: z.string(), value: z.unknown() }),
-    z.object({ op: z.literal("remove"), path: z.string() }),
-    z.object({ op: z.literal("move"), path: z.string(), from: z.string() }),
-    z.object({ op: z.literal("copy"), path: z.string(), from: z.string() }),
-  ]),
+export type DiagramNode = Types.Mutable<typeof diagramNodeSchema.Type>;
+export type DiagramEdge = Types.Mutable<typeof diagramEdgeSchema.Type>;
+export type DiagramReference = typeof diagramReferenceSchema.Type;
+export type Diagram = {
+  nodes: Array<DiagramNode>;
+  edges: Array<DiagramEdge>;
+  referenceImage?: DiagramReference | undefined;
+};
+const patchSchema = Schema.mutable(
+  Schema.Array(
+    Schema.Union([
+      Schema.Struct({ op: Schema.Literal("add"), path: Schema.String, value: Schema.Unknown }),
+      Schema.Struct({ op: Schema.Literal("replace"), path: Schema.String, value: Schema.Unknown }),
+      Schema.Struct({ op: Schema.Literal("test"), path: Schema.String, value: Schema.Unknown }),
+      Schema.Struct({ op: Schema.Literal("remove"), path: Schema.String }),
+      Schema.Struct({ op: Schema.Literal("move"), path: Schema.String, from: Schema.String }),
+      Schema.Struct({ op: Schema.Literal("copy"), path: Schema.String, from: Schema.String }),
+    ]),
+  ),
 );
 
-const shapeKinds = [
-  "rectangle",
-  "rounded",
-  "ellipse",
-  "diamond",
-  "text",
-  "image",
-  "container",
-  "line",
-  "freehand",
-] as const;
 const transientFields = ["measured", "selected", "dragging"];
 
-const isRecord = (value: unknown): value is Metadata =>
-  Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const isPoint = (value: unknown): value is DiagramPoint => isRecord(value) && isNumber(value.x) && isNumber(value.y);
 const nodeSize = (node: DiagramNode) => ({
@@ -76,21 +70,10 @@ const nodeSize = (node: DiagramNode) => ({
 });
 
 function stripTransient(diagram: Diagram): Diagram {
-  const clone = diagramSchema.parse(deepClone(diagram));
-  for (const node of Array.isArray(clone.nodes) ? clone.nodes : []) {
-    if (!isRecord(node)) {
-      continue;
-    }
+  const clone: Diagram = Schema.decodeUnknownSync(diagramSchema)(deepClone(diagram));
+  for (const item of [...clone.nodes, ...clone.edges]) {
     for (const field of transientFields) {
-      delete node[field];
-    }
-  }
-  for (const edge of Array.isArray(clone.edges) ? clone.edges : []) {
-    if (!isRecord(edge)) {
-      continue;
-    }
-    for (const field of transientFields) {
-      delete edge[field];
+      delete item[field];
     }
   }
   return clone;
@@ -100,7 +83,7 @@ function connectionPointIds(kind: unknown, value: unknown): Array<string> {
   if (kind === "line" || kind === "text" || kind === "freehand") {
     return [];
   }
-  const count = value === 4 || value === 8 || value === 12 || value === 16 ? value : 4;
+  const count = connectionPointCount(value);
   if (kind === "ellipse" || kind === "diamond") {
     return Array.from({ length: count }, (_, index) => {
       const cardinal =
@@ -498,9 +481,9 @@ export function applyDiagramPatch(
   if (!Array.isArray(patch)) {
     return { ok: false, errors: ["patch must be an array of RFC 6902 operations."] };
   }
-  const draft = diagramSchema.parse(deepClone(diagram));
+  const draft = Schema.decodeUnknownSync(diagramSchema)(deepClone(diagram));
   try {
-    applyPatch(draft, patchSchema.parse(patch), true, true);
+    applyPatch(draft, Schema.decodeUnknownSync(patchSchema)(patch), true, true);
   } catch (error) {
     return { ok: false, errors: [`Patch failed: ${isError(error) ? error.message : String(error)}`] };
   }

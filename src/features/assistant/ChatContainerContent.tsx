@@ -9,7 +9,7 @@ export function ChatContainerContent({ children, className = "", ...props }: Cha
   return (
     <StickToBottom.Content
       {...props}
-      className={`flex w-full flex-col assistant-chat-content${className ? ` ${className}` : ""}`}
+      className={`flex min-h-full w-full flex-col assistant-chat-content${className ? ` ${className}` : ""}`}
     >
       {children}
     </StickToBottom.Content>

@@ -1,51 +1,81 @@
-import { z } from "zod";
+import { Data, Effect, Schema } from "effect";
 
-import { authenticatedProjectRequest } from "../projects/project-api";
+import { projectRequest } from "../projects/projectRequest";
 import { skillVersionSchema } from "./skills.model";
-import type { SkillDraft, SkillVersion } from "./skills.model";
+import type { SkillDraft } from "./skills.model";
 
 export type GetSkillAccessToken = (options?: { forceRefresh?: boolean }) => Promise<string | null>;
 
-const skillsResponseSchema = z.object({ ok: z.literal(true), skills: z.array(skillVersionSchema) });
-const savedSkillResponseSchema = z.object({
-  ok: z.literal(true),
-  skill: skillVersionSchema,
-  count: z.number(),
+const skillsResponseSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  skills: Schema.mutable(Schema.Array(skillVersionSchema)),
 });
-const mutationResponseSchema = z.object({ ok: z.literal(true) });
+const savedSkillResponseSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  skill: skillVersionSchema,
+  count: Schema.Finite,
+});
+const mutationResponseSchema = Schema.Struct({ ok: Schema.Literal(true) });
 const PUBLIC_SKILLS_API_URL =
   import.meta.env.ENVIRONMENT === "dev" ? "https://archboard-iota.vercel.app/api/skills" : "/api/skills";
 
-export async function getPublishedSkills(): Promise<Array<SkillVersion>> {
-  const response = await fetch(PUBLIC_SKILLS_API_URL, { headers: { Accept: "application/json" } });
-  const payload: unknown = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error("Published skills are temporarily unavailable.");
-  }
-  return skillsResponseSchema.parse(payload).skills;
+export class SkillError extends Data.TaggedError("SkillError")<{ message: string; cause?: unknown }> {}
+
+function unavailable(cause: unknown) {
+  return new SkillError({ message: "Published skills are temporarily unavailable.", cause });
 }
 
-export function getSavedSkills(getAccessToken: GetSkillAccessToken): Promise<Array<SkillVersion>> {
-  return authenticatedProjectRequest(skillsResponseSchema, getAccessToken, "/api/skills?mine=true").then(
-    (result) => result.skills,
+export function getPublishedSkills() {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) => fetch(PUBLIC_SKILLS_API_URL, { headers: { Accept: "application/json" }, signal }),
+      catch: unavailable,
+    }).pipe(Effect.withSpan("skills.fetchPublished"));
+    const payload: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: unavailable }).pipe(
+      Effect.withSpan("skills.readPublished"),
+    );
+    if (!response.ok) {
+      return yield* unavailable(response.status);
+    }
+    const result = yield* Schema.decodeUnknownEffect(skillsResponseSchema)(payload).pipe(Effect.mapError(unavailable));
+    return result.skills;
+  }).pipe(Effect.withSpan("skills.published"));
+}
+
+export function getSkillMarkdown(url: string) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) => fetch(url, { signal }),
+      catch: (cause) => new SkillError({ message: "Could not load skill source.", cause }),
+    }).pipe(Effect.withSpan("skills.fetchSource"));
+    if (!response.ok) {
+      return yield* new SkillError({ message: `Skill preview request failed (${response.status}).` });
+    }
+    return yield* Effect.tryPromise({
+      try: () => response.text(),
+      catch: (cause) => new SkillError({ message: "Could not read skill source.", cause }),
+    }).pipe(Effect.withSpan("skills.readSource"));
+  }).pipe(Effect.withSpan("skills.source"));
+}
+
+export function getSavedSkills(getAccessToken: GetSkillAccessToken) {
+  return projectRequest(skillsResponseSchema, getAccessToken, "/api/skills?mine=true").pipe(
+    Effect.map((result) => result.skills),
   );
 }
 
-export function saveRemoteSkill(
-  getAccessToken: GetSkillAccessToken,
-  draft: SkillDraft,
-): Promise<{ skill: SkillVersion; count: number }> {
-  return authenticatedProjectRequest(savedSkillResponseSchema, getAccessToken, "/api/skills", {
+export function saveRemoteSkill(getAccessToken: GetSkillAccessToken, draft: SkillDraft) {
+  return projectRequest(savedSkillResponseSchema, getAccessToken, "/api/skills", {
     method: "POST",
     body: JSON.stringify({ action: "save", ...draft }),
-  }).then(({ skill, count }) => ({ skill, count }));
+  }).pipe(Effect.map(({ skill, count }) => ({ skill, count })));
 }
 
 export function updateRemotePublication(
   getAccessToken: GetSkillAccessToken,
   input: { skillId: string; version: string; action: "publish" | "unpublish" },
 ) {
-  return authenticatedProjectRequest(mutationResponseSchema, getAccessToken, "/api/skills", {
+  return projectRequest(mutationResponseSchema, getAccessToken, "/api/skills", {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -53,7 +83,7 @@ export function updateRemotePublication(
 
 export function deleteRemoteSkill(getAccessToken: GetSkillAccessToken, skillId: string, version: string) {
   const query = new URLSearchParams({ skillId, version });
-  return authenticatedProjectRequest(mutationResponseSchema, getAccessToken, `/api/skills?${query.toString()}`, {
+  return projectRequest(mutationResponseSchema, getAccessToken, `/api/skills?${query.toString()}`, {
     method: "DELETE",
   });
 }

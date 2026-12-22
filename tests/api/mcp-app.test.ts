@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 
+import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { z } from "zod";
 
@@ -67,7 +68,9 @@ async function callMcp(method: string, id: number, params: Metadata = {}): Promi
 function parseJsonRecord(value: string): Metadata | null {
   try {
     const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? metadataSchema.parse(parsed) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? Schema.decodeUnknownSync(metadataSchema)(parsed)
+      : null;
   } catch {
     return null;
   }

@@ -1,19 +1,9 @@
-import { z } from "zod";
-export type GoogleFontAxis = {
-  tag: string;
-  start: number;
-  end: number;
-};
+import { Effect, Schema } from "effect";
 
-export type GoogleFont = {
-  family: string;
-  category: string;
-  variants: Array<string>;
-  subsets: Array<string>;
-  popularity: number | null;
-  axes: Array<GoogleFontAxis>;
-};
-
+import { cacheCatalog, fetchCatalogJson } from "./assetCatalog";
+import { font } from "./fontContract";
+import type { GoogleFont } from "./fontContract";
+export type { GoogleFont } from "./fontContract";
 export const BUILT_IN_FONTS = [
   { family: "Arial", category: "sans-serif" },
   { family: "Georgia", category: "serif" },
@@ -21,12 +11,13 @@ export const BUILT_IN_FONTS = [
   { family: "Verdana", category: "sans-serif" },
   { family: "Courier New", category: "monospace" },
   { family: "Google Sans", category: "sans-serif" },
+  { family: "Manrope", category: "sans-serif" },
   { family: "DM Mono", category: "monospace" },
 ] as const;
 
 const GOOGLE_FONTS_LIMIT = 80;
-let catalogPromise: Promise<Array<GoogleFont>> | null = null;
-const loadedStylesheets = new Set<string>();
+
+const requestedFamilies = new Set<string>();
 
 export function filterGoogleFonts(fonts: ReadonlyArray<GoogleFont>, query: string, category = "all") {
   const normalizedQuery = query.trim().toLowerCase();
@@ -63,55 +54,32 @@ export function loadGoogleFontStylesheets(families: ReadonlyArray<string>) {
   if (typeof document === "undefined") {
     return;
   }
-  const uniqueFamilies = customGoogleFontFamilies(families);
+  const uniqueFamilies = customGoogleFontFamilies(families).filter((family) => !requestedFamilies.has(family));
   if (!uniqueFamilies.length) {
     return;
   }
-  const stylesheetUrl = googleFontsStylesheetUrl(uniqueFamilies);
-  if (loadedStylesheets.has(stylesheetUrl)) {
-    return;
+  for (const family of uniqueFamilies) {
+    requestedFamilies.add(family);
   }
-  loadedStylesheets.add(stylesheetUrl);
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = stylesheetUrl;
+  link.href = googleFontsStylesheetUrl(uniqueFamilies);
+  link.onerror = () => {
+    link.remove();
+    for (const family of uniqueFamilies) {
+      requestedFamilies.delete(family);
+    }
+  };
   link.dataset.archboardFonts = "google";
   document.head.append(link);
 }
 
-export function loadGoogleFontCatalog() {
-  if (!catalogPromise) {
-    catalogPromise = fetch("/api/fonts")
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Google Fonts catalog is unavailable.");
-        }
-        const payload = z
-          .object({
-            ok: z.boolean().optional(),
-            fonts: z
-              .array(
-                z.object({
-                  family: z.string(),
-                  category: z.string(),
-                  variants: z.array(z.string()),
-                  subsets: z.array(z.string()),
-                  popularity: z.number().nullable(),
-                  axes: z.array(z.object({ tag: z.string(), start: z.number(), end: z.number() })),
-                }),
-              )
-              .optional(),
-          })
-          .parse(await response.json());
-        if (!payload.ok || !Array.isArray(payload.fonts)) {
-          throw new Error("Google Fonts catalog is unavailable.");
-        }
-        return payload.fonts;
-      })
-      .catch((error: unknown) => {
-        catalogPromise = null;
-        throw error;
-      });
-  }
-  return catalogPromise;
-}
+export const loadGoogleFontCatalog = cacheCatalog(
+  fetchCatalogJson(
+    "/api/fonts",
+    Schema.Struct({
+      ok: Schema.Literal(true),
+      fonts: Schema.mutable(Schema.Array(font)),
+    }),
+  ).pipe(Effect.map(({ fonts }) => fonts)),
+);
