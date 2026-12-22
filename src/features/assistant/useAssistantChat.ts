@@ -69,19 +69,13 @@ export function useAssistantChat({ projectId, projectName, dispatch }: Assistant
     if (!ASSISTANT_OPERATIONS_ENABLED) {
       return;
     }
-    const load = assistantModelSelection(loadAssistantModule).pipe(
-      Effect.tap(({ module, provider, models, selected }) =>
-        Effect.sync(() => {
-          assistantModuleRef.current = module;
-          modelProvider.current = provider;
-          setModelChoices(models);
-          setChatModel(selected);
-        }),
-      ),
-      Effect.catch((error) =>
-        Effect.sync(() => setChatError(isError(error) ? error.message : "Could not load assistant models.")),
-      ),
-    );
+    const load = Effect.gen(function* () {
+      const { module, provider, models, selected } = yield* assistantModelSelection(loadAssistantModule);
+      assistantModuleRef.current = module;
+      modelProvider.current = provider;
+      setModelChoices(models);
+      setChatModel(selected);
+    }).pipe(Effect.catch((error) => Effect.sync(() => setChatError(error.message))));
     let loading = Effect.runFork(load);
     const refresh = () => {
       Effect.runFork(Fiber.interrupt(loading));
