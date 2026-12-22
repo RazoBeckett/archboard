@@ -1,6 +1,4 @@
-import type { Connection } from "@tursodatabase/serverless";
-
-const schemaStatements = [
+export const schemaStatements = [
   `CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT,
@@ -70,7 +68,3 @@ const schemaStatements = [
   "CREATE INDEX IF NOT EXISTS idx_user_skills_owner ON user_skills(user_id, updated_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_user_skills_published ON user_skills(published_at DESC) WHERE published_at IS NOT NULL",
 ];
-
-export async function ensureSchema(client: Connection) {
-  await client.batch(schemaStatements, { mode: "write" });
-}

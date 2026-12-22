@@ -13,11 +13,11 @@ export type ProjectSummary = {
 };
 export type LegacyProjectSummary = Omit<ProjectSummary, "compression"> & { huffman: HuffmanCompressed };
 export type ActiveProjectRecord = { project: Project; savedAt: number };
-export type WorkspaceFolder = { id: string; name: string; createdAt: number };
-export type WorkspaceState = { folders: Array<WorkspaceFolder>; membership: Record<string, string> };
+export type Workspace = { id: string; name: string; createdAt: number };
+export type WorkspaceState = { workspaces: Array<Workspace>; membership: Record<string, string> };
 export type ProjectDialog =
   | { type: "rename"; project: ProjectSummary }
   | { type: "delete"; projects: Array<ProjectSummary> }
   | { type: "workspace-create" }
-  | { type: "workspace-rename"; folder: WorkspaceFolder }
-  | { type: "workspace-delete"; folder: WorkspaceFolder };
+  | { type: "workspace-rename"; workspace: Workspace }
+  | { type: "workspace-delete"; workspace: Workspace };

@@ -8,12 +8,13 @@ import { Select } from "../../components/ui/Select";
 import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { isOption } from "../diagram/editorModel";
-import { imageUploadFromFile } from "../diagram/imageUpload";
+import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, LabelShape, Theme } from "../diagram/types";
 import { ColorGradientPicker } from "./ColorGradientPicker";
 import { FontPicker } from "./FontPicker";
 import { Field, InspectorTabButton, SectionLabel } from "./InspectorField";
+import { InspectorContent, InspectorColumns, EditorHint } from "./InspectorLayout";
 import { ThemePanel } from "./ThemePanel";
 
 type LabelShapeConfigurationProps = {
@@ -34,14 +35,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
   const uploadInput = useRef<HTMLInputElement>(null);
   const shape = data.labelShape ?? "connector";
 
-  const uploadImage = async (file: File) => {
+  const uploadImage = (file: File) => {
     setUploadError("");
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setUploadError(result.error);
-      return;
-    }
-    update({ labelImageUrl: result.image.imageUrl });
+    readImageUpload(file, (image) => update({ labelImageUrl: image.imageUrl }), setUploadError);
   };
 
   const backToLabel = () => {
@@ -53,16 +49,16 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
   };
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <button
         type="button"
-        className="inline-flex w-fit items-center gap-1.5 [font-size:11px] font-semibold [color:#176b7d]"
+        className="inline-flex w-fit items-center gap-1.5 text-ui-11 font-semibold text-ui-teal-840"
         onClick={backToLabel}
       >
         <ArrowLeft size={14} /> Back to label
       </button>
       <SectionLabel>{labelShapeName(shape)} label shape</SectionLabel>
-      <div className="inspector-tabs flex gap-[15px]" role="tablist" aria-label={`${labelShapeName(shape)} settings`}>
+      <div className="inspector-tabs flex gap-ui-15" role="tablist" aria-label={`${labelShapeName(shape)} settings`}>
         {(["appearance", "themes"] as const).map((tab) => (
           <InspectorTabButton key={tab} active={activeTab === tab} onClick={() => setActiveTab(tab)}>
             {tab === "themes" ? "Themes" : "Appearance"}
@@ -72,7 +68,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
       {activeTab === "appearance" ? (
         <>
           <SectionLabel>Colors</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <div className="[grid-column:1/-1]">
               <Field label="Fill">
                 <ColorGradientPicker
@@ -96,9 +92,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 onChange={(labelColor, labelTextOpacity) => update({ labelColor, labelTextOpacity })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Border and stroke</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Border width">
               <Slider
                 min="0"
@@ -123,9 +119,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 <option value="dashed">Dashed</option>
               </Select>
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Dimensions</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Width (0 = auto)">
               <Text
                 type="number"
@@ -142,9 +138,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 onChange={(event) => update({ labelHeight: Math.max(0, +event.target.value) })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Padding and radius</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Padding">
               <Text
                 type="number"
@@ -165,7 +161,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 />
               </Field>
             )}
-          </div>
+          </InspectorColumns>
           <SectionLabel>Typography</SectionLabel>
           <Field label="Font family">
             <FontPicker
@@ -173,7 +169,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
               onChange={(labelFontFamily) => update({ labelFontFamily })}
             />
           </Field>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Font size">
               <Text
                 type="number"
@@ -194,7 +190,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 <option value="700">Bold</option>
               </Select>
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Alignment">
             <Segmented label="Label alignment">
               {(["left", "center", "right"] as const).map((labelAlign) => (
@@ -262,19 +258,17 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 }}
               />
               {uploadError && (
-                <p className="[font-size:10px] [color:#b34d4d]" role="alert">
+                <p className="text-ui-10 text-ui-rose-80" role="alert">
                   {uploadError}
                 </p>
               )}
             </>
           )}
-          <p className="helper [margin:-5px_0_0] [font-size:10px] [line-height:1.55] [color:#91a0a4] dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
-            Label shapes fit their content. Adjust padding to change their size.
-          </p>
+          <EditorHint>Label shapes fit their content. Adjust padding to change their size.</EditorHint>
         </>
       ) : (
         <ThemePanel apply={applyTheme} />
       )}
-    </div>
+    </InspectorContent>
   );
 }

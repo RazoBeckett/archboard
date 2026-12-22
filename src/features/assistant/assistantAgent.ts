@@ -8,7 +8,7 @@ import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
-import { z } from "zod";
+import { Effect, Schema, Option } from "effect";
 
 import { logger } from "../../../scripts/logger.mjs";
 import { loadDiagramContract } from "../../lib/diagramContract";
@@ -47,49 +47,42 @@ const keys: Record<"openai" | "anthropic", string> = {
 };
 
 export type AssistantApiFormat = "openai-completions" | "anthropic-messages";
-export type AssistantApiConfiguration = {
-  id: `custom-${string}`;
-  name: string;
-  apiKey: string;
-  baseUrl: string;
-  apiFormat: AssistantApiFormat;
-  modelId: string;
-  contextWindow: number;
-  maxTokens: number;
-  supportsImages: boolean;
-};
+export type AssistantApiConfiguration = typeof apiConfigurationSchema.Type;
 export type AssistantApiConfigurationSummary = Omit<AssistantApiConfiguration, "apiKey"> & { hasApiKey: boolean };
 export type AssistantApiConfigurationDraft = Omit<AssistantApiConfiguration, "apiKey"> & { apiKey?: string };
 
 const apiConfigurationStorageKey = "archboard-assistant-api-configurations-v1";
-const apiConfigurationSchema = z
-  .object({
-    id: z.custom<`custom-${string}`>((value) => typeof value === "string" && value.startsWith("custom-")),
-    name: z.string().trim().min(1).max(80),
-    apiKey: z.string().trim().min(1),
-    baseUrl: z
-      .string()
-      .url()
-      .refine((value) => {
-        const endpoint = new URL(value);
-        return (
-          (endpoint.protocol === "https:" || endpoint.protocol === "http:") && !endpoint.username && !endpoint.password
-        );
-      }),
-    apiFormat: z.enum(["openai-completions", "anthropic-messages"]),
-    modelId: z.string().trim().min(1).max(200),
-    contextWindow: z.number().int().min(1024).max(10_000_000),
-    maxTokens: z.number().int().min(1).max(1_000_000),
-    supportsImages: z.boolean(),
-  })
-  .strict();
+const apiConfigurationSchema = Schema.Struct({
+  id: Schema.TemplateLiteral(["custom-", Schema.String]),
+  name: Schema.Trim.check(Schema.isBetweenLength(1, 80)),
+  apiKey: Schema.Trim.check(Schema.isMinLength(1)),
+  baseUrl: Schema.String.check(
+    Schema.makeFilter((value) => {
+      const endpoint = URL.parse(value);
+      return (
+        !!endpoint &&
+        (endpoint.protocol === "https:" || endpoint.protocol === "http:") &&
+        !endpoint.username &&
+        !endpoint.password
+      );
+    }),
+  ),
+  apiFormat: Schema.Literals(["openai-completions", "anthropic-messages"]),
+  modelId: Schema.Trim.check(Schema.isBetweenLength(1, 200)),
+  contextWindow: Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 10_000_000 })),
+  maxTokens: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000 })),
+  supportsImages: Schema.Boolean,
+});
+const decodeConfiguration = Schema.decodeUnknownOption(apiConfigurationSchema, { onExcessProperty: "error" });
 
 function readApiConfigurations(): Array<AssistantApiConfiguration> {
   try {
-    const saved = z.array(z.unknown()).parse(JSON.parse(localStorage.getItem(apiConfigurationStorageKey) ?? "[]"));
+    const saved = Schema.decodeUnknownSync(Schema.Array(Schema.Unknown))(
+      JSON.parse(localStorage.getItem(apiConfigurationStorageKey) ?? "[]"),
+    );
     return saved.flatMap((item) => {
-      const result = apiConfigurationSchema.safeParse(item);
-      return result.success ? [result.data] : [];
+      const result = decodeConfiguration(item);
+      return Option.isSome(result) ? [result.value] : [];
     });
   } catch {
     return [];
@@ -110,12 +103,17 @@ function getKey(provider: AssistantProvider): string {
   }
 }
 
+function resolveProviderKey(provider: AssistantProvider) {
+  return provider === "openai" && openAIAuthMethod() === "chatgpt"
+    ? Effect.runPromise(chatGPTAccessToken())
+    : getKey(provider);
+}
+
 const auth = (provider: AssistantProvider): ReturnType<typeof openaiProvider>["auth"] => ({
   apiKey: {
     name: `${provider} browser key`,
     resolve: async (_input) => {
-      const key =
-        provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
+      const key = await resolveProviderKey(provider);
       return key ? { auth: { apiKey: key }, source: "this browser" } : undefined;
     },
   },
@@ -248,7 +246,7 @@ function createDiagramExtension(projectName: string, dispatch: AssistantToolActi
         "Read the current diagram JSON exactly as stored: { nodes, edges }, with transient measured, selected, and dragging fields removed. Node positions are relative to parentId, and root nodes use absolute coordinates. Size lives in both style.width/height and data.width/height. Parents appear before their children in the nodes array.",
       replay: "safe",
       parameters: Type.Object({}),
-      execute: async (args, _api, _context) => invoke("read_diagram")(metadataSchema.parse(args)),
+      execute: async (args, _api, _context) => invoke("read_diagram")(Schema.decodeUnknownSync(metadataSchema)(args)),
     }),
     defineTool({
       name: "edit_diagram",
@@ -422,8 +420,7 @@ export async function openArchboardAssistant(options: {
         if (!model) {
           throw new Error(`Model ${provider}/${modelId} is unavailable.`);
         }
-        const key =
-          provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
+        const key = await resolveProviderKey(provider);
         if (!key) {
           throw new Error(`Add a ${provider} API key in assistant settings.`);
         }
@@ -513,17 +510,17 @@ export function saveAssistantApiConfiguration(configuration: AssistantApiConfigu
   const currentConfigurations = readApiConfigurations();
   const existing = currentConfigurations.find((item) => item.id === configuration.id);
   const apiKey = configuration.apiKey?.trim() || existing?.apiKey || "";
-  const result = apiConfigurationSchema.safeParse({
+  const result = decodeConfiguration({
     ...configuration,
     name: configuration.name.trim(),
     apiKey,
     baseUrl: configuration.baseUrl.trim().replace(/\/+$/, ""),
     modelId: configuration.modelId.trim(),
   });
-  if (!result.success) {
+  if (Option.isNone(result)) {
     return false;
   }
-  const nextConfigurations = [...currentConfigurations.filter((item) => item.id !== result.data.id), result.data];
+  const nextConfigurations = [...currentConfigurations.filter((item) => item.id !== result.value.id), result.value];
   try {
     localStorage.setItem(apiConfigurationStorageKey, JSON.stringify(nextConfigurations));
     return true;
@@ -607,10 +604,12 @@ export {
   openAIAuthMethod,
 };
 
-export async function availableChatGPTAssistantModels() {
-  const accountModels = await chatGPTModelIds();
-  return buildModels()
-    .getModels("openai")
-    .filter((model) => accountModels.has(model.id))
-    .map((model) => model.id);
+export function availableChatGPTAssistantModels() {
+  return Effect.gen(function* () {
+    const accountModels = yield* chatGPTModelIds();
+    return buildModels()
+      .getModels("openai")
+      .filter((model) => accountModels.has(model.id))
+      .map((model) => model.id);
+  }).pipe(Effect.withSpan("assistant.accountModels"));
 }

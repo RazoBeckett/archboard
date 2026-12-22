@@ -1,14 +1,17 @@
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { Effect, Schema } from "effect";
+
 import { logger } from "../../../scripts/logger.mjs";
 import { initialNodes } from "../../../src/features/diagram/editorModel";
 import type { Project } from "../../../src/features/diagram/types";
 import { createLatestProjectSave } from "../../../src/features/projects/latestProjectSave";
 import type { ProjectSaveOptions } from "../../../src/features/projects/latestProjectSave";
-import { remoteProjectSchema, saveRemoteProject } from "../../../src/features/projects/project-api";
+import { saveRemoteProject } from "../../../src/features/projects/project-api";
 import { createProjectSaveSchedule, PROJECT_SAVE_IDLE_MS } from "../../../src/features/projects/projectSaveSchedule";
 import { compressProject } from "../../../src/features/projects/projectStorage";
+import { remoteProjectSchema } from "../../../src/lib/projectContract";
 
 const EDITS = 20;
 const NODES = 500;
@@ -60,7 +63,7 @@ async function measure(workload: Workload) {
   const pending: Array<Promise<void>> = [];
   globalThis.fetch = async (_path, init) => {
     const body = typeof init?.body === "string" ? init.body : "";
-    const snapshot = remoteProjectSchema.parse(JSON.parse(body));
+    const snapshot = Schema.decodeUnknownSync(remoteProjectSchema)(JSON.parse(body));
     requests += 1;
     bytes += Buffer.byteLength(body);
     active += 1;
@@ -77,15 +80,16 @@ async function measure(workload: Workload) {
       active -= 1;
     }
   };
-  const save = async (snapshot: Project, signal: AbortSignal, options: ProjectSaveOptions = {}) => {
-    const start = performance.now();
-    const compressed = compressProject(snapshot);
-    compressionMs += performance.now() - start;
-    await saveRemoteProject(async () => "benchmark-token", compressed, { signal, ...options });
-    if (snapshot.updatedAt === workload.edits) {
-      latestSavedAt = performance.now();
-    }
-  };
+  const save = (snapshot: Project, options: ProjectSaveOptions = {}) =>
+    Effect.gen(function* () {
+      const start = performance.now();
+      const compressed = compressProject(snapshot);
+      compressionMs += performance.now() - start;
+      yield* saveRemoteProject(async () => "benchmark-token", compressed, options);
+      if (snapshot.updatedAt === workload.edits) {
+        latestSavedAt = performance.now();
+      }
+    });
   const worker = createLatestProjectSave(
     save,
     (error) => {
@@ -105,7 +109,7 @@ async function measure(workload: Workload) {
       lastDispatchAt = performance.now();
     }
     if (mode === "baseline") {
-      pending.push(save(snapshot, new AbortController().signal));
+      pending.push(Effect.runPromise(save(snapshot)));
     } else {
       worker.submit(snapshot);
     }

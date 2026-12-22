@@ -1,6 +1,6 @@
+import { Schema } from "effect";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { z } from "zod";
 
 import handler, { loadCanonicalSkill, loadDiagramContract, renderArchitectureDiagram } from "../../api/mcp.js";
 import { metadataSchema } from "../../src/lib/validation";
@@ -435,7 +435,9 @@ describe("MCP complexity limits", () => {
     if (report?.type !== "text") {
       throw new Error("Expected a text repair report.");
     }
-    const { warnings } = z.object({ warnings: z.array(metadataSchema) }).parse(JSON.parse(report.text));
+    const { warnings } = Schema.decodeUnknownSync(Schema.Struct({ warnings: Schema.Array(metadataSchema) }))(
+      JSON.parse(report.text),
+    );
     expect(warnings).toHaveLength(501);
     expect(warnings.at(-1)).toMatchObject({ code: "warnings_truncated" });
   });

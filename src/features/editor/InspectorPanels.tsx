@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import DOMPurify from "dompurify";
+import { Effect, Fiber, Schema } from "effect";
 import {
   AlignCenter,
   AlignLeft,
@@ -20,7 +21,6 @@ import {
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Checkbox } from "../../components/ui/Checkbox";
@@ -32,16 +32,17 @@ import { Select } from "../../components/ui/Select";
 import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { Textarea } from "../../components/ui/Textarea";
-import { isError } from "../../lib/validation";
+import { fetchCatalogJson, CatalogError } from "../../lib/assetCatalog";
 import { connectionPointCount, connectionPointOptions } from "../diagram/dataSchemas";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field, SectionLabel } from "./InspectorField";
+import { InspectorColumns, InspectorContent, EditorHint } from "./InspectorLayout";
 export { ColorGradientPicker } from "./ColorGradientPicker";
 export { Field } from "./InspectorField";
 export { ThemePanel } from "./ThemePanel";
 import { layerShapeIcons } from "../diagram/diagramShapes";
 import { IMAGE_UPLOAD_PLACEHOLDER_URL, isOption, useInitialFocus } from "../diagram/editorModel";
-import { imageUploadFromFile } from "../diagram/imageUpload";
+import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, NodeData } from "../diagram/types";
 import { useRenderedTheme } from "../themes/renderedColors";
@@ -88,7 +89,7 @@ function TypographyPicker({
       <Field label="Font family">
         <FontPicker value={fontFamily} onChange={onFontFamilyChange} />
       </Field>
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+      <InspectorColumns>
         <Field label={sizeLabel}>
           <Text
             type="number"
@@ -107,7 +108,7 @@ function TypographyPicker({
             ))}
           </Select>
         </Field>
-      </div>
+      </InspectorColumns>
     </div>
   );
 }
@@ -167,12 +168,12 @@ function ExpandedContentModal({
       className="fixed [inset:0] [z-index:300] grid [place-items:center] p-6 [background:rgb(18_39_46_/_48%)]"
     >
       <section
-        className="flex [height:min(760px,_88vh)] [min-height:0] [width:min(1180px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_24px_80px_rgb(15_48_58_/_28%)] [background:#fff] [border:1px_solid_#d7e3e5] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)"
+        className="flex [height:min(760px,_88vh)] [min-height:0] [width:min(1180px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_24px_80px_rgb(15_48_58_/_28%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-360)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <header className="flex items-start justify-between gap-4 [padding:18px_22px_14px] [border-bottom:1px_solid_#dce7e8] dark:border-(--border-subtle) [&_h2]:m-[4px_0_0] [&_h2]:text-[20px]">
+        <header className="flex items-start justify-between gap-4 [padding:18px_22px_14px] [border-bottom:1px_solid_var(--color-ui-teal-320)] dark:border-(--border-subtle) [&_h2]:m-[4px_0_0] [&_h2]:text-ui-20">
           <div>
             <Eyebrow>Expanded editor</Eyebrow>
             <Heading id={titleId}>{html ? "HTML source" : "Text content"}</Heading>
@@ -181,11 +182,11 @@ function ExpandedContentModal({
             <X size={16} /> Close
           </Button>
         </header>
-        <div className="[min-height:0] flex-1 overflow-hidden [background:#f8fbfb]">
+        <div className="[min-height:0] flex-1 overflow-hidden [background:var(--color-ui-teal-20)]">
           {html ? (
             <Suspense
               fallback={
-                <div className="grid [height:100%] [place-items:center] [font-size:13px] [color:#6c858c]">
+                <div className="grid [height:100%] [place-items:center] text-ui-13 [color:#6c858c]">
                   Loading code editor…
                 </div>
               }
@@ -212,14 +213,14 @@ function ExpandedContentModal({
           ) : (
             <textarea
               ref={textareaRef}
-              className="box-border h-full w-full resize-none bg-[#f8fbfb] p-[18px_22px] text-[#244650] [outline:0] [border:0] [font:14px_/_1.6_'Google_Sans',_sans-serif] dark:bg-(--surface-control) dark:text-(--text-primary)"
+              className="box-border h-full w-full resize-none bg-ui-teal-20 p-[18px_22px] text-[#244650] [outline:0] [border:0] [font:var(--text-ui-14)_/_1.6_'Google_Sans',_sans-serif] dark:bg-(--surface-control) dark:text-(--text-primary)"
               value={value}
               onChange={(event) => onChange(event.target.value)}
               aria-label="Expanded text content"
             />
           )}
         </div>
-        <footer className="flex justify-end gap-2 [padding:12px_22px] [border-top:1px_solid_#dce7e8] dark:border-(--border-subtle)">
+        <footer className="flex justify-end gap-2 [padding:12px_22px] [border-top:1px_solid_var(--color-ui-teal-320)] dark:border-(--border-subtle)">
           <Button type="button" variant="quiet" size="compact" onClick={onClose}>
             Cancel
           </Button>
@@ -266,17 +267,12 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
       </Segmented>
     </>
   );
-  const uploadImage = async (file: File) => {
+  const uploadImage = (file: File) => {
     setUploadError("");
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setUploadError(result.error);
-      return;
-    }
-    update(result.image, ["imageAssetSource"]);
+    readImageUpload(file, (image) => update(image, ["imageAssetSource"]), setUploadError);
   };
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       {data.kind !== "image" && contentFormatControl}
       {data.kind === "image" && (
         <>
@@ -296,7 +292,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
             />
           </Field>
           <div className="grid grid-cols-[repeat(auto-fit,_minmax(min(100%,_160px),_1fr))] gap-2">
-            <label className="[.inspector-content_&]:box-border [.inspector-content_&]:flex [.inspector-content_&]:min-h-10 [.inspector-content_&]:w-full [.inspector-content_&]:min-w-0 [.inspector-content_&]:cursor-pointer [.inspector-content_&]:items-center [.inspector-content_&]:justify-center [.inspector-content_&]:gap-2 [.inspector-content_&]:rounded-(--ui-radius) [.inspector-content_&]:bg-[#edf7f8] [.inspector-content_&]:p-[9px_10px] [.inspector-content_&]:text-center [.inspector-content_&]:[font-family:inherit] [.inspector-content_&]:text-[11px] [.inspector-content_&]:leading-[1.2] [.inspector-content_&]:[font-weight:650] [.inspector-content_&]:whitespace-nowrap [.inspector-content_&]:text-[#17677a] [.inspector-content_&]:[border:1px_solid_#b9dce1] [.inspector-content_&]:[transition:var(--control-transition)] dark:[.inspector-content_&]:border-[#3b6068] dark:[.inspector-content_&]:bg-[#29474e] dark:[.inspector-content_&]:text-[#b9e8ed] [.inspector-content_&_svg]:[flex:0_0_auto] [.inspector-content_&:hover]:border-[#83bdc6] [.inspector-content_&:hover]:bg-[#dff1f3] dark:[.inspector-content_&:hover]:border-[#56818a] dark:[.inspector-content_&:hover]:bg-[#2b5159]">
+            <label className="[.inspector-content_&]:box-border [.inspector-content_&]:flex [.inspector-content_&]:min-h-10 [.inspector-content_&]:w-full [.inspector-content_&]:min-w-0 [.inspector-content_&]:cursor-pointer [.inspector-content_&]:items-center [.inspector-content_&]:justify-center [.inspector-content_&]:gap-2 [.inspector-content_&]:rounded-(--ui-radius) [.inspector-content_&]:bg-ui-teal-120 [.inspector-content_&]:p-[9px_10px] [.inspector-content_&]:text-center [.inspector-content_&]:[font-family:inherit] [.inspector-content_&]:text-ui-11 [.inspector-content_&]:leading-[1.2] [.inspector-content_&]:[font-weight:650] [.inspector-content_&]:whitespace-nowrap [.inspector-content_&]:text-ui-teal-880 [.inspector-content_&]:[border:1px_solid_var(--color-ui-teal-520)] [.inspector-content_&]:[transition:var(--control-transition)] dark:[.inspector-content_&]:border-ui-teal-810 dark:[.inspector-content_&]:bg-ui-teal-950 dark:[.inspector-content_&]:text-ui-teal-480 [.inspector-content_&_svg]:[flex:0_0_auto] [.inspector-content_&:hover]:border-[#83bdc6] [.inspector-content_&:hover]:bg-ui-teal-220 dark:[.inspector-content_&:hover]:border-[#56818a] dark:[.inspector-content_&:hover]:bg-[#2b5159]">
               <Upload size={14} /> Upload Image
               <input
                 ref={uploadInput}
@@ -317,7 +313,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
             </Button>
           </div>
           {data.imageUrl && data.imageUrl !== IMAGE_UPLOAD_PLACEHOLDER_URL && (
-            <div className="flex [min-width:0] items-center gap-2 [border-radius:var(--ui-radius)] [padding:7px] [background:#f7fafb] [border:1px_solid_#dce7e8] [&_img]:h-7.5 [&_img]:w-7.5 [&_img]:[flex:0_0_30px] [&_img]:rounded-(--ui-radius) [&_img]:bg-white [&_img]:[object-fit:contain] [&_span]:flex-1 [&_span]:overflow-hidden [&_span]:text-[10px] [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-[#60777e]">
+            <div className="flex [min-width:0] items-center gap-2 [border-radius:var(--ui-radius)] [padding:7px] [background:var(--color-ui-blue-20)] [border:1px_solid_var(--color-ui-teal-320)] [&_img]:h-7.5 [&_img]:w-7.5 [&_img]:[flex:0_0_30px] [&_img]:rounded-(--ui-radius) [&_img]:bg-white [&_img]:[object-fit:contain] [&_span]:flex-1 [&_span]:overflow-hidden [&_span]:text-ui-10 [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-ui-slate-230">
               <img src={data.imageUrl} alt={data.imageAssetName ?? "Selected image"} />
               <span>{data.imageAssetName ?? (data.imageSource === "store" ? "Store icon" : "Remote image")}</span>
               <Button
@@ -330,7 +326,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
               </Button>
             </div>
           )}
-          {uploadError && <p className="[margin:-7px_0_0] [font-size:10px] [color:#b34d4d]">{uploadError}</p>}
+          {uploadError && <p className="[margin:-7px_0_0] text-ui-10 text-ui-rose-80">{uploadError}</p>}
           {storeOpen && (
             <IconStoreModal
               {...(data.imageAssetId === undefined ? {} : { selectedId: data.imageAssetId })}
@@ -347,7 +343,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
               }}
             />
           )}
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Image position">
               <Select
                 value={data.imagePosition ?? "center"}
@@ -380,8 +376,8 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
                 <option value="fill">Stretch</option>
               </Select>
             </Field>
-          </div>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          </InspectorColumns>
+          <InspectorColumns>
             <Field label="Image size">
               <Slider
                 min="15"
@@ -400,7 +396,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
               />
               <b>{data.imageOpacity ?? 100}%</b>
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Image corner radius">
             <Text
               type="number"
@@ -430,10 +426,10 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
           <Maximize2 size={14} /> Expand editor
         </Button>
       </div>
-      <p className="helper [margin:-5px_0_0] [font-size:10px] [line-height:1.55] [color:#91a0a4] dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+      <EditorHint>
         HTML is sanitized with DOMPurify. Use &lt;strong&gt;, &lt;em&gt;, &lt;u&gt;, &lt;p&gt;, lists, links and line
         breaks.
-      </p>
+      </EditorHint>
       {expandedOpen && (
         <ExpandedContentModal
           value={expandedDraft}
@@ -513,7 +509,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
           <AlignVerticalJustifyEnd size={16} />
         </button>
       </Segmented>
-    </div>
+    </InspectorContent>
   );
 });
 export function IconStoreCard({
@@ -532,10 +528,10 @@ export function IconStoreCard({
   return (
     <button
       type="button"
-      className={`flex [min-width:0] flex-col items-start [gap:5px] [border-radius:var(--ui-radius)] p-2.5 text-left [border:1px_solid_#e0eaec] hover:[border-color:#72b7c2] hover:[box-shadow:0_0_0_1px_#b9dce1] hover:[background:#f1f9fa] [&_small]:w-full [&_small]:overflow-hidden [&_small]:text-[9px] [&_small]:text-ellipsis [&_small]:whitespace-nowrap [&_small]:text-[#91a0a4] [&_strong]:w-full [&_strong]:overflow-hidden [&_strong]:text-[11px] [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[#35545e] [&.selected]:border-[#72b7c2] [&.selected]:bg-[#f1f9fa] [&.selected]:shadow-[0_0_0_1px_#b9dce1] ${selected ? "selected" : ""}`}
+      className={`flex [min-width:0] flex-col items-start gap-ui-5 [border-radius:var(--ui-radius)] p-2.5 text-left [border:1px_solid_#e0eaec] hover:border-ui-teal-630 hover:[box-shadow:0_0_0_1px_var(--color-ui-teal-520)] hover:[background:var(--color-ui-teal-90)] [&_small]:w-full [&_small]:overflow-hidden [&_small]:text-ui-9 [&_small]:text-ellipsis [&_small]:whitespace-nowrap [&_small]:text-ui-slate-90 [&_strong]:w-full [&_strong]:overflow-hidden [&_strong]:text-ui-11 [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[#35545e] [&.selected]:border-ui-teal-630 [&.selected]:bg-ui-teal-90 [&.selected]:shadow-[0_0_0_1px_var(--color-ui-teal-520)] ${selected ? "selected" : ""}`}
       onClick={() => onSelect(icon)}
     >
-      <span className="grid [height:58px] [width:100%] [place-items:center] [border-radius:var(--ui-radius)] [background:#fbfdfd] [border:1px_solid_#edf2f3] [&_b]:text-[#17677a] [&_b]:[font:700_14px_'Google_Sans',_monospace] [&_img]:h-9.5 [&_img]:w-9.5 [&_img]:[object-fit:contain]">
+      <span className="grid [height:58px] [width:100%] [place-items:center] [border-radius:var(--ui-radius)] [background:var(--color-ui-teal-10)] [border:1px_solid_var(--color-ui-teal-180)] [&_b]:text-ui-teal-880 [&_b]:[font:700_14px_'Google_Sans',_monospace] [&_img]:h-9.5 [&_img]:w-9.5 [&_img]:[object-fit:contain]">
         {failed ? (
           <b>{icon.name.slice(0, 2).toUpperCase()}</b>
         ) : svg ? (
@@ -581,54 +577,45 @@ export function IconStoreModal({
     if (term.length < 2) {
       return;
     }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    const search = Effect.gen(function* () {
+      yield* Effect.sleep(260);
       setRemoteLoading(true);
       setRemoteError("");
-      fetch(`https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`, {
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) {
-            throw new Error("Icon search failed");
-          }
-          return z.object({ icons: z.array(z.string()).optional() }).parse(await response.json());
-        })
-        .then((result) =>
-          setRemoteIcons(
-            (result.icons ?? []).map((id) => {
-              const separator = id.indexOf(":");
-              const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
-              const name = separator > 0 ? id.slice(separator + 1) : id;
-              return {
-                id: `iconify:${id}`,
-                name: name
-                  .split("-")
-                  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-                  .join(" "),
-                category: inferIconCategory(id),
-                aliases: [term],
-                source: "iconify" as const,
-                url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
-              };
-            }),
-          ),
-        )
-        .catch((error: unknown) => {
-          if (!isError(error) || error.name !== "AbortError") {
-            setRemoteIcons([]);
-            setRemoteError("Store search is unavailable. Try again or use the curated results.");
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setRemoteLoading(false);
-          }
-        });
-    }, 260);
+      const result = yield* fetchCatalogJson(
+        `https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`,
+        Schema.Struct({ icons: Schema.optional(Schema.Array(Schema.String)) }),
+      );
+      setRemoteIcons(
+        (result.icons ?? []).map((id) => {
+          const separator = id.indexOf(":");
+          const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
+          const name = separator > 0 ? id.slice(separator + 1) : id;
+          return {
+            id: `iconify:${id}`,
+            name: name
+              .split("-")
+              .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+              .join(" "),
+            category: inferIconCategory(id),
+            aliases: [term],
+            source: "iconify" as const,
+            url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
+          };
+        }),
+      );
+      setRemoteLoading(false);
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          setRemoteIcons([]);
+          setRemoteError("Store search is unavailable. Try again or use the curated results.");
+          setRemoteLoading(false);
+        }),
+      ),
+    );
+    const loading = Effect.runFork(search);
     return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [query]);
   const filtered = useMemo(() => {
@@ -644,7 +631,7 @@ export function IconStoreModal({
       (icon, index, all) => all.findIndex((candidate) => candidate.id === icon.id) === index,
     );
   }, [category, query, remoteIcons]);
-  const visible = filtered.slice(0, visibleCount);
+  const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
   useEffect(() => {
     const iconifyIcons = visible.filter((icon) => icon.source === "iconify" && !assetSvgs[icon.id]);
     const groups = new Map<string, Array<StoreIcon>>();
@@ -658,76 +645,60 @@ export function IconStoreModal({
     if (!groups.size) {
       return;
     }
-    let cancelled = false;
-    Promise.all(
-      [...groups.entries()].map(async ([prefix, icons]) => {
-        const names = icons.map((icon) => icon.id.slice("iconify:".length).split(":").slice(1).join(":"));
-        const response = await fetch(
-          `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${names.sort().map(encodeURIComponent).join(",")}`,
-        );
-        if (!response.ok) {
-          throw new Error("Icon collection failed");
-        }
-        const data = z
-          .object({
-            prefix: z.string().optional(),
-            width: z.number().optional(),
-            height: z.number().optional(),
-            icons: z
-              .record(
-                z.string(),
-                z.object({
-                  body: z.string(),
-                  width: z.number().optional(),
-                  height: z.number().optional(),
-                  left: z.number().optional(),
-                  top: z.number().optional(),
-                }),
-              )
-              .optional(),
-          })
-          .parse(await response.json());
-        return icons.map((icon) => {
-          const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
-          const item = data.icons?.[name];
-          if (!item) {
-            throw new Error(`Missing icon ${name}`);
-          }
-          const width = item.width ?? data.width ?? 24;
-          const height = item.height ?? data.height ?? 24;
-          const left = item.left ?? 0;
-          const top = item.top ?? 0;
-          const safeSvg = DOMPurify.sanitize(
-            `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}">${item.body}</svg>`,
-            { USE_PROFILES: { svg: true, svgFilters: true } },
+    const load = Effect.forEach(
+      groups,
+      ([prefix, icons]) =>
+        Effect.gen(function* () {
+          const names = icons.map((icon) => icon.id.slice("iconify:".length).split(":").slice(1).join(":"));
+          const data = yield* fetchCatalogJson(
+            `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${names.sort().map(encodeURIComponent).join(",")}`,
+            iconCollection,
           );
-          return [icon.id, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}`] as const;
-        });
-      }),
-    )
-      .then((collections) => {
-        if (!cancelled) {
-          setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) }));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAssetFailures((current) => [...new Set([...current, ...iconifyIcons.map((icon) => icon.id)])]);
-        }
-      });
+          return yield* Effect.forEach(icons, (icon) => {
+            const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
+            const item = data.icons?.[name];
+            if (!item) {
+              return Effect.fail(new CatalogError({ cause: `Missing icon ${name}` }));
+            }
+            const width = item.width ?? data.width ?? 24;
+            const height = item.height ?? data.height ?? 24;
+            const left = item.left ?? 0;
+            const top = item.top ?? 0;
+            const safeSvg = DOMPurify.sanitize(
+              `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}">${item.body}</svg>`,
+              { USE_PROFILES: { svg: true, svgFilters: true } },
+            );
+            return Effect.succeed([
+              icon.id,
+              `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}`,
+            ] as const);
+          });
+        }),
+      { concurrency: "unbounded" },
+    );
+    const loading = Effect.runFork(
+      load.pipe(
+        Effect.match({
+          onSuccess: (collections) =>
+            setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) })),
+          onFailure: () =>
+            setAssetFailures((current) => [...new Set([...current, ...iconifyIcons.map((icon) => icon.id)])]),
+        }),
+      ),
+    );
     return () => {
-      cancelled = true;
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [visible, assetSvgs]);
   return createPortal(
     <div className="fixed [inset:0] [z-index:210] grid [place-items:center] p-7 [background:rgb(18_39_46_/_38%)]">
       <section
-        className="flex [max-height:min(720px,_90vh)] [width:min(820px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_22px_70px_rgb(15_48_58_/_24%)] [background:#fff] [border:1px_solid_#d7e3e5]"
+        className="flex [max-height:min(720px,_90vh)] [width:min(820px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_22px_70px_rgb(15_48_58_/_24%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-360)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="icon-store-title"
       >
-        <header className="flex justify-between gap-5 [padding:22px_24px_16px] [border-bottom:1px_solid_#e5edef] [&_h2]:m-[6px_0_5px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-[11px] [&_p]:text-[#81959b]">
+        <header className="flex justify-between gap-5 [padding:22px_24px_16px] [border-bottom:1px_solid_var(--color-ui-teal-210)] [&_h2]:m-[6px_0_5px] [&_h2]:text-ui-20 [&_h2]:tracking-[-0.5px] [&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-11 [&_p]:text-[#81959b]">
           <div>
             <Eyebrow>Asset library</Eyebrow>
             <Heading id="icon-store-title">Browse from Store</Heading>
@@ -737,7 +708,7 @@ export function IconStoreModal({
             <X size={17} />
           </Button>
         </header>
-        <div className="grid gap-3 [padding:14px_24px_10px] [&>input]:w-full [&>input]:rounded-(--ui-radius) [&>input]:bg-[#fbfdfd] [&>input]:p-[10px_11px] [&>input]:text-[12px] [&>input]:text-[#314e58] [&>input]:outline-none [&>input]:[border:1px_solid_#c4d9dc] [&>input:focus]:border-[#64aabd] [&>input:focus]:shadow-[0_0_0_2px_#e5f4f6]">
+        <div className="grid gap-3 [padding:14px_24px_10px] [&>input]:w-full [&>input]:rounded-(--ui-radius) [&>input]:bg-ui-teal-10 [&>input]:p-[10px_11px] [&>input]:text-ui-12 [&>input]:text-ui-blue-140 [&>input]:outline-none [&>input]:[border:1px_solid_#c4d9dc] [&>input:focus]:border-[#64aabd] [&>input:focus]:shadow-[0_0_0_2px_#e5f4f6]">
           <Text
             ref={searchInputRef}
             type="search"
@@ -748,7 +719,7 @@ export function IconStoreModal({
               setVisibleCount(24);
             }}
           />
-          <div className="flex [scrollbar-width:none] [gap:5px] [overflow-x:auto] [padding-bottom:3px] [&_button]:[flex:0_0_auto] [&_button]:rounded-(--ui-radius) [&_button]:p-[6px_8px] [&_button]:text-[10px] [&_button]:text-[#72878d] [&_button]:[border:1px_solid_#d5e1e3] [&_button.active]:border-[#a7d1d7] [&_button.active]:bg-[#edf7f8] [&_button.active]:text-[#17677a] [&_button:hover]:border-[#a7d1d7] [&_button:hover]:bg-[#edf7f8] [&_button:hover]:text-[#17677a] [&::-webkit-scrollbar]:hidden">
+          <div className="flex [scrollbar-width:none] gap-ui-5 [overflow-x:auto] [padding-bottom:3px] [&_button]:[flex:0_0_auto] [&_button]:rounded-(--ui-radius) [&_button]:p-[6px_8px] [&_button]:text-ui-10 [&_button]:text-[#72878d] [&_button]:[border:1px_solid_#d5e1e3] [&_button.active]:border-ui-teal-540 [&_button.active]:bg-ui-teal-120 [&_button.active]:text-ui-teal-880 [&_button:hover]:border-ui-teal-540 [&_button:hover]:bg-ui-teal-120 [&_button:hover]:text-ui-teal-880 [&::-webkit-scrollbar]:hidden">
             {iconCategories.map((item) => (
               <button
                 type="button"
@@ -764,17 +735,17 @@ export function IconStoreModal({
             ))}
           </div>
         </div>
-        <div className="flex justify-between p-[0_24px_10px] text-[#91a0a4] [font:10px_'Google_Sans',_monospace]">
+        <div className="flex justify-between p-[0_24px_10px] text-ui-slate-90 [font:var(--text-ui-10)_'Google_Sans',_monospace]">
           <span>{filtered.length} matching icons</span>
           <span>Showing {visible.length}</span>
         </div>
         {remoteLoading && (
-          <div className="icon-store-status [margin:0_24px_10px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#17677a] [background:#edf7f8] [border:1px_solid_#c4e1e4]">
+          <div className="icon-store-status [margin:0_24px_10px] [border-radius:var(--ui-radius)] [padding:8px_10px] text-ui-10 text-ui-teal-880 [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-460)]">
             Searching the full Iconify catalog...
           </div>
         )}
         {remoteError && (
-          <div className="icon-store-status error [margin:0_24px_10px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#17677a] [background:#edf7f8] [border:1px_solid_#c4e1e4] [.assistant-tool-result&]:text-[#a33a3a] [.icon-store-status&]:border-[#edc5c5] [.icon-store-status&]:bg-[#fff4f4] [.icon-store-status&]:text-[#9d5555]">
+          <div className="icon-store-status error [margin:0_24px_10px] [border-radius:var(--ui-radius)] [padding:8px_10px] text-ui-10 text-ui-teal-880 [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-460)] [.assistant-tool-result&]:text-ui-rose-100 [.icon-store-status&]:border-ui-rose-60 [.icon-store-status&]:bg-ui-rose-10 [.icon-store-status&]:text-ui-rose-90">
             {remoteError}
           </div>
         )}
@@ -796,7 +767,7 @@ export function IconStoreModal({
           </div>
         ) : (
           !remoteLoading && (
-            <div className="grid [min-height:230px] [place-items:center] gap-2 [color:#91a0a4] [&_span]:text-[11px] [&_strong]:text-[13px] [&_strong]:text-[#526d76]">
+            <div className="grid [min-height:230px] [place-items:center] gap-2 text-ui-slate-90 [&_span]:text-ui-11 [&_strong]:text-ui-13 [&_strong]:text-ui-blue-90">
               <Grid3X3 size={22} />
               <strong>No icons found</strong>
               <span>Try another name or category.</span>
@@ -825,10 +796,10 @@ export const AppearancePanel = memo(function AppearancePanel({
   const hasFillGradient = data.kind !== "text" && gradientValues(data.fill) !== null;
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <SectionLabel>Colors</SectionLabel>
       <div
-        className={`grid min-w-0 grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-[9px]${hasFillGradient ? " color-row-gradient" : " color-row-solid"}`}
+        className={`grid min-w-0 grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-ui-9${hasFillGradient ? " color-row-gradient" : " color-row-solid"}`}
       >
         {data.kind !== "text" && (
           <Field label="Fill">
@@ -860,7 +831,7 @@ export const AppearancePanel = memo(function AppearancePanel({
         )}
       </div>
       <SectionLabel>Dimensions</SectionLabel>
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+      <InspectorColumns>
         <Field label="Width">
           <Text
             type="number"
@@ -885,7 +856,7 @@ export const AppearancePanel = memo(function AppearancePanel({
             }
           />
         </Field>
-      </div>
+      </InspectorColumns>
       <SectionLabel>Border and stroke</SectionLabel>
       <Field label="Border width">
         <Slider
@@ -921,7 +892,7 @@ export const AppearancePanel = memo(function AppearancePanel({
         </Field>
       )}
       {data.kind === "line" && data.lineDashed && (
-        <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+        <InspectorColumns>
           <Field label="Dash length">
             <Text
               type="number"
@@ -938,13 +909,15 @@ export const AppearancePanel = memo(function AppearancePanel({
               onChange={(event) => update({ lineGap: Math.max(1, +event.target.value) })}
             />
           </Field>
-        </div>
+        </InspectorColumns>
       )}
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+      <InspectorColumns>
         <Field label="Border style">
           <Select
             value={data.borderStyle}
-            onChange={(e) => update({ borderStyle: z.enum(["solid", "dashed"]).parse(e.target.value) })}
+            onChange={(e) =>
+              update({ borderStyle: Schema.decodeUnknownSync(Schema.Literals(["solid", "dashed"]))(e.target.value) })
+            }
           >
             <option>solid</option>
             <option>dashed</option>
@@ -970,7 +943,7 @@ export const AppearancePanel = memo(function AppearancePanel({
             </Field>
           </>
         )}
-      </div>
+      </InspectorColumns>
       <SectionLabel>Padding and radius</SectionLabel>
       <Field label="Radius">
         <Text type="number" value={data.radius} onChange={(e) => update({ radius: +e.target.value })} />
@@ -995,9 +968,9 @@ export const AppearancePanel = memo(function AppearancePanel({
               </button>
             ))}
           </Segmented>
-          <p className="helper [margin:-5px_0_0] [font-size:10px] [line-height:1.55] [color:#91a0a4] dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+          <EditorHint>
             Connection dots are spaced evenly around the shape. Existing connectors snap to the nearest dot.
-          </p>
+          </EditorHint>
         </>
       )}
       {data.kind === "container" && (
@@ -1036,7 +1009,7 @@ export const AppearancePanel = memo(function AppearancePanel({
           <Button type="button" variant="tinted" onClick={arrange}>
             <Grid3X3 size={14} /> Arrange children
           </Button>
-          <label className="flex items-center [gap:7px] [font-size:10px] [color:#71888f] [&_input]:[accent-color:#27798b]">
+          <label className="flex items-center gap-ui-7 text-ui-10 text-ui-slate-150 [&_input]:[accent-color:#27798b]">
             <Checkbox checked={data.clipContent ?? false} onChange={(checked) => update({ clipContent: checked })} />{" "}
             Clip content to frame
           </label>
@@ -1092,7 +1065,7 @@ export const AppearancePanel = memo(function AppearancePanel({
           </Field>
         </>
       )}
-    </div>
+    </InspectorContent>
   );
 });
 export const ConnectorPanel = memo(function ConnectorPanel({
@@ -1120,7 +1093,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
   }
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <SectionLabel>Content format</SectionLabel>
       <Segmented label="Connector label format">
         <button type="button" className={!data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: false })}>
@@ -1173,9 +1146,9 @@ export const ConnectorPanel = memo(function ConnectorPanel({
           </Button>
         </div>
       )}
-      <p className="helper [margin:-5px_0_0] [font-size:10px] [line-height:1.55] [color:#91a0a4] dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+      <EditorHint>
         Supports line breaks and sanitized HTML such as &lt;strong&gt;, &lt;em&gt;, lists, links and inline formatting.
-      </p>
+      </EditorHint>
       <SectionLabel>Typography</SectionLabel>
       <TypographyPicker
         fontFamily={data.labelFontFamily ?? "Google Sans"}
@@ -1215,7 +1188,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
           <SectionLabel>Appearance · Colors</SectionLabel>
           {includeLabelColors && (
             <div
-              className={`grid [min-width:0] grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start [gap:9px]${gradientValues(data.labelFill ?? "#FFFFFF") !== null ? " color-row-gradient" : " color-row-solid"}`}
+              className={`grid [min-width:0] grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-ui-9${gradientValues(data.labelFill ?? "#FFFFFF") !== null ? " color-row-gradient" : " color-row-solid"}`}
             >
               <Field label="Fill">
                 <ColorGradientPicker
@@ -1235,7 +1208,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </div>
           )}
           <SectionLabel>Border and stroke</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Connector color">
               <ColorPicker value={data.stroke} onChange={(color) => update({ stroke: color })} />
             </Field>
@@ -1249,7 +1222,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
                 onChange={(event) => update({ width: +event.target.value })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Stroke style">
             <Select
               value={data.dashed ? "dashed" : "solid"}
@@ -1260,14 +1233,14 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </Select>
           </Field>
           {data.dashed && (
-            <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+            <InspectorColumns>
               <Field label="Dash length">
                 <Text type="number" value={data.dash} onChange={(event) => update({ dash: +event.target.value })} />
               </Field>
               <Field label="Gap">
                 <Text type="number" value={data.gap} onChange={(event) => update({ gap: +event.target.value })} />
               </Field>
-            </div>
+            </InspectorColumns>
           )}
           {includeLabelColors && (
             <Field label="Border width">
@@ -1282,7 +1255,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </Field>
           )}
           <SectionLabel>Padding and radius</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] [gap:9px]">
+          <InspectorColumns>
             <Field label="Padding">
               <Text
                 type="number"
@@ -1301,7 +1274,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
                 onChange={(event) => update({ labelRadius: Math.max(0, +event.target.value) })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
         </>
       )}
       {includeRouting && <SectionLabel>Line behavior</SectionLabel>}
@@ -1382,7 +1355,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
           </button>
         </Segmented>
       )}
-    </div>
+    </InspectorContent>
   );
 });
 
@@ -1446,7 +1419,7 @@ export const Layers = memo(function Layers({
         <div
           role="treeitem"
           tabIndex={0}
-          className={`relative flex [width:100%] items-center [gap:7px] [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left [font-size:10px] [color:#5f747b] hover:[background:#edf7f8] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-[#b6e5eb] [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-[#a2afb2] [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-[#edf7f8] [&.active]:text-[#17677a] dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-[#b6e5eb] [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] hover:[color:#17677a]${selectedIds.has(node.id) ? " active" : ""}`}
+          className={`relative flex [width:100%] items-center gap-ui-7 [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left text-ui-10 text-ui-slate-240 hover:[background:var(--color-ui-teal-120)] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-ui-slate-60 [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-ui-teal-120 [&.active]:text-ui-teal-880 dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-ui-teal-510 [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] hover:text-ui-teal-880${selectedIds.has(node.id) ? " active" : ""}`}
           title={label}
           draggable
           aria-level={1}
@@ -1489,7 +1462,7 @@ export const Layers = memo(function Layers({
           {children.length > 0 ? (
             <button
               type="button"
-              className={`layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] items-center justify-center [color:#8ca1a6] [&:empty]:[visibility:hidden] cursor-pointer${isExpanded ? "" : " collapsed"}`}
+              className={`layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] items-center justify-center text-ui-slate-100 [&:empty]:[visibility:hidden] cursor-pointer${isExpanded ? "" : " collapsed"}`}
               aria-label={`${isExpanded ? "Collapse" : "Expand"} ${label}`}
               onClick={(event) => {
                 event.stopPropagation();
@@ -1500,12 +1473,12 @@ export const Layers = memo(function Layers({
             </button>
           ) : (
             <span
-              className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center [color:#8ca1a6] [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default"
+              className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center text-ui-slate-100 [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default"
               aria-hidden="true"
             />
           )}
           <span
-            className={`layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] [color:#5d8b95] [background:#f1f7f8] [&_svg]:block [&.container]:bg-[#eef2ff] [&.container]:text-[#4f46e5] [&.diamond]:bg-[#fffbeb] [&.diamond]:text-[#d97706] [&.ellipse]:bg-[#f5f3ff] [&.ellipse]:text-[#7c3aed] [&.image]:bg-[#f0fdf4] [&.image]:text-[#16a34a] [&.line]:bg-[#ecfeff] [&.line]:text-[#0891b2] [&.rectangle]:bg-[#eff6ff] [&.rectangle]:text-[#2563eb] [&.text]:bg-[#fdf2f8] [&.text]:text-[#db2777] ${node.data.kind}`}
+            className={`layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] text-ui-teal-690 [background:var(--color-ui-teal-110)] [&_svg]:block [&.container]:bg-ui-blue-50 [&.container]:text-ui-blue-70 [&.diamond]:bg-ui-amber-20 [&.diamond]:text-ui-amber-70 [&.ellipse]:bg-ui-violet-10 [&.ellipse]:text-ui-violet-20 [&.image]:bg-ui-green-30 [&.image]:text-ui-green-80 [&.line]:bg-ui-teal-80 [&.line]:text-ui-teal-750 [&.rectangle]:bg-ui-blue-40 [&.rectangle]:text-ui-blue-80 [&.text]:bg-ui-rose-30 [&.text]:text-ui-rose-70 ${node.data.kind}`}
           >
             <Icon size={13} strokeWidth={2.1} />
           </span>
@@ -1515,7 +1488,7 @@ export const Layers = memo(function Layers({
           <small>{node.data.kind === "container" ? "FRAME" : node.data.kind.toUpperCase()}</small>
         </div>
         {children.length > 0 && isExpanded && (
-          <div className="layer-children relative ml-4 pl-2 [border-left:1px_solid_#d7e4e6]">
+          <div className="layer-children relative ml-4 pl-2 [border-left:1px_solid_var(--color-ui-teal-350)]">
             {children.map(renderLayer)}
           </div>
         )}
@@ -1529,7 +1502,7 @@ export const Layers = memo(function Layers({
       aria-label="Layers"
     >
       <button
-        className="relative m-[0_0_8px] flex [width:100%] items-center [gap:7px] [border-radius:var(--ui-radius)] p-[7px_8px] text-left [font-size:10px] tracking-[0.5px] text-[#7c9298] uppercase [border:1px_dashed_#c7d8db] [font:10px_'Google_Sans',_monospace] hover:[border-color:#80b8c2] hover:[color:#17677a] hover:[background:#edf7f8] dark:border-(--control-border-hover) dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-[#b6e5eb] [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-[#a2afb2] [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-[#edf7f8] [&.active]:text-[#17677a] dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-[#b6e5eb] [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6]"
+        className="relative m-[0_0_8px] flex [width:100%] items-center gap-ui-7 [border-radius:var(--ui-radius)] p-[7px_8px] text-left text-ui-10 tracking-[0.5px] text-[#7c9298] uppercase [border:1px_dashed_#c7d8db] [font:var(--text-ui-10)_'Google_Sans',_monospace] hover:[border-color:#80b8c2] hover:text-ui-teal-880 hover:[background:var(--color-ui-teal-120)] dark:border-(--control-border-hover) dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-ui-slate-60 [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-ui-teal-120 [&.active]:text-ui-teal-880 dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-ui-teal-510 [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)]"
         type="button"
         aria-expanded={canvasExpanded}
         onClick={() => setCanvasExpanded((value) => !value)}
@@ -1543,24 +1516,24 @@ export const Layers = memo(function Layers({
         }}
       >
         <span
-          className={`layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] items-center justify-center [color:#8ca1a6] [&:empty]:[visibility:hidden] cursor-pointer${roots.length ? "" : " "}`}
+          className={`layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] items-center justify-center text-ui-slate-100 [&:empty]:[visibility:hidden] cursor-pointer${roots.length ? "" : " "}`}
         >
           {roots.length ? canvasExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} /> : null}
         </span>
-        <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] [color:#5d8b95] [background:#f1f7f8] [&_svg]:block [&.container]:bg-[#eef2ff] [&.container]:text-[#4f46e5] [&.diamond]:bg-[#fffbeb] [&.diamond]:text-[#d97706] [&.ellipse]:bg-[#f5f3ff] [&.ellipse]:text-[#7c3aed] [&.image]:bg-[#f0fdf4] [&.image]:text-[#16a34a] [&.line]:bg-[#ecfeff] [&.line]:text-[#0891b2] [&.rectangle]:bg-[#eff6ff] [&.rectangle]:text-[#2563eb] [&.text]:bg-[#fdf2f8] [&.text]:text-[#db2777] [.layer-kind-icon&]:bg-[#f1f5f9] [.layer-kind-icon&]:text-[#64748b]">
+        <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] text-ui-teal-690 [background:var(--color-ui-teal-110)] [&_svg]:block [&.container]:bg-ui-blue-50 [&.container]:text-ui-blue-70 [&.diamond]:bg-ui-amber-20 [&.diamond]:text-ui-amber-70 [&.ellipse]:bg-ui-violet-10 [&.ellipse]:text-ui-violet-20 [&.image]:bg-ui-green-30 [&.image]:text-ui-green-80 [&.line]:bg-ui-teal-80 [&.line]:text-ui-teal-750 [&.rectangle]:bg-ui-blue-40 [&.rectangle]:text-ui-blue-80 [&.text]:bg-ui-rose-30 [&.text]:text-ui-rose-70 [.layer-kind-icon&]:bg-[#f1f5f9] [.layer-kind-icon&]:text-[#64748b]">
           <Group size={13} strokeWidth={2.1} />
         </span>
         <span className="[min-width:0] flex-1 overflow-hidden [text-overflow:ellipsis] whitespace-nowrap">Canvas</span>
         <small>{roots.length}</small>
       </button>
       {canvasExpanded && (
-        <div className="layers-float-list relative ml-4 [height:calc(100%_-_43px)] [max-height:none] [scrollbar-width:none] [overflow-y:auto] [padding:3px_0_3px_8px] [border-left:1px_solid_#d7e4e6] [&::-webkit-scrollbar]:hidden">
+        <div className="layers-float-list relative ml-4 [height:calc(100%_-_43px)] [max-height:none] [scrollbar-width:none] [overflow-y:auto] [padding:3px_0_3px_8px] [border-left:1px_solid_var(--color-ui-teal-350)] [&::-webkit-scrollbar]:hidden">
           {roots.map(renderLayer)}
           {edges.length > 0 && (
             <div className="layer-node relative [margin-top:5px] [padding-top:5px] [border-top:1px_solid_#e3eaeb]">
-              <div className="relative flex [width:100%] cursor-default items-center [gap:7px] [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left [font-size:10px] [color:#5f747b] hover:[color:#5f747b] hover:[background:transparent] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-[#b6e5eb] [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-[#a2afb2] [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-[#edf7f8] [&.active]:text-[#17677a] dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-[#b6e5eb] [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6]">
-                <span className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center [color:#8ca1a6] [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default" />
-                <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] [color:#5d8b95] [background:#f1f7f8] [&_svg]:block [&.container]:bg-[#eef2ff] [&.container]:text-[#4f46e5] [&.diamond]:bg-[#fffbeb] [&.diamond]:text-[#d97706] [&.ellipse]:bg-[#f5f3ff] [&.ellipse]:text-[#7c3aed] [&.image]:bg-[#f0fdf4] [&.image]:text-[#16a34a] [&.line]:bg-[#ecfeff] [&.line]:text-[#0891b2] [&.rectangle]:bg-[#eff6ff] [&.rectangle]:text-[#2563eb] [&.text]:bg-[#fdf2f8] [&.text]:text-[#db2777] [.layer-kind-icon&]:bg-[#fff7ed] [.layer-kind-icon&]:text-[#ea580c]">
+              <div className="relative flex [width:100%] cursor-default items-center gap-ui-7 [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left text-ui-10 text-ui-slate-240 hover:text-ui-slate-240 hover:[background:transparent] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-ui-slate-60 [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-ui-teal-120 [&.active]:text-ui-teal-880 dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-ui-teal-510 [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)]">
+                <span className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center text-ui-slate-100 [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default" />
+                <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] text-ui-teal-690 [background:var(--color-ui-teal-110)] [&_svg]:block [&.container]:bg-ui-blue-50 [&.container]:text-ui-blue-70 [&.diamond]:bg-ui-amber-20 [&.diamond]:text-ui-amber-70 [&.ellipse]:bg-ui-violet-10 [&.ellipse]:text-ui-violet-20 [&.image]:bg-ui-green-30 [&.image]:text-ui-green-80 [&.line]:bg-ui-teal-80 [&.line]:text-ui-teal-750 [&.rectangle]:bg-ui-blue-40 [&.rectangle]:text-ui-blue-80 [&.text]:bg-ui-rose-30 [&.text]:text-ui-rose-70 [.layer-kind-icon&]:bg-ui-amber-10 [.layer-kind-icon&]:text-ui-amber-60">
                   <Waypoints size={13} strokeWidth={2.1} />
                 </span>
                 <span className="[min-width:0] flex-1 overflow-hidden [text-overflow:ellipsis] whitespace-nowrap">
@@ -1568,7 +1541,7 @@ export const Layers = memo(function Layers({
                 </span>
                 <small>{edges.length}</small>
               </div>
-              <div className="layer-children relative ml-4 pl-2 [border-left:1px_solid_#d7e4e6]">
+              <div className="layer-children relative ml-4 pl-2 [border-left:1px_solid_var(--color-ui-teal-350)]">
                 {edges
                   .slice()
                   .reverse()
@@ -1577,13 +1550,13 @@ export const Layers = memo(function Layers({
                     return (
                       <button
                         key={edge.id}
-                        className={`relative flex [width:100%] items-center [gap:7px] [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left [font-size:10px] [color:#5f747b] hover:[color:#17677a] hover:[background:#edf7f8] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-[#b6e5eb] [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-[#a2afb2] [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-[#edf7f8] [&.active]:text-[#17677a] dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-[#b6e5eb] [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_#d7e4e6] layer-edge-row${selectedIds.has(edge.id) ? " active" : ""}`}
+                        className={`relative flex [width:100%] items-center gap-ui-7 [border-radius:var(--ui-radius)] [padding:6px_8px_6px_4px] text-left text-ui-10 text-ui-slate-240 hover:text-ui-teal-880 hover:[background:var(--color-ui-teal-120)] dark:text-(--text-secondary) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&_small]:ml-auto [&_small]:[flex:0_0_auto] [&_small]:tracking-[0.2px] [&_small]:text-ui-slate-60 [&_small]:[font:8px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&.active]:bg-ui-teal-120 [&.active]:text-ui-teal-880 dark:[&.active]:bg-(--surface-hover) dark:[&.active]:text-ui-teal-510 [.layer-children>.layer-node>&::before]:absolute [.layer-children>.layer-node>&::before]:top-[50%] [.layer-children>.layer-node>&::before]:left-[-8px] [.layer-children>.layer-node>&::before]:w-2 [.layer-children>.layer-node>&::before]:[content:''] [.layer-children>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] [.layers-float-list>.layer-node>&::before]:absolute [.layers-float-list>.layer-node>&::before]:top-[50%] [.layers-float-list>.layer-node>&::before]:left-[-8px] [.layers-float-list>.layer-node>&::before]:w-2 [.layers-float-list>.layer-node>&::before]:[content:''] [.layers-float-list>.layer-node>&::before]:[border-top:1px_solid_var(--color-ui-teal-350)] layer-edge-row${selectedIds.has(edge.id) ? " active" : ""}`}
                         type="button"
                         title={label}
                         onClick={(event) => selectRow(event, edge.id)}
                       >
-                        <span className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center [color:#8ca1a6] [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default" />
-                        <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] [color:#5d8b95] [background:#f1f7f8] [&_svg]:block [&.container]:bg-[#eef2ff] [&.container]:text-[#4f46e5] [&.diamond]:bg-[#fffbeb] [&.diamond]:text-[#d97706] [&.ellipse]:bg-[#f5f3ff] [&.ellipse]:text-[#7c3aed] [&.image]:bg-[#f0fdf4] [&.image]:text-[#16a34a] [&.line]:bg-[#ecfeff] [&.line]:text-[#0891b2] [&.rectangle]:bg-[#eff6ff] [&.rectangle]:text-[#2563eb] [&.text]:bg-[#fdf2f8] [&.text]:text-[#db2777] [.layer-kind-icon&]:bg-[#fff7ed] [.layer-kind-icon&]:text-[#ea580c]">
+                        <span className="layer-caret inline-flex [height:16px] [width:12px] [flex:0_0_12px] cursor-pointer items-center justify-center text-ui-slate-100 [&:empty]:[visibility:hidden] [.layer-caret&]:cursor-default" />
+                        <span className="layer-kind-icon inline-flex [height:18px] [width:18px] [flex:0_0_18px] items-center justify-center [border-radius:var(--ui-radius)] text-ui-teal-690 [background:var(--color-ui-teal-110)] [&_svg]:block [&.container]:bg-ui-blue-50 [&.container]:text-ui-blue-70 [&.diamond]:bg-ui-amber-20 [&.diamond]:text-ui-amber-70 [&.ellipse]:bg-ui-violet-10 [&.ellipse]:text-ui-violet-20 [&.image]:bg-ui-green-30 [&.image]:text-ui-green-80 [&.line]:bg-ui-teal-80 [&.line]:text-ui-teal-750 [&.rectangle]:bg-ui-blue-40 [&.rectangle]:text-ui-blue-80 [&.text]:bg-ui-rose-30 [&.text]:text-ui-rose-70 [.layer-kind-icon&]:bg-ui-amber-10 [.layer-kind-icon&]:text-ui-amber-60">
                           <Waypoints size={13} strokeWidth={2.1} />
                         </span>
                         <span className="[min-width:0] flex-1 overflow-hidden [text-overflow:ellipsis] whitespace-nowrap">
@@ -1597,10 +1570,22 @@ export const Layers = memo(function Layers({
             </div>
           )}
           {!roots.length && !edges.length && (
-            <div className="[padding:10px_8px_10px_0] [font-size:10px] [color:#94a4a8]">No layers yet</div>
+            <div className="[padding:10px_8px_10px_0] text-ui-10 text-ui-slate-80">No layers yet</div>
           )}
         </div>
       )}
     </div>
   );
+});
+
+const dimension = Schema.optional(Schema.Finite);
+const iconCollection = Schema.Struct({
+  width: dimension,
+  height: dimension,
+  icons: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ body: Schema.String, width: dimension, height: dimension, left: dimension, top: dimension }),
+    ),
+  ),
 });

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Data, Effect, Schema } from "effect";
 
 import { CHATGPT_PLAN_DISABLED_MESSAGE, CHATGPT_PLAN_USAGE_ENABLED } from "./assistant.constants";
 
@@ -15,33 +15,46 @@ const requestedScope = `openid profile email offline_access resource.invoke ${re
 // the port may vary between attempts.
 export const defaultChatGPTSignInRedirect = "http://127.0.0.1:1456/auth/callback";
 
-const registrationSchema = z.object({ clientId: z.string(), email: z.string().optional() });
-const credentialSchema = registrationSchema.extend({
-  accessToken: z.string(),
-  refreshToken: z.string(),
-  expiresAt: z.number(),
-  scopes: z.array(z.string()),
+const registrationSchema = Schema.Struct({ clientId: Schema.String, email: Schema.optional(Schema.String) });
+const credentialSchema = Schema.Struct({
+  ...registrationSchema.fields,
+  accessToken: Schema.String,
+  refreshToken: Schema.String,
+  expiresAt: Schema.Finite,
+  scopes: Schema.mutable(Schema.Array(Schema.String)),
 });
-const pendingLoginSchema = z.object({
-  clientId: z.string(),
-  redirectUri: z.string(),
-  state: z.string(),
-  verifier: z.string(),
-  nonce: z.string(),
+const pendingLoginSchema = Schema.Struct({
+  clientId: Schema.String,
+  redirectUri: Schema.String,
+  state: Schema.String,
+  verifier: Schema.String,
+  nonce: Schema.String,
 });
-type Credential = z.infer<typeof credentialSchema>;
-type PendingLogin = z.infer<typeof pendingLoginSchema>;
-const tokenSchema = z.looseObject({
-  scope: z.unknown(),
-  id_token: z.unknown(),
-  access_token: z.unknown(),
-  refresh_token: z.unknown(),
-  expires_in: z.unknown(),
+type Credential = typeof credentialSchema.Type;
+type PendingLogin = typeof pendingLoginSchema.Type;
+const tokenSchema = Schema.Struct({
+  scope: Schema.optional(Schema.String),
+  id_token: Schema.optional(Schema.String),
+  access_token: Schema.String,
+  refresh_token: Schema.optional(Schema.String),
+  expires_in: Schema.Union([Schema.String, Schema.Finite]),
 });
+class ChatGPTError extends Data.TaggedError("ChatGPTError")<{ message: string; cause?: unknown }> {}
+function authFailure(cause: unknown) {
+  return cause instanceof ChatGPTError
+    ? cause
+    : new ChatGPTError({ message: cause instanceof Error ? cause.message : "ChatGPT sign-in failed.", cause });
+}
+function responseData<T>(response: Response, schema: Schema.Decoder<T>) {
+  return Effect.gen(function* () {
+    const data: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: authFailure });
+    return yield* Schema.decodeUnknownEffect(schema)(data).pipe(Effect.mapError(authFailure));
+  }).pipe(Effect.withSpan("chatgpt.readResponse"));
+}
 
 function assertChatGPTPlanUsageAvailable() {
   if (!CHATGPT_PLAN_USAGE_ENABLED) {
-    throw new Error(CHATGPT_PLAN_DISABLED_MESSAGE);
+    throw new ChatGPTError({ message: CHATGPT_PLAN_DISABLED_MESSAGE });
   }
 }
 
@@ -57,10 +70,10 @@ function randomValue(size = 32) {
   return encodeBase64Url(crypto.getRandomValues(new Uint8Array(size)));
 }
 
-function readJson<T>(key: string, schema: z.ZodType<T>): T | null {
+function readJson<T>(key: string, schema: Schema.Decoder<T>): T | null {
   try {
     const value = localStorage.getItem(key);
-    return value ? schema.parse(JSON.parse(value)) : null;
+    return value ? Schema.decodeUnknownSync(schema)(JSON.parse(value)) : null;
   } catch {
     return null;
   }
@@ -76,9 +89,9 @@ function readCredential() {
 
 function readPending() {
   try {
-    return pendingLoginSchema
-      .nullable()
-      .parse(JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null"));
+    return Schema.decodeUnknownSync(Schema.NullOr(pendingLoginSchema))(
+      JSON.parse(sessionStorage.getItem(`${credentialKey}-pending`) ?? "null"),
+    );
   } catch {
     return null;
   }
@@ -91,9 +104,9 @@ function emailFromIdToken(idToken: string) {
       return "";
     }
     const normalized = payload.replaceAll("-", "+").replaceAll("_", "/");
-    const json = z
-      .object({ email: z.unknown() })
-      .parse(JSON.parse(atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4))));
+    const json = Schema.decodeUnknownSync(Schema.Struct({ email: Schema.Unknown }))(
+      JSON.parse(atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4))),
+    );
     return typeof json.email === "string" ? json.email : "";
   } catch {
     return "";
@@ -106,30 +119,40 @@ function readRegistration() {
 
 function saveCredential(credential: Credential) {
   writeJson(credentialKey, credential);
-  const registration: z.infer<typeof registrationSchema> = { clientId: credential.clientId };
-  if (credential.email) {
-    registration.email = credential.email;
-  }
+  const registration = { clientId: credential.clientId, email: credential.email };
   writeJson(registrationKey, registration);
 }
 
-async function postToken(body: URLSearchParams) {
-  const response = await fetch(tokenEndpoint, {
-    method: "POST",
-    credentials: "omit",
-    headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`ChatGPT sign-in failed (${response.status}). ${detail.slice(0, 240)}`);
-  }
-  return tokenSchema.parse(await response.json());
+function postToken(body: URLSearchParams) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) =>
+        fetch(tokenEndpoint, {
+          signal,
+          method: "POST",
+          credentials: "omit",
+          headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+          body,
+        }),
+      catch: authFailure,
+    }).pipe(Effect.withSpan("chatgpt.exchangeToken"));
+    if (!response.ok) {
+      const detail = yield* Effect.tryPromise({ try: () => response.text(), catch: authFailure })
+        .pipe(Effect.withSpan("chatgpt.readError"))
+        .pipe(Effect.catch(() => Effect.succeed("")));
+      return yield* new ChatGPTError({
+        message: `ChatGPT sign-in failed (${response.status}). ${detail.slice(0, 240)}`,
+      });
+    }
+    return yield* responseData(response, tokenSchema);
+  })
+    .pipe(Effect.catchDefect((cause) => Effect.fail(authFailure(cause))))
+    .pipe(Effect.withSpan("chatgpt.postToken"));
 }
 
 function stringField(value: unknown, name: string) {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`OpenAI returned an invalid ${name}.`);
+    throw new ChatGPTError({ message: `OpenAI returned an invalid ${name}.` });
   }
   return value;
 }
@@ -137,7 +160,9 @@ function stringField(value: unknown, name: string) {
 function scopesFrom(value: unknown, fallback: Array<string> = []) {
   const scopes = typeof value === "string" ? value.trim().split(/\s+/).filter(Boolean) : fallback;
   if (!scopes.includes(requiredScope)) {
-    throw new Error("ChatGPT plan access was not granted. Please approve the requested permission and try again.");
+    throw new ChatGPTError({
+      message: "ChatGPT plan access was not granted. Please approve the requested permission and try again.",
+    });
   }
   return scopes;
 }
@@ -154,162 +179,187 @@ function registrationHostId() {
   }
   const uuid = crypto.randomUUID?.();
   if (!uuid) {
-    throw new Error("This browser can't create a secure ChatGPT sign-in. Use a secure connection and try again.");
+    throw new ChatGPTError({
+      message: "This browser can't create a secure ChatGPT sign-in. Use a secure connection and try again.",
+    });
   }
   const hostId = `urn:uuid:${uuid}`;
   try {
     localStorage.setItem(hostIdKey, hostId);
   } catch {
-    throw new Error("This browser can't save the ChatGPT sign-in identity. Check browser storage settings.");
+    throw new ChatGPTError({
+      message: "This browser can't save the ChatGPT sign-in identity. Check browser storage settings.",
+    });
   }
   return hostId;
 }
 
-export async function beginChatGPTSignIn(redirectUri = defaultChatGPTSignInRedirect) {
-  assertChatGPTPlanUsageAvailable();
-  if (!crypto.subtle || !globalThis.isSecureContext) {
-    throw new Error("Sign in with ChatGPT requires HTTPS or localhost.");
-  }
-  if (!/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/.test(redirectUri)) {
-    throw new Error(`ChatGPT sign-in needs a 127.0.0.1 callback, received ${redirectUri}.`);
-  }
-  const clientId = "dynamic_agent_client";
-  const verifier = randomValue(64);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const challenge = encodeBase64Url(new Uint8Array(digest));
-  const state = randomValue();
-  const nonce = randomValue();
-  const pending: PendingLogin = { clientId, redirectUri, state, verifier, nonce };
-  try {
-    sessionStorage.setItem(`${credentialKey}-pending`, JSON.stringify(pending));
-  } catch {
-    throw new Error("This browser can't save the temporary sign-in state. Check browser storage settings.");
-  }
+export function beginChatGPTSignIn(redirectUri = defaultChatGPTSignInRedirect) {
+  return Effect.gen(function* () {
+    assertChatGPTPlanUsageAvailable();
+    if (!crypto.subtle || !globalThis.isSecureContext) {
+      return yield* new ChatGPTError({ message: "Sign in with ChatGPT requires HTTPS or localhost." });
+    }
+    if (!/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/.test(redirectUri)) {
+      return yield* new ChatGPTError({
+        message: `ChatGPT sign-in needs a 127.0.0.1 callback, received ${redirectUri}.`,
+      });
+    }
+    const clientId = "dynamic_agent_client";
+    const verifier = randomValue(64);
+    const digest = yield* Effect.tryPromise({
+      try: () => crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+      catch: authFailure,
+    }).pipe(Effect.withSpan("chatgpt.challenge"));
+    const challenge = encodeBase64Url(new Uint8Array(digest));
+    const state = randomValue();
+    const nonce = randomValue();
+    const pending: PendingLogin = { clientId, redirectUri, state, verifier, nonce };
+    try {
+      sessionStorage.setItem(`${credentialKey}-pending`, JSON.stringify(pending));
+    } catch {
+      return yield* new ChatGPTError({
+        message: "This browser can't save the temporary sign-in state. Check browser storage settings.",
+      });
+    }
 
-  const params = new URLSearchParams({
-    client_id: clientId,
-    ext_agent_host_id: registrationHostId(),
-    response_type: "code",
-    redirect_uri: redirectUri,
-    resource,
-    scope: requestedScope,
-    state,
-    nonce,
-    code_challenge_method: "S256",
-    code_challenge: challenge,
-  });
-  params.set("agent_name_hint", "Archboard");
-  return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri };
+    const params = new URLSearchParams({
+      client_id: clientId,
+      ext_agent_host_id: registrationHostId(),
+      response_type: "code",
+      redirect_uri: redirectUri,
+      resource,
+      scope: requestedScope,
+      state,
+      nonce,
+      code_challenge_method: "S256",
+      code_challenge: challenge,
+    });
+    params.set("agent_name_hint", "Archboard");
+    return { authorizationUrl: `${authorizeEndpoint}?${params}`, redirectUri };
+  })
+    .pipe(Effect.catchDefect((cause) => Effect.fail(authFailure(cause))))
+    .pipe(Effect.withSpan("chatgpt.beginChatGPTSignIn"));
 }
 
-export async function completeChatGPTSignIn(callbackUrl: string) {
-  assertChatGPTPlanUsageAvailable();
-  const pending = readPending();
-  if (!pending) {
-    throw new Error("This sign-in attempt expired. Start again from Settings → Assistant.");
-  }
+export function completeChatGPTSignIn(callbackUrl: string) {
+  return Effect.gen(function* () {
+    assertChatGPTPlanUsageAvailable();
+    const pending = readPending();
+    if (!pending) {
+      return yield* new ChatGPTError({
+        message: "This sign-in attempt expired. Start again from Settings → Assistant.",
+      });
+    }
 
-  let callback: URL;
-  try {
-    callback = new URL(callbackUrl.trim());
-  } catch {
-    throw new Error("Paste the full redirect URL from the sign-in tab.");
-  }
-  const expected = new URL(pending.redirectUri);
-  if (callback.origin !== expected.origin || callback.pathname !== expected.pathname) {
-    throw new Error(`The sign-in redirect URL must begin with ${pending.redirectUri}`);
-  }
-  if (callback.searchParams.get("state") !== pending.state) {
-    throw new Error("The sign-in response didn't match this attempt. Start again.");
-  }
-  const oauthError = callback.searchParams.get("error");
-  if (oauthError) {
-    const description = callback.searchParams.get("error_description");
-    throw new Error(`ChatGPT sign-in was not completed: ${oauthError}${description ? ` — ${description}` : ""}`);
-  }
-  const code = callback.searchParams.get("code");
-  if (!code) {
-    throw new Error("The redirect URL is missing its authorization code.");
-  }
-  const returnedClientId = callback.searchParams.get("client_id");
-  const clientId = returnedClientId || pending.clientId;
-  if (pending.clientId === "dynamic_agent_client" && !returnedClientId) {
-    throw new Error("OpenAI didn't return the new app registration. Start sign-in again.");
-  }
+    let callback: URL;
+    try {
+      callback = new URL(callbackUrl.trim());
+    } catch {
+      return yield* new ChatGPTError({ message: "Paste the full redirect URL from the sign-in tab." });
+    }
+    const expected = new URL(pending.redirectUri);
+    if (callback.origin !== expected.origin || callback.pathname !== expected.pathname) {
+      return yield* new ChatGPTError({ message: `The sign-in redirect URL must begin with ${pending.redirectUri}` });
+    }
+    if (callback.searchParams.get("state") !== pending.state) {
+      return yield* new ChatGPTError({ message: "The sign-in response didn't match this attempt. Start again." });
+    }
+    const oauthError = callback.searchParams.get("error");
+    if (oauthError) {
+      const description = callback.searchParams.get("error_description");
+      return yield* new ChatGPTError({
+        message: `ChatGPT sign-in was not completed: ${oauthError}${description ? ` — ${description}` : ""}`,
+      });
+    }
+    const code = callback.searchParams.get("code");
+    if (!code) {
+      return yield* new ChatGPTError({ message: "The redirect URL is missing its authorization code." });
+    }
+    const returnedClientId = callback.searchParams.get("client_id");
+    const clientId = returnedClientId || pending.clientId;
+    if (pending.clientId === "dynamic_agent_client" && !returnedClientId) {
+      return yield* new ChatGPTError({
+        message: "OpenAI didn't return the new app registration. Start sign-in again.",
+      });
+    }
 
-  try {
-    const token = await postToken(
+    return yield* Effect.gen(function* () {
+      const token = yield* postToken(
+        new URLSearchParams({
+          grant_type: "authorization_code",
+          client_id: clientId,
+          code,
+          code_verifier: pending.verifier,
+          redirect_uri: pending.redirectUri,
+          resource,
+        }),
+      );
+      const scopes = scopesFrom(token.scope);
+      const idToken = stringField(token.id_token, "ID token");
+      const accessToken = stringField(token.access_token, "access token");
+      const refreshToken = stringField(token.refresh_token, "refresh token");
+      const expiresIn = Number(token.expires_in);
+      if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
+        return yield* new ChatGPTError({ message: "OpenAI returned an invalid token expiration." });
+      }
+      const previous = readRegistration();
+      const email = emailFromIdToken(idToken) || previous?.email;
+      const credential: Credential = {
+        accessToken,
+        refreshToken,
+        expiresAt: Date.now() + expiresIn * 1000 - 180_000,
+        clientId,
+        scopes,
+        email,
+      };
+      saveCredential(credential);
+      localStorage.setItem(authMethodKey, "chatgpt");
+      return { connected: true, email: email ?? "" };
+    }).pipe(Effect.ensuring(Effect.sync(() => sessionStorage.removeItem(`${credentialKey}-pending`))));
+  })
+    .pipe(Effect.catchDefect((cause) => Effect.fail(authFailure(cause))))
+    .pipe(Effect.withSpan("chatgpt.completeChatGPTSignIn"));
+}
+
+export function chatGPTAccessToken() {
+  return Effect.gen(function* () {
+    assertChatGPTPlanUsageAvailable();
+    const credential = readCredential();
+    if (!credential) {
+      return "";
+    }
+    if (credential.expiresAt > Date.now()) {
+      return credential.accessToken;
+    }
+
+    const token = yield* postToken(
       new URLSearchParams({
-        grant_type: "authorization_code",
-        client_id: clientId,
-        code,
-        code_verifier: pending.verifier,
-        redirect_uri: pending.redirectUri,
+        grant_type: "refresh_token",
+        client_id: credential.clientId,
+        refresh_token: credential.refreshToken,
         resource,
       }),
     );
-    const scopes = scopesFrom(token.scope);
-    const idToken = stringField(token.id_token, "ID token");
+    const scopes = scopesFrom(token.scope, credential.scopes);
     const accessToken = stringField(token.access_token, "access token");
-    const refreshToken = stringField(token.refresh_token, "refresh token");
+    const refreshToken = typeof token.refresh_token === "string" ? token.refresh_token : credential.refreshToken;
     const expiresIn = Number(token.expires_in);
     if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
-      throw new Error("OpenAI returned an invalid token expiration.");
+      return yield* new ChatGPTError({ message: "OpenAI returned an invalid token expiration." });
     }
-    const previous = readRegistration();
-    const email = emailFromIdToken(idToken) || previous?.email;
-    const credential: Credential = {
+    const refreshed = {
+      ...credential,
       accessToken,
       refreshToken,
-      expiresAt: Date.now() + expiresIn * 1000 - 180_000,
-      clientId,
       scopes,
+      expiresAt: Date.now() + expiresIn * 1000 - 180_000,
     };
-    if (email !== undefined) {
-      credential.email = email;
-    }
-    saveCredential(credential);
-    localStorage.setItem(authMethodKey, "chatgpt");
-    return { connected: true, email: email ?? "" };
-  } finally {
-    sessionStorage.removeItem(`${credentialKey}-pending`);
-  }
-}
-
-export async function chatGPTAccessToken() {
-  assertChatGPTPlanUsageAvailable();
-  const credential = readCredential();
-  if (!credential) {
-    return "";
-  }
-  if (credential.expiresAt > Date.now()) {
-    return credential.accessToken;
-  }
-
-  const token = await postToken(
-    new URLSearchParams({
-      grant_type: "refresh_token",
-      client_id: credential.clientId,
-      refresh_token: credential.refreshToken,
-      resource,
-    }),
-  );
-  const scopes = scopesFrom(token.scope, credential.scopes);
-  const accessToken = stringField(token.access_token, "access token");
-  const refreshToken = typeof token.refresh_token === "string" ? token.refresh_token : credential.refreshToken;
-  const expiresIn = Number(token.expires_in);
-  if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
-    throw new Error("OpenAI returned an invalid token expiration.");
-  }
-  const refreshed = {
-    ...credential,
-    accessToken,
-    refreshToken,
-    scopes,
-    expiresAt: Date.now() + expiresIn * 1000 - 180_000,
-  };
-  saveCredential(refreshed);
-  return accessToken;
+    saveCredential(refreshed);
+    return accessToken;
+  })
+    .pipe(Effect.catchDefect((cause) => Effect.fail(authFailure(cause))))
+    .pipe(Effect.withSpan("chatgpt.chatGPTAccessToken"));
 }
 
 export function chatGPTConnection() {
@@ -354,25 +404,37 @@ export function disconnectChatGPT() {
   }
 }
 
-export async function chatGPTModelIds() {
-  const token = await chatGPTAccessToken();
-  if (!token) {
-    throw new Error("Sign in with ChatGPT to see the models available to your account.");
-  }
-  const response = await fetch(`${resource}/models`, {
-    headers: { authorization: `Bearer ${token}` },
-    credentials: "omit",
-  });
-  if (!response.ok) {
-    throw new Error(`Couldn't load ChatGPT models (${response.status}).`);
-  }
-  const data = z
-    .object({ models: z.array(z.object({ slug: z.unknown(), visibility: z.unknown() })).optional() })
-    .parse(await response.json());
-  const accountModels = new Set(
-    (data.models ?? []).flatMap((model) =>
-      model.visibility === "list" && typeof model.slug === "string" ? [model.slug] : [],
-    ),
-  );
-  return accountModels;
+export function chatGPTModelIds() {
+  return Effect.gen(function* () {
+    const token = yield* chatGPTAccessToken();
+    if (!token) {
+      return yield* new ChatGPTError({ message: "Sign in with ChatGPT to see the models available to your account." });
+    }
+    const response = yield* Effect.tryPromise({
+      try: (signal) =>
+        fetch(`${resource}/models`, { signal, headers: { authorization: `Bearer ${token}` }, credentials: "omit" }),
+      catch: authFailure,
+    }).pipe(Effect.withSpan("chatgpt.fetchModels"));
+    if (!response.ok) {
+      return yield* new ChatGPTError({ message: `Couldn't load ChatGPT models (${response.status}).` });
+    }
+    const data = yield* responseData(
+      response,
+      Schema.Struct({
+        models: Schema.optional(
+          Schema.Array(
+            Schema.Struct({ slug: Schema.optional(Schema.String), visibility: Schema.optional(Schema.String) }),
+          ),
+        ),
+      }),
+    );
+    const accountModels = new Set(
+      (data.models ?? []).flatMap((model) =>
+        model.visibility === "list" && typeof model.slug === "string" ? [model.slug] : [],
+      ),
+    );
+    return accountModels;
+  })
+    .pipe(Effect.catchDefect((cause) => Effect.fail(authFailure(cause))))
+    .pipe(Effect.withSpan("chatgpt.chatGPTModelIds"));
 }

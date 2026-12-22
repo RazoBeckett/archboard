@@ -1,15 +1,15 @@
-import { z } from "zod";
+import { Schema, Option } from "effect";
 
 import { generatedDiagramSkill } from "../../lib/diagramContract";
 import { SKILL_DOWNLOADS } from "../skills/skills.constants";
 
-const selectionSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  source: z.enum(["system", "mine"]),
-  content: z.string().optional(),
+const selectionSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  source: Schema.Literals(["system", "mine"]),
+  content: Schema.optional(Schema.String),
 });
-export type ActiveAssistantSkill = z.infer<typeof selectionSchema>;
+export type ActiveAssistantSkill = typeof selectionSchema.Type;
 
 export const systemAssistantSkill = {
   id: `system:${SKILL_DOWNLOADS[0].version}`,
@@ -19,11 +19,11 @@ export const systemAssistantSkill = {
 };
 
 export function resolveAssistantSkill(value: unknown) {
-  const parsed = selectionSchema.safeParse(value);
-  if (!parsed.success || parsed.data.source === "system" || !parsed.data.content?.trim()) {
+  const parsed = Schema.decodeUnknownOption(selectionSchema)(value);
+  if (Option.isNone(parsed) || parsed.value.source === "system" || !parsed.value.content?.trim()) {
     return systemAssistantSkill;
   }
-  return parsed.data;
+  return parsed.value;
 }
 
 export function readActiveSkill(projectId: string) {

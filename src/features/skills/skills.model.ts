@@ -1,18 +1,18 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const skillVersionSchema = z.object({
-  id: z.string().min(1),
-  version: z.string().min(1).max(32),
-  name: z.string().min(1).max(100),
-  description: z.string().max(500),
-  content: z.string().min(1),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  publishedAt: z.number().nullable(),
-  publisherName: z.string().optional(),
+export const skillVersionSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  version: Schema.NonEmptyString.check(Schema.isMaxLength(32)),
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(100)),
+  description: Schema.String.check(Schema.isMaxLength(500)),
+  content: Schema.NonEmptyString,
+  createdAt: Schema.Finite,
+  updatedAt: Schema.Finite,
+  publishedAt: Schema.NullOr(Schema.Finite),
+  publisherName: Schema.optional(Schema.String),
 });
 
-export type SkillVersion = z.infer<typeof skillVersionSchema>;
+export type SkillVersion = typeof skillVersionSchema.Type;
 
 export type SkillDraft = {
   id: string | null;

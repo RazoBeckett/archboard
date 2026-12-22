@@ -53,7 +53,7 @@ export function ColorGradientPicker({
       <Segmented label="Color or gradient">
         <button
           type="button"
-          className={`[.color-gradient-picker>.segmented>&]:w-auto [.color-gradient-picker>.segmented>&]:min-w-0 [.color-gradient-picker>.segmented>&]:flex-1 [.color-gradient-picker>.segmented>&]:overflow-hidden [.color-gradient-picker>.segmented>&]:[padding-inline:0] [.color-gradient-picker>.segmented>&]:text-[9px]! [.color-gradient-picker>.segmented>&]:tracking-[-0.25px] [.color-gradient-picker>.segmented>&]:whitespace-nowrap color-gradient-choice${!isGradient ? " active" : ""}`}
+          className={`[.color-gradient-picker>.segmented>&]:w-auto [.color-gradient-picker>.segmented>&]:min-w-0 [.color-gradient-picker>.segmented>&]:flex-1 [.color-gradient-picker>.segmented>&]:overflow-hidden [.color-gradient-picker>.segmented>&]:[padding-inline:0] [.color-gradient-picker>.segmented>&]:text-ui-9! [.color-gradient-picker>.segmented>&]:tracking-[-0.25px] [.color-gradient-picker>.segmented>&]:whitespace-nowrap color-gradient-choice${!isGradient ? " active" : ""}`}
           aria-pressed={!isGradient}
           onClick={() => onChange(start, opacity)}
         >
@@ -61,7 +61,7 @@ export function ColorGradientPicker({
         </button>
         <button
           type="button"
-          className={`[.color-gradient-picker>.segmented>&]:w-auto [.color-gradient-picker>.segmented>&]:min-w-0 [.color-gradient-picker>.segmented>&]:flex-1 [.color-gradient-picker>.segmented>&]:overflow-hidden [.color-gradient-picker>.segmented>&]:[padding-inline:0] [.color-gradient-picker>.segmented>&]:text-[9px]! [.color-gradient-picker>.segmented>&]:tracking-[-0.25px] [.color-gradient-picker>.segmented>&]:whitespace-nowrap color-gradient-choice${isGradient ? " active" : ""}`}
+          className={`[.color-gradient-picker>.segmented>&]:w-auto [.color-gradient-picker>.segmented>&]:min-w-0 [.color-gradient-picker>.segmented>&]:flex-1 [.color-gradient-picker>.segmented>&]:overflow-hidden [.color-gradient-picker>.segmented>&]:[padding-inline:0] [.color-gradient-picker>.segmented>&]:text-ui-9! [.color-gradient-picker>.segmented>&]:tracking-[-0.25px] [.color-gradient-picker>.segmented>&]:whitespace-nowrap color-gradient-choice${isGradient ? " active" : ""}`}
           aria-pressed={isGradient}
           onClick={() => updateGradient(angleValue, start, endColor)}
         >
@@ -91,7 +91,7 @@ export function ColorGradientPicker({
               />
             </Field>
           </div>
-          <div className="grid min-w-0 grid-cols-[auto_minmax(30px,_1fr)_72px] items-center gap-2 [&>.ui-slider]:m-0 [&>.ui-slider]:w-full [&>.ui-slider]:min-w-0 [&>label]:text-[10px] [&>label]:text-(--text-secondary)">
+          <div className="grid min-w-0 grid-cols-[auto_minmax(30px,_1fr)_72px] items-center gap-2 [&>.ui-slider]:m-0 [&>.ui-slider]:w-full [&>.ui-slider]:min-w-0 [&>label]:text-ui-10 [&>label]:text-(--text-secondary)">
             <label htmlFor={angleControlId}>Angle</label>
             <Slider
               id={angleControlId}
@@ -101,7 +101,7 @@ export function ColorGradientPicker({
               value={gradient.angle}
               onChange={(event) => updateGradient(Number(event.target.value), gradient.start, gradient.end)}
             />
-            <div className="relative min-w-0 [&>span]:pointer-events-none [&>span]:absolute [&>span]:top-[50%] [&>span]:right-2 [&>span]:[transform:translateY(-50%)] [&>span]:text-[10px] [&>span]:text-(--text-secondary)">
+            <div className="relative min-w-0 [&>span]:pointer-events-none [&>span]:absolute [&>span]:top-[50%] [&>span]:right-2 [&>span]:[transform:translateY(-50%)] [&>span]:text-ui-10 [&>span]:text-(--text-secondary)">
               <Text
                 variant="suffix"
                 aria-label="Gradient angle"

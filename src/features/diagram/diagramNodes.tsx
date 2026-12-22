@@ -24,7 +24,7 @@ import {
   connectionPointsFor,
   IMAGE_UPLOAD_PLACEHOLDER_URL,
 } from "./editorModel";
-import { imageUploadFromFile, withUploadedImage } from "./imageUpload";
+import { readImageUpload, withUploadedImage } from "./imageUpload";
 import { ImageUploadArea } from "./ImageUploadArea";
 import { LabelShapeArtwork } from "./LabelShapeArtwork";
 import { DEFAULT_LABEL_APPEARANCE, labelSurfaceStyle, labelTextStyle } from "./labelShapes";
@@ -262,25 +262,25 @@ export const ShapeNode = memo(function ShapeNode({
     reactFlow.setNodes(nextNodes);
     setDiagram(nextNodes, edges);
   };
-  const uploadImageFile = async (file: File) => {
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setImageUploadError(result.error);
-      return;
-    }
-    const currentNodes = reactFlow.getNodes();
-    const currentNode = currentNodes.find((node) => node.id === id);
-    if (!currentNode || currentNode.data.kind !== "image") {
-      return;
-    }
-    const nextNodes = currentNodes.map((node) =>
-      node.id === id ? { ...node, data: withUploadedImage(node.data, result.image) } : node,
+  const uploadImageFile = (file: File) =>
+    readImageUpload(
+      file,
+      (image) => {
+        const currentNodes = reactFlow.getNodes();
+        const currentNode = currentNodes.find((node) => node.id === id);
+        if (!currentNode || currentNode.data.kind !== "image") {
+          return;
+        }
+        const nextNodes = currentNodes.map((node) =>
+          node.id === id ? { ...node, data: withUploadedImage(node.data, image) } : node,
+        );
+        setImageUploadError("");
+        useDiagram.getState().snapshot();
+        reactFlow.setNodes(nextNodes);
+        useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
+      },
+      setImageUploadError,
     );
-    setImageUploadError("");
-    useDiagram.getState().snapshot();
-    reactFlow.setNodes(nextNodes);
-    useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
-  };
   const handleImageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) {
       return;
@@ -498,7 +498,7 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "line" && (
         <div
-          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-[#1c8da5] [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-[#63bac8] dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0"
+          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-ui-teal-730 [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-ui-teal-640 dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0"
           style={{ transform: `rotate(${data.lineAngle ?? 0}deg)` }}
         >
           <span
@@ -530,7 +530,7 @@ export const ShapeNode = memo(function ShapeNode({
               <button
                 key={control}
                 type="button"
-                className={`[.line-face_&]:[pointer-events:auto] [.line-face_&]:absolute [.line-face_&]:top-[50%] [.line-face_&]:z-[4] [.line-face_&]:h-4.5 [.line-face_&]:w-4.5 [.line-face_&]:[transform:translate(-50%,_-50%)] [.line-face_&]:cursor-grab [.line-face_&]:touch-none [.line-face_&]:rounded-full [.line-face_&]:bg-white [.line-face_&]:p-0 [.line-face_&]:shadow-[0_1px_3px_rgba(27,_89,_103,_0.2)] [.line-face_&]:[border:2px_solid_#1c8da5] dark:[.line-face_&]:border-[#63bac8] dark:[.line-face_&]:bg-[#171d20] [.line-face_&:active]:cursor-grabbing line-point-control-${control} nodrag nopan`}
+                className={`[.line-face_&]:[pointer-events:auto] [.line-face_&]:absolute [.line-face_&]:top-[50%] [.line-face_&]:z-[4] [.line-face_&]:h-4.5 [.line-face_&]:w-4.5 [.line-face_&]:[transform:translate(-50%,_-50%)] [.line-face_&]:cursor-grab [.line-face_&]:touch-none [.line-face_&]:rounded-full [.line-face_&]:bg-white [.line-face_&]:p-0 [.line-face_&]:shadow-[0_1px_3px_rgba(27,_89,_103,_0.2)] [.line-face_&]:[border:2px_solid_var(--color-ui-teal-730)] dark:[.line-face_&]:border-ui-teal-640 dark:[.line-face_&]:bg-ui-slate-310 [.line-face_&:active]:cursor-grabbing line-point-control-${control} nodrag nopan`}
                 aria-label={`Move line ${control} point`}
                 onPointerDown={(event) => onLineControlPointerDown(event, control)}
                 onPointerMove={onLineControlPointerMove}
@@ -628,7 +628,7 @@ export const ShapeNode = memo(function ShapeNode({
               }}
             />
           ) : !imageEditable ? (
-            <span className="box-border grid h-full min-h-15 w-full place-items-center rounded-[max(8px,_var(--ui-radius))] p-3 text-center text-[13px] font-semibold text-[#648087] [background:rgb(237_247_248_/_70%)] [border:1px_dashed_#b5cdd1]">
+            <span className="box-border grid h-full min-h-15 w-full place-items-center rounded-[max(8px,_var(--ui-radius))] p-3 text-center text-ui-13 font-semibold text-[#648087] [background:rgb(237_247_248_/_70%)] [border:1px_dashed_#b5cdd1]">
               No Image is Uploaded
             </span>
           ) : (
@@ -636,7 +636,7 @@ export const ShapeNode = memo(function ShapeNode({
           )}
           {imageDragActive && imageUrl && (
             <div
-              className="pointer-events-none absolute inset-[5px] z-[2] grid [align-content:center] [justify-items:center] gap-2 rounded-[max(8px,_var(--ui-radius))] text-[12px] text-[#176b7d] [background:rgb(229_247_248_/_92%)] [border:2px_dashed_#3195a6]"
+              className="pointer-events-none absolute inset-[5px] z-[2] grid [align-content:center] [justify-items:center] gap-2 rounded-[max(8px,_var(--ui-radius))] text-ui-12 text-ui-teal-840 [background:rgb(229_247_248_/_92%)] [border:2px_dashed_var(--color-ui-teal-700)]"
               aria-hidden="true"
             >
               <ImagePlus size={24} />
@@ -645,7 +645,7 @@ export const ShapeNode = memo(function ShapeNode({
           )}
           {imageUploadError && imageUrl && (
             <span
-              className="absolute right-2 bottom-[7px] left-2 z-[3] rounded-[6px] p-[5px_7px] text-center text-[9px] leading-[1.35] text-[#8d3d3d] [background:rgb(255_246_246_/_96%)] [border:1px_solid_#edc5c5]"
+              className="absolute right-2 bottom-[7px] left-2 z-[3] rounded-[6px] p-[5px_7px] text-center text-ui-9 leading-[1.35] text-ui-rose-130 [background:rgb(255_246_246_/_96%)] [border:1px_solid_var(--color-ui-rose-60)]"
               role="alert"
             >
               {imageUploadError}
@@ -894,7 +894,7 @@ export const SmartEdge = memo(function SmartEdge({
         <EdgeLabelRenderer>
           <button
             type="button"
-            className="edge-label nodrag nopan [pointer-events:all] absolute z-[1001] box-border [display:inline-block] h-auto min-h-auto w-[max-content] max-w-[none] overflow-visible bg-white p-[3px_6px] text-center [overflow-wrap:normal] whitespace-pre-wrap text-[#42606b] [border:1px_solid_#c9d9dd] [font:10px_'Google_Sans',_monospace]"
+            className="edge-label nodrag nopan [pointer-events:all] absolute z-[1001] box-border [display:inline-block] h-auto min-h-auto w-[max-content] max-w-[none] overflow-visible bg-white p-[3px_6px] text-center [overflow-wrap:normal] whitespace-pre-wrap text-[#42606b] [border:1px_solid_var(--color-ui-teal-490)] [font:var(--text-ui-10)_'Google_Sans',_monospace]"
             data-edge-id={id}
             style={{
               ...labelSurfaceStyle(labelAppearance),

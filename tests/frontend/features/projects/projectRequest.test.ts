@@ -1,9 +1,19 @@
+import { Effect, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { z } from "zod";
 
-import { authenticatedProjectRequest } from "../../../../src/features/projects/projectRequest";
+import { projectRequest } from "../../../../src/features/projects/projectRequest";
 
-const responseSchema = z.object({ ok: z.literal(true) });
+function authenticatedProjectRequest<T>(
+  schema: Schema.Decoder<T>,
+  token: Parameters<typeof projectRequest>[1],
+  path: string,
+  options: RequestInit & { timeoutMs?: number } = {},
+) {
+  const { signal, timeoutMs, ...init } = options;
+  return Effect.runPromise(projectRequest(schema, token, path, init, timeoutMs), signal ? { signal } : undefined);
+}
+
+const responseSchema = Schema.Struct({ ok: Schema.Literal(true) });
 const getToken = async () => "test-token";
 
 afterEach(() => {

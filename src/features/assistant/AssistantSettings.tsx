@@ -1,6 +1,6 @@
+import { Data, Effect, Fiber, Schedule, Schema } from "effect";
 import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Checkbox } from "../../components/ui/Checkbox";
@@ -8,10 +8,11 @@ import { Eyebrow } from "../../components/ui/Eyebrow";
 import { Select } from "../../components/ui/Select";
 import { Text } from "../../components/ui/Text";
 import { useLatestValue } from "../../components/useLatestValue";
-import { isError, isRecord } from "../../lib/validation";
+import { isRecord } from "../../lib/validation";
 import type { AssistantProvider } from "../projects/projectStorage";
 import { ASSISTANT_OPERATIONS_ENABLED } from "./assistant.constants";
 import type { AssistantApiConfigurationSummary, AssistantApiFormat } from "./assistantAgent";
+import { ProviderField } from "./AssistantFields";
 import { loadAssistantModule } from "./assistantLoader";
 import { AssistantUnavailableNotice } from "./AssistantUnavailableNotice";
 
@@ -23,7 +24,7 @@ type AssistantSettingsProps = {
   activeModel?: string;
   onChange?: (selection: Selection) => void;
   onDone?: () => void;
-  onForget?: () => void | Promise<void>;
+  onForget?: () => Effect.Effect<void>;
   notice?: string;
   spend?: () => Promise<number | null>;
   error?: string;
@@ -69,47 +70,57 @@ function isLocalHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
 }
 
-async function callbackHelperAt(url: string) {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 900);
-  try {
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) {
-      return "";
-    }
-    const data = z.object({ available: z.unknown(), redirectUri: z.unknown() }).parse(await response.json());
-    if (data.available !== true || typeof data.redirectUri !== "string") {
-      return "";
-    }
-    const redirect = new URL(data.redirectUri);
-    if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") {
-      return "";
-    }
-    return data.redirectUri;
-  } catch {
-    return "";
-  } finally {
-    window.clearTimeout(timeout);
-  }
+class SettingsError extends Data.TaggedError("SettingsError")<{ message: string; cause: unknown }> {}
+function settingsFailure(cause: unknown) {
+  return new SettingsError({
+    message: cause instanceof Error ? cause.message : "Assistant settings could not be loaded.",
+    cause,
+  });
 }
+const loadModule = Effect.tryPromise({ try: loadAssistantModule, catch: settingsFailure }).pipe(
+  Effect.withSpan("assistant.loadModule"),
+);
 
-async function discoverChatGPTCallbackHelper() {
-  const sameOrigin = await callbackHelperAt(chatGPTCallbackStatusPath);
-  if (sameOrigin) {
+function callbackData<T>(url: string, schema: Schema.Decoder<T>) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) => fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal }),
+      catch: settingsFailure,
+    }).pipe(Effect.withSpan("assistant.fetchCallback"));
+    if (!response.ok) {
+      return null;
+    }
+    const data: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: settingsFailure }).pipe(
+      Effect.withSpan("assistant.readCallback"),
+    );
+    return yield* Schema.decodeUnknownEffect(schema)(data);
+  })
+    .pipe(Effect.withSpan("assistant.callback"))
+    .pipe(Effect.timeout(900))
+    .pipe(Effect.catch(() => Effect.succeed(null)));
+}
+const helperSchema = Schema.Struct({ available: Schema.Literal(true), redirectUri: Schema.String });
+function callbackHelperAt(url: string) {
+  return Effect.gen(function* () {
+    const data = yield* callbackData(url, helperSchema);
+    const redirect = data && URL.parse(data.redirectUri);
+    return redirect?.hostname === "127.0.0.1" && redirect.pathname === "/auth/callback"
+      ? (data?.redirectUri ?? "")
+      : "";
+  }).pipe(Effect.withSpan("assistant.checkHelper"));
+}
+const discoverCallback = Effect.gen(function* () {
+  const sameOrigin = yield* callbackHelperAt(chatGPTCallbackStatusPath);
+  if (sameOrigin || !isLocalHost(window.location.hostname)) {
     return sameOrigin;
   }
-  if (!isLocalHost(window.location.hostname)) {
-    return "";
-  }
-  const candidates = await Promise.all(
-    chatGPTCallbackPorts.map((port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)),
+  const candidates = yield* Effect.forEach(
+    chatGPTCallbackPorts,
+    (port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`),
+    { concurrency: "unbounded" },
   );
   return candidates.find(Boolean) ?? "";
-}
+}).pipe(Effect.withSpan("assistant.discoverCallback"));
 
 export function AssistantSettings(props: AssistantSettingsProps) {
   const { className = "" } = props;
@@ -119,7 +130,7 @@ export function AssistantSettings(props: AssistantSettingsProps) {
 
   return (
     <section
-      className={`assistant-settings flex [min-height:0] flex-1 flex-col dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_.assistant-chatgpt-connect]:border-[#176b7d] [&_.assistant-chatgpt-connect]:bg-[#176b7d] [&_.assistant-chatgpt-connect]:text-white [&_input]:min-h-10 [&_input]:w-full [&_input]:rounded-(--ui-radius) [&_input]:bg-(--surface-control) [&_input]:p-[7px_9px] [&_input]:text-[12px] [&_input]:text-(--control-text) [&_input]:[border:1px_solid_var(--control-border)] [&_input]:[font:inherit] [&_input:focus]:border-[#176b7d] [&_input:focus]:[outline:2px_solid_#9cd4dd] [&_input:focus]:[outline-offset:1px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[11px] [&_label]:font-bold [&_label]:text-[#536a73] [&_p]:m-0 [&_p]:text-[10px] [&_p]:leading-[1.5] [&_p]:text-[#687d85] [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-(--ui-radius) [&_select]:bg-(--surface-control) [&_select]:p-[7px_9px] [&_select]:text-[12px] [&_select]:text-(--control-text) [&_select]:[border:1px_solid_var(--control-border)] [&_select]:[font:inherit] [&_select:focus]:border-[#176b7d] [&_select:focus]:[outline:2px_solid_#9cd4dd] [&_select:focus]:[outline-offset:1px] [background:#f7fafb]${className ? ` ${className}` : ""}`}
+      className={`assistant-settings flex [min-height:0] flex-1 flex-col dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_.assistant-chatgpt-connect]:border-ui-teal-840 [&_.assistant-chatgpt-connect]:bg-ui-teal-840 [&_.assistant-chatgpt-connect]:text-white [&_input]:min-h-10 [&_input]:w-full [&_input]:rounded-(--ui-radius) [&_input]:bg-(--surface-control) [&_input]:p-[7px_9px] [&_input]:text-ui-12 [&_input]:text-(--control-text) [&_input]:[border:1px_solid_var(--control-border)] [&_input]:[font:inherit] [&_input:focus]:border-ui-teal-840 [&_input:focus]:[outline:2px_solid_var(--color-ui-teal-560)] [&_input:focus]:[outline-offset:1px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-ui-11 [&_label]:font-bold [&_label]:text-ui-slate-260 [&_p]:m-0 [&_p]:text-ui-10 [&_p]:leading-[1.5] [&_p]:text-ui-slate-200 [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-(--ui-radius) [&_select]:bg-(--surface-control) [&_select]:p-[7px_9px] [&_select]:text-ui-12 [&_select]:text-(--control-text) [&_select]:[border:1px_solid_var(--control-border)] [&_select]:[font:inherit] [&_select:focus]:border-ui-teal-840 [&_select:focus]:[outline:2px_solid_var(--color-ui-teal-560)] [&_select:focus]:[outline-offset:1px] [background:var(--color-ui-blue-20)]${className ? ` ${className}` : ""}`}
       aria-label="Assistant settings"
     >
       <div className="flex-1 [overflow-y:auto] [padding:14px_14px_18px] max-[700px]:[padding:12px_10px_18px] [.profile-assistant-settings_&]:grid [.profile-assistant-settings_&]:flex-none [.profile-assistant-settings_&]:gap-4 [.profile-assistant-settings_&]:overflow-visible [.profile-assistant-settings_&]:p-[clamp(20px,_3vw,_30px)] [.settings-page_.profile-assistant-settings_&]:p-0">
@@ -174,101 +185,97 @@ function AssistantSettingsContent({
   useLatestValue(modelByProviderRef, modelByProvider);
   const helperRedirectRef = useRef("");
   useLatestValue(helperRedirectRef, helperRedirect);
-  const applySignInRef = useRef<(url: string) => void>(() => {});
+
   const applyCallbackRef = useRef<(url: string) => void>(() => {});
   const pendingStateRef = useRef("");
   const handledCallbackRef = useRef("");
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const module = await loadAssistantModule();
-        if (cancelled) {
-          return;
-        }
-        moduleRef.current = module;
-        const lists = emptyModels();
-        const defaults: Record<string, string> = {};
-        for (const provider of providers) {
-          lists[provider] = module.availableAssistantModels(provider);
-          const stored = module.savedAssistantModel(provider);
-          defaults[provider] = lists[provider]?.includes(stored) ? stored : module.assistantDefaultModel(provider);
-        }
-        const savedApiConfigurations = module.savedAssistantApiConfigurations();
-        for (const configuration of savedApiConfigurations) {
-          lists[configuration.id] = module.availableAssistantModels(configuration.id);
-          defaults[configuration.id] = configuration.modelId;
-        }
-        const connection = module.chatGPTConnection();
-        const method = module.openAIAuthMethod();
-        let openAIModels = lists.openai ?? [];
-        let accountError = "";
-        if (connection.connected && method === "chatgpt") {
-          try {
-            const accountModels = await module.availableChatGPTAssistantModels();
-            const [firstModel] = accountModels;
-            if (firstModel !== undefined) {
-              openAIModels = accountModels;
-              if (!accountModels.includes(defaults.openai ?? "")) {
-                defaults.openai = firstModel;
-              }
-            } else {
-              accountError =
-                "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
+    const load = Effect.gen(function* () {
+      const module = yield* loadModule;
+      moduleRef.current = module;
+      const lists = emptyModels();
+      const defaults: Record<string, string> = {};
+      for (const provider of providers) {
+        lists[provider] = module.availableAssistantModels(provider);
+        const stored = module.savedAssistantModel(provider);
+        defaults[provider] = lists[provider]?.includes(stored) ? stored : module.assistantDefaultModel(provider);
+      }
+      const savedApiConfigurations = module.savedAssistantApiConfigurations();
+      for (const configuration of savedApiConfigurations) {
+        lists[configuration.id] = module.availableAssistantModels(configuration.id);
+        defaults[configuration.id] = configuration.modelId;
+      }
+      const connection = module.chatGPTConnection();
+      const method = module.openAIAuthMethod();
+      let openAIModels = lists.openai ?? [];
+      let accountError = "";
+      if (connection.connected && method === "chatgpt") {
+        const result = yield* Effect.result(module.availableChatGPTAssistantModels());
+        if (result._tag === "Success") {
+          const accountModels = result.success;
+          const [firstModel] = accountModels;
+          if (firstModel !== undefined) {
+            openAIModels = accountModels;
+            if (!accountModels.includes(defaults.openai ?? "")) {
+              defaults.openai = firstModel;
             }
-          } catch (error_) {
-            accountError = isError(error_) ? error_.message : "Couldn't load the models for this ChatGPT account.";
+          } else {
+            accountError =
+              "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
           }
-        }
-        if (cancelled) {
-          return;
-        }
-        const nextModels: ModelsByProvider = { ...lists, openai: openAIModels };
-        setModels(nextModels);
-        setModelByProvider(defaults);
-        setApiConfigurations(savedApiConfigurations);
-        setChatGPTConnected(connection.connected);
-        setChatGPTEmail(connection.email);
-        setAuthMethod(method);
-        if (accountError) {
-          setError(accountError);
-        }
-        const current = selectionRef.current;
-        const preferredCandidate = activeProviderRef.current ?? module.savedAssistantProvider();
-        const preferredProvider =
-          isSelectableProvider(preferredCandidate) && Object.hasOwn(nextModels, preferredCandidate)
-            ? preferredCandidate
-            : "openai";
-        const preferredModel =
-          current.provider === preferredProvider && current.model
-            ? current.model
-            : module.savedAssistantModel(preferredProvider);
-        const valid = nextModels[preferredProvider] ?? [];
-        setSelectedProvider(preferredProvider);
-        setSelectedModel(
-          valid.includes(preferredModel)
-            ? preferredModel
-            : (defaults[preferredProvider] ?? module.assistantDefaultModel(preferredProvider)),
-        );
-        if (spendRef.current) {
-          const total = await spendRef.current();
-          if (!cancelled) {
-            setSpendValue(total);
-          }
-        }
-      } catch (error_) {
-        if (!cancelled) {
-          setError(isError(error_) ? error_.message : "Assistant settings could not be loaded.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
+        } else {
+          accountError = result.failure.message;
         }
       }
-    })();
+      const nextModels: ModelsByProvider = { ...lists, openai: openAIModels };
+      setModels(nextModels);
+      setModelByProvider(defaults);
+      setApiConfigurations(savedApiConfigurations);
+      setChatGPTConnected(connection.connected);
+      setChatGPTEmail(connection.email);
+      setAuthMethod(method);
+      if (accountError) {
+        setError(accountError);
+      }
+      const current = selectionRef.current;
+      const preferredCandidate = activeProviderRef.current ?? module.savedAssistantProvider();
+      const preferredProvider =
+        isSelectableProvider(preferredCandidate) && Object.hasOwn(nextModels, preferredCandidate)
+          ? preferredCandidate
+          : "openai";
+      const preferredModel =
+        current.provider === preferredProvider && current.model
+          ? current.model
+          : module.savedAssistantModel(preferredProvider);
+      const valid = nextModels[preferredProvider] ?? [];
+      setSelectedProvider(preferredProvider);
+      setSelectedModel(
+        valid.includes(preferredModel)
+          ? preferredModel
+          : (defaults[preferredProvider] ?? module.assistantDefaultModel(preferredProvider)),
+      );
+      const spend = spendRef.current;
+      if (spend) {
+        const total = yield* Effect.tryPromise({ try: spend, catch: settingsFailure }).pipe(
+          Effect.withSpan("assistant.spend"),
+        );
+        setSpendValue(total);
+      }
+    }).pipe(Effect.withSpan("assistant.settings"));
+    const loading = Effect.runFork(
+      load.pipe(
+        Effect.match({
+          onFailure: (failure) => {
+            setError(failure.message);
+            setLoading(false);
+          },
+          onSuccess: () => setLoading(false),
+        }),
+      ),
+    );
     return () => {
-      cancelled = true;
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, []);
 
@@ -403,62 +410,37 @@ function AssistantSettingsContent({
   };
 
   useEffect(() => {
-    let cancelled = false;
-    const discover = async () => {
-      const redirect = await discoverChatGPTCallbackHelper();
-      if (cancelled) {
-        return;
-      }
+    const discovery = Effect.gen(function* () {
+      const redirect = yield* discoverCallback;
       setCallbackServerChecked(true);
       if (redirect) {
         setHelperRedirect(redirect);
       }
-    };
-    void discover();
-    const timer = window.setInterval(() => {
-      if (!helperRedirectRef.current) {
-        void discover();
-      }
-    }, 1200);
+      return redirect;
+    });
+    const checking = Effect.runFork(
+      discovery.pipe(Effect.repeat({ schedule: Schedule.spaced(1200), while: (redirect) => !redirect })),
+    );
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      Effect.runFork(Fiber.interrupt(checking));
     };
   }, []);
 
-  // The identity provider may sever window.opener, so the same tab that the
-  // sign-in window posts to is also polled through the local listener.
+  // The identity provider can sever window.opener, so also check the local listener.
   useEffect(() => {
     if (!helperRedirect) {
       return;
     }
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const response = await fetch("/__archboard/chatgpt-callback", {
-          headers: { accept: "application/json" },
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          return;
-        }
-        const data = z.object({ callback: z.unknown() }).parse(await response.json());
-        const callback = isRecord(data.callback) ? data.callback : null;
-        if (cancelled || !callback || typeof callback.url !== "string") {
-          return;
-        }
-        applyCallbackRef.current(callback.url);
-      } catch {
-        /* transient polling failures are retried on the next tick */
+    const callbackSchema = Schema.Struct({ callback: Schema.Struct({ url: Schema.String }) });
+    const tick = Effect.gen(function* () {
+      const data = yield* callbackData("/__archboard/chatgpt-callback", callbackSchema);
+      if (data) {
+        applyCallbackRef.current(data.callback.url);
       }
-    };
-    const timer = window.setInterval(() => {
-      void tick();
-    }, 900);
-    void tick();
+    });
+    const polling = Effect.runFork(tick.pipe(Effect.repeat(Schedule.spaced(900))));
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      Effect.runFork(Fiber.interrupt(polling));
     };
   }, [helperRedirect]);
 
@@ -498,7 +480,7 @@ function AssistantSettingsContent({
     return () => window.clearTimeout(timer);
   }, [waitingForBrowser]);
 
-  const applySignIn = async (redirectUrl: string) => {
+  const applySignIn = (redirectUrl: string) => {
     if (!pendingStateRef.current) {
       return;
     }
@@ -516,10 +498,10 @@ function AssistantSettingsContent({
     setError("");
     setFlowNotice("Finishing sign-in…");
     setWaitingForBrowser(false);
-    try {
-      const module = moduleRef.current ?? (await loadAssistantModule());
+    const flow = Effect.gen(function* () {
+      const module = moduleRef.current ?? (yield* loadModule);
       moduleRef.current = module;
-      const result = await module.completeChatGPTSignIn(redirectUrl);
+      const result = yield* module.completeChatGPTSignIn(redirectUrl);
       popupRef.current?.close();
       popupRef.current = null;
       setChatGPTConnected(true);
@@ -530,7 +512,7 @@ function AssistantSettingsContent({
       setAuthUrl("");
       setRedirectUri("");
       setCallbackUrl("");
-      const accountModels = await module.availableChatGPTAssistantModels();
+      const accountModels = yield* module.availableChatGPTAssistantModels();
       const [firstModel] = accountModels;
       if (firstModel === undefined) {
         setModels((current) => ({ ...current, openai: [] }));
@@ -544,33 +526,37 @@ function AssistantSettingsContent({
       setModels((current) => ({ ...current, openai: accountModels }));
       setModelByProvider((current) => ({ ...current, openai: selected }));
       notify({ provider: "openai", model: selected });
-    } catch (error_) {
-      setFlowNotice("");
-      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't be completed.");
-    } finally {
-      setFlowBusy(false);
-    }
+    });
+    runSignIn(flow);
   };
-  useLatestValue(applySignInRef, (url) => {
-    void applySignIn(url);
-  });
+  function runSignIn<E extends Error>(flow: Effect.Effect<void, E>) {
+    const handled = flow.pipe(
+      Effect.catch((error_) =>
+        Effect.sync(() => {
+          setFlowNotice("");
+          setError(error_.message);
+        }),
+      ),
+    );
+    Effect.runFork(handled.pipe(Effect.ensuring(Effect.sync(() => setFlowBusy(false)))));
+  }
   useLatestValue(applyCallbackRef, (url) => {
     void applySignIn(url);
   });
 
-  const prepareChatGPTSignIn = async () => {
+  const prepareChatGPTSignIn = () => {
     setFlowBusy(true);
     setError("");
     setFlowNotice("");
-    try {
-      const module = moduleRef.current ?? (await loadAssistantModule());
+    const flow = Effect.gen(function* () {
+      const module = moduleRef.current ?? (yield* loadModule);
       moduleRef.current = module;
-      const discoveredRedirect = helperRedirectRef.current || (await discoverChatGPTCallbackHelper());
+      const discoveredRedirect = helperRedirectRef.current || (yield* discoverCallback);
       if (discoveredRedirect && !helperRedirectRef.current) {
         setHelperRedirect(discoveredRedirect);
       }
       const redirect = discoveredRedirect || module.defaultChatGPTSignInRedirect;
-      const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
+      const { authorizationUrl, redirectUri: nextRedirectUri } = yield* module.beginChatGPTSignIn(redirect);
       pendingStateRef.current = new URL(authorizationUrl).searchParams.get("state") ?? "";
       handledCallbackRef.current = "";
       setAuthUrl(authorizationUrl);
@@ -586,25 +572,31 @@ function AssistantSettingsContent({
           setFlowNotice("Your browser blocked the sign-in window. Use the link below.");
         }
       }
-    } catch (error_) {
-      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't start.");
-    } finally {
-      setFlowBusy(false);
-    }
+    });
+    runSignIn(flow);
   };
 
-  const pasteCallbackUrl = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
+  const pasteCallbackUrl = () => {
+    const paste = Effect.gen(function* () {
+      const text = yield* Effect.tryPromise({ try: () => navigator.clipboard.readText(), catch: settingsFailure }).pipe(
+        Effect.withSpan("assistant.pasteCallback"),
+      );
       if (!text.trim()) {
         setError("The clipboard is empty. Copy the full redirect URL from the sign-in tab first.");
         return;
       }
       setCallbackUrl(text.trim());
       setError("");
-    } catch {
-      setError("This browser blocked clipboard access. Paste the URL into the field with Ctrl+V (⌘V on Mac).");
-    }
+    });
+    Effect.runFork(
+      paste.pipe(
+        Effect.catch(() =>
+          Effect.sync(() =>
+            setError("This browser blocked clipboard access. Paste the URL into the field with Ctrl+V (⌘V on Mac)."),
+          ),
+        ),
+      ),
+    );
   };
 
   const finishChatGPTSignIn = () => {
@@ -635,30 +627,24 @@ function AssistantSettingsContent({
     }
   };
 
-  const forgetHistory = async () => {
+  const forgetHistory = () => {
     if (!onForget || forgetBusy) {
       return;
     }
     setForgetBusy(true);
     setError("");
-    try {
-      await onForget();
-    } catch (error_) {
-      setError(isError(error_) ? error_.message : "Assistant history could not be deleted.");
-    } finally {
-      setForgetBusy(false);
-    }
+    Effect.runFork(onForget().pipe(Effect.ensuring(Effect.sync(() => setForgetBusy(false)))));
   };
 
   const message = error || externalError || "";
   const usingChatGPT = selectedProvider === "openai" && authMethod === "chatgpt";
   return (
     <section
-      className={`assistant-settings flex [min-height:0] flex-1 flex-col dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_.assistant-chatgpt-connect]:border-[#176b7d] [&_.assistant-chatgpt-connect]:bg-[#176b7d] [&_.assistant-chatgpt-connect]:text-white [&_input]:min-h-10 [&_input]:w-full [&_input]:rounded-(--ui-radius) [&_input]:bg-(--surface-control) [&_input]:p-[7px_9px] [&_input]:text-[12px] [&_input]:text-(--control-text) [&_input]:[border:1px_solid_var(--control-border)] [&_input]:[font:inherit] [&_input:focus]:border-[#176b7d] [&_input:focus]:[outline:2px_solid_#9cd4dd] [&_input:focus]:[outline-offset:1px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-[11px] [&_label]:font-bold [&_label]:text-[#536a73] [&_p]:m-0 [&_p]:text-[10px] [&_p]:leading-[1.5] [&_p]:text-[#687d85] [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-(--ui-radius) [&_select]:bg-(--surface-control) [&_select]:p-[7px_9px] [&_select]:text-[12px] [&_select]:text-(--control-text) [&_select]:[border:1px_solid_var(--control-border)] [&_select]:[font:inherit] [&_select:focus]:border-[#176b7d] [&_select:focus]:[outline:2px_solid_#9cd4dd] [&_select:focus]:[outline-offset:1px] [background:#f7fafb]${className ? ` ${className}` : ""}`}
+      className={`assistant-settings flex [min-height:0] flex-1 flex-col dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_.assistant-chatgpt-connect]:border-ui-teal-840 [&_.assistant-chatgpt-connect]:bg-ui-teal-840 [&_.assistant-chatgpt-connect]:text-white [&_input]:min-h-10 [&_input]:w-full [&_input]:rounded-(--ui-radius) [&_input]:bg-(--surface-control) [&_input]:p-[7px_9px] [&_input]:text-ui-12 [&_input]:text-(--control-text) [&_input]:[border:1px_solid_var(--control-border)] [&_input]:[font:inherit] [&_input:focus]:border-ui-teal-840 [&_input:focus]:[outline:2px_solid_var(--color-ui-teal-560)] [&_input:focus]:[outline-offset:1px] [&_label]:grid [&_label]:gap-1.5 [&_label]:text-ui-11 [&_label]:font-bold [&_label]:text-ui-slate-260 [&_p]:m-0 [&_p]:text-ui-10 [&_p]:leading-[1.5] [&_p]:text-ui-slate-200 [&_select]:min-h-10 [&_select]:w-full [&_select]:rounded-(--ui-radius) [&_select]:bg-(--surface-control) [&_select]:p-[7px_9px] [&_select]:text-ui-12 [&_select]:text-(--control-text) [&_select]:[border:1px_solid_var(--control-border)] [&_select]:[font:inherit] [&_select:focus]:border-ui-teal-840 [&_select:focus]:[outline:2px_solid_var(--color-ui-teal-560)] [&_select:focus]:[outline-offset:1px] [background:var(--color-ui-blue-20)]${className ? ` ${className}` : ""}`}
       aria-label="Assistant settings"
     >
       {onDone && (
-        <div className="assistant-settings-heading flex [min-height:58px] items-center justify-between [padding:10px_16px] [border-bottom:1px_solid_#e6edef] [&_strong]:text-[14px] [&_strong]:text-[#294650] [&>div]:grid [&>div]:gap-[3px]">
+        <div className="assistant-settings-heading flex [min-height:58px] items-center justify-between [padding:10px_16px] [border-bottom:1px_solid_var(--color-ui-teal-200)] [&_strong]:text-ui-14 [&_strong]:text-ui-blue-160 [&>div]:grid [&>div]:gap-ui-3">
           <div>
             <Eyebrow>Preferences</Eyebrow>
             <strong>Assistant settings</strong>
@@ -670,16 +656,16 @@ function AssistantSettingsContent({
       )}
       <div className="flex-1 [overflow-y:auto] [padding:14px_14px_18px] max-[700px]:[padding:12px_10px_18px] [.profile-assistant-settings_&]:grid [.profile-assistant-settings_&]:flex-none [.profile-assistant-settings_&]:gap-4 [.profile-assistant-settings_&]:overflow-visible [.profile-assistant-settings_&]:p-[clamp(20px,_3vw,_30px)] [.settings-page_.profile-assistant-settings_&]:p-0">
         <section className="assistant-provider-section mb-4 grid gap-2.5 dark:border-(--border-subtle) [.profile-assistant-settings_&]:mb-0 [.profile-assistant-settings_&]:grid-cols-[minmax(0,_1fr)] [.profile-assistant-settings_&]:gap-3.5 max-[900px]:[.profile-assistant-settings_&]:grid-cols-[1fr]">
-          <div className="mb-0.5 flex items-center justify-between [font-size:12px] [color:#294650] max-[700px]:items-start max-[700px]:gap-2 [&_span]:text-[10px] [&_span]:font-medium [&_span]:text-[#71858c] [&>div]:grid [&>div]:gap-[3px] max-[700px]:[&>span]:text-right [.assistant-settings_&>span]:text-[#526b73] dark:[.profile-assistant-settings_&]:text-(--text-primary) dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) [.profile-assistant-settings_&>div>span]:text-[#526b73] [.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:1_/_-1] max-[900px]:[.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:auto]">
+          <div className="mb-0.5 flex items-center justify-between text-ui-12 text-ui-blue-160 max-[700px]:items-start max-[700px]:gap-2 [&_span]:text-ui-10 [&_span]:font-medium [&_span]:text-ui-slate-170 [&>div]:grid [&>div]:gap-ui-3 max-[700px]:[&>span]:text-right [.assistant-settings_&>span]:text-ui-slate-270 dark:[.profile-assistant-settings_&]:text-(--text-primary) dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) [.profile-assistant-settings_&>div>span]:text-ui-slate-270 [.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:1_/_-1] max-[900px]:[.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:auto]">
             <div>
               <strong>Provider configurations</strong>
               <span>{loading ? "Loading…" : "Choose a built-in provider and model"}</span>
             </div>
             <div className="grid [justify-items:end] gap-1.5 max-[700px]:[justify-items:start]">
-              <span className="inline-flex min-h-6.5 items-center rounded-full bg-(--surface-control) p-[4px_9px] tracking-[0] text-(--text-secondary) [text-transform:none] [border:1px_solid_var(--border-subtle)] [font:10px_'Google_Sans',_monospace]">
+              <span className="inline-flex min-h-6.5 items-center rounded-full bg-(--surface-control) p-[4px_9px] tracking-[0] text-(--text-secondary) [text-transform:none] [border:1px_solid_var(--border-subtle)] [font:var(--text-ui-10)_'Google_Sans',_monospace]">
                 {providers.length + apiConfigurations.length} configurations
               </span>
-              <span className="text-[10px] [font-weight:650] text-(--text-secondary)">
+              <span className="text-ui-10 [font-weight:650] text-(--text-secondary)">
                 Active:{" "}
                 {apiConfigurations.find((item) => item.id === selectedProvider)?.name ??
                   (selectedProvider === "openai" ? "OpenAI" : "Custom API")}
@@ -692,25 +678,25 @@ function AssistantSettingsContent({
             const hasChatGPT = chatGPTConnected;
             return (
               <div
-                className={`grid gap-3 [border-radius:var(--ui-radius)] p-3.5 [box-shadow:0_2px_8px_rgb(27_62_72_/_3%)] [background:#fff] [border:1px_solid_#e1e9eb] max-[700px]:p-3 dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.active]:border-[#8dc4cd] [&.active]:shadow-[0_0_0_1px_rgb(23_107_125_/_8%)] [&.active]:[background:linear-gradient(180deg,_#fff,_#fbfefe)] [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:min-w-0 [.profile-assistant-settings_&]:grid-cols-[minmax(0,_1fr)] [.profile-assistant-settings_&]:gap-3.5 [.profile-assistant-settings_&]:p-3.5 max-[700px]:[.profile-assistant-settings_&]:grid-cols-[minmax(0,_1fr)] dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle) dark:[.settings-page_.profile-assistant-settings_&]:bg-(--surface-control) dark:[.settings-page_.profile-assistant-settings_&]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&]:[box-shadow:none] dark:[.settings-page_.profile-assistant-settings_&_:is(label,_strong,_.assistant-chatgpt-heading>div)]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&.active]:border-(--control-border-hover) dark:[.settings-page_.profile-assistant-settings_&.active]:[background:linear-gradient(180deg,_var(--surface-control),_var(--surface-panel))] ${active ? "active" : ""}`}
+                className={`grid gap-3 [border-radius:var(--ui-radius)] p-3.5 [box-shadow:0_2px_8px_rgb(27_62_72_/_3%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-260)] max-[700px]:p-3 dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.active]:border-ui-teal-580 [&.active]:shadow-[0_0_0_1px_rgb(23_107_125_/_8%)] [&.active]:[background:linear-gradient(180deg,_#fff,_#fbfefe)] [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:min-w-0 [.profile-assistant-settings_&]:grid-cols-[minmax(0,_1fr)] [.profile-assistant-settings_&]:gap-3.5 [.profile-assistant-settings_&]:p-3.5 max-[700px]:[.profile-assistant-settings_&]:grid-cols-[minmax(0,_1fr)] dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle) dark:[.settings-page_.profile-assistant-settings_&]:bg-(--surface-control) dark:[.settings-page_.profile-assistant-settings_&]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&]:[box-shadow:none] dark:[.settings-page_.profile-assistant-settings_&_:is(label,_strong,_.assistant-chatgpt-heading>div)]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&.active]:border-(--control-border-hover) dark:[.settings-page_.profile-assistant-settings_&.active]:[background:linear-gradient(180deg,_var(--surface-control),_var(--surface-panel))] ${active ? "active" : ""}`}
                 key={provider}
               >
-                <div className="flex items-center justify-between [font-size:12px] [color:#294650] [&>div]:grid [&>div]:min-w-0 [&>div]:gap-[3px] [.profile-assistant-settings_&]:[grid-column:1_/_-1] max-[700px]:[.profile-assistant-settings_&]:[grid-column:auto]">
+                <div className="flex items-center justify-between text-ui-12 text-ui-blue-160 [&>div]:grid [&>div]:min-w-0 [&>div]:gap-ui-3 [.profile-assistant-settings_&]:[grid-column:1_/_-1] max-[700px]:[.profile-assistant-settings_&]:[grid-column:auto]">
                   <div>
                     <strong>{name}</strong>
-                    <span className="assistant-provider-role text-[10px] font-medium text-[#526b73] dark:text-(--text-secondary)">
+                    <span className="assistant-provider-role text-ui-10 font-medium text-ui-slate-270 dark:text-(--text-secondary)">
                       {active ? "Active provider" : "Available provider"}
                     </span>
                   </div>
                   <span
-                    className={`inline-flex items-center [gap:5px] [font-size:10px] font-semibold [color:#8a6a39] [&_i]:h-[7px] [&_i]:w-[7px] [&_i]:rounded-full [&_i]:bg-[#c39342] [&.saved]:text-[#38755a] [&.saved_i]:bg-[#4c9b70] ${hasChatGPT ? "saved [font-size:11px] [color:#9aa8ac]" : ""}`}
+                    className={`inline-flex items-center gap-ui-5 text-ui-10 font-semibold text-ui-amber-90 [&_i]:h-[7px] [&_i]:w-[7px] [&_i]:rounded-full [&_i]:bg-ui-amber-50 [&.saved]:text-ui-green-90 [&.saved_i]:bg-ui-green-70 ${hasChatGPT ? "saved text-ui-11 text-ui-slate-70" : ""}`}
                   >
                     <i />
                     {hasChatGPT ? "ChatGPT connected" : "Not connected"}
                   </span>
                 </div>
                 <div className="grid [grid-template-columns:minmax(0,_1fr)_auto] [align-items:end] gap-2 max-[420px]:[grid-template-columns:1fr] [&>.assistant-provider-use]:min-h-9 max-[420px]:[&>.assistant-provider-use]:w-full [.profile-assistant-settings_&]:[grid-column:1_/_-1] max-[700px]:[.profile-assistant-settings_&]:[grid-column:auto]">
-                  <label className="grid [gap:5px] [font-size:10px] font-bold [color:#536a73] [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+                  <label className="grid gap-ui-5 text-ui-10 font-bold text-ui-slate-260 [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
                     Model
                     <Select
                       aria-label={`${name} model`}
@@ -738,8 +724,8 @@ function AssistantSettingsContent({
                   )}
                 </div>
                 {provider === "openai" && (
-                  <div className="grid [gap:11px] [border-radius:var(--ui-radius)] [border-color:#cfe2e5] p-3 [background:#f5fafb] [border:1px_solid_#e1e9eb] [.profile-assistant-settings_&]:min-w-0 [.profile-assistant-settings_&]:[align-content:start] dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle) dark:[.settings-page_.profile-assistant-settings_&]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&]:text-(--text-primary)">
-                    <div className="assistant-chatgpt-heading flex items-start justify-between gap-2 [&>div]:grid [&>div]:min-w-0 [&>div]:gap-[3px] [&>div]:text-[11px] [&>div]:text-[#294650] [&>div_span]:text-[10px] [&>div_span]:font-normal [&>div_span]:[overflow-wrap:anywhere] [&>div_span]:text-[#71858c] [&>div_strong]:text-[12px] [.assistant-settings_&>div_span]:text-[#526b73] dark:[.settings-page_.profile-assistant-settings_&_:is(strong,_span)]:text-(--text-primary)">
+                  <div className="grid gap-ui-11 [border-radius:var(--ui-radius)] border-ui-teal-400 p-3 [background:#f5fafb] [border:1px_solid_var(--color-ui-teal-260)] [.profile-assistant-settings_&]:min-w-0 [.profile-assistant-settings_&]:[align-content:start] dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle) dark:[.settings-page_.profile-assistant-settings_&]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&]:text-(--text-primary)">
+                    <div className="assistant-chatgpt-heading flex items-start justify-between gap-2 [&>div]:grid [&>div]:min-w-0 [&>div]:gap-ui-3 [&>div]:text-ui-11 [&>div]:text-ui-blue-160 [&>div_span]:text-ui-10 [&>div_span]:font-normal [&>div_span]:[overflow-wrap:anywhere] [&>div_span]:text-ui-slate-170 [&>div_strong]:text-ui-12 [.assistant-settings_&>div_span]:text-ui-slate-270 dark:[.settings-page_.profile-assistant-settings_&_:is(strong,_span)]:text-(--text-primary)">
                       <div>
                         <strong>ChatGPT account</strong>
                         <span>
@@ -749,27 +735,27 @@ function AssistantSettingsContent({
                         </span>
                       </div>
                       <span
-                        className={`inline-flex items-center [gap:5px] [font-size:10px] font-semibold [color:#8a6a39] [&_i]:h-[7px] [&_i]:w-[7px] [&_i]:rounded-full [&_i]:bg-[#c39342] [&.saved]:text-[#38755a] [&.saved_i]:bg-[#4c9b70] ${chatGPTConnected ? "saved [font-size:11px] [color:#9aa8ac]" : ""}`}
+                        className={`inline-flex items-center gap-ui-5 text-ui-10 font-semibold text-ui-amber-90 [&_i]:h-[7px] [&_i]:w-[7px] [&_i]:rounded-full [&_i]:bg-ui-amber-50 [&.saved]:text-ui-green-90 [&.saved_i]:bg-ui-green-70 ${chatGPTConnected ? "saved text-ui-11 text-ui-slate-70" : ""}`}
                       >
                         <i />
                         {chatGPTConnected ? "Connected" : "Not connected"}
                       </span>
                     </div>
                     {chatGPTConnected ? (
-                      <div className="flex flex-wrap items-center [gap:7px]">
+                      <div className="flex flex-wrap items-center gap-ui-7">
                         <button
                           type="button"
                           className={
                             authMethod === "chatgpt"
-                              ? "[min-height:36px] [border-radius:var(--ui-radius)] [padding:6px_9px] [font-size:10px] font-bold [color:#176b7d] [background:#eaf5f6] [border:1px_solid_#b9d9dd] [font:inherit]"
-                              : "assistant-provider-use [min-height:30px] cursor-pointer [border-radius:var(--ui-radius)] [padding:6px_9px] [font-size:10px] font-bold [color:#42606a] [background:#fff] [border:1px_solid_#d4e0e3] [font:inherit] hover:[background:#f1f6f7]"
+                              ? "[min-height:36px] [border-radius:var(--ui-radius)] [padding:6px_9px] text-ui-10 font-bold text-ui-teal-840 [background:var(--color-ui-teal-170)] [border:1px_solid_#b9d9dd] [font:inherit]"
+                              : "assistant-provider-use [min-height:30px] cursor-pointer [border-radius:var(--ui-radius)] [padding:6px_9px] text-ui-10 font-bold text-ui-blue-120 [background:#fff] [border:1px_solid_var(--color-ui-teal-390)] [font:inherit] hover:[background:#f1f6f7]"
                           }
                           onClick={() => chooseAuthMethod("chatgpt")}
                         >
                           {authMethod === "chatgpt" ? "Using ChatGPT plan" : "Use ChatGPT plan"}
                         </button>
                         {authMethod === "chatgpt" && (
-                          <span className="[margin-left:auto] min-w-0 overflow-hidden text-[10px] leading-[1.4] font-bold text-ellipsis whitespace-nowrap text-[#71878e] max-[420px]:[margin-left:0] max-[420px]:[width:100%] [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]">
+                          <span className="[margin-left:auto] min-w-0 overflow-hidden text-ui-10 leading-[1.4] font-bold text-ellipsis whitespace-nowrap text-ui-slate-160 max-[420px]:[margin-left:0] max-[420px]:[width:100%] [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]">
                             In use
                           </span>
                         )}
@@ -788,7 +774,7 @@ function AssistantSettingsContent({
                       </Button>
                     )}
                     {flowNotice && (
-                      <p className="[margin:0] [font-size:10px] font-semibold [color:#287a65]" role="status">
+                      <p className="[margin:0] text-ui-10 font-semibold text-ui-green-100" role="status">
                         {flowNotice}
                       </p>
                     )}
@@ -814,16 +800,16 @@ function AssistantSettingsContent({
                       </div>
                     )}
                     {!chatGPTConnected && !authUrl && callbackServerChecked && !helperRedirect && (
-                      <p className="[margin:0] [font-size:10px] [line-height:1.5] [color:#687d85] [&_a]:font-bold [&_a]:text-[#176b7d] [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_code]:rounded-(--ui-radius) [&_code]:bg-[#e9f1f2] [&_code]:p-[1px_4px] [&_code]:text-[9px] [&_code]:text-[#17313d] [.assistant-settings_&]:text-[#526b73] [.profile-assistant-settings_&]:text-[#526b73] dark:[.settings-page_.profile-assistant-settings_&_code]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&_code]:text-(--text-primary)">
+                      <p className="[margin:0] text-ui-10 [line-height:1.5] text-ui-slate-200 [&_a]:font-bold [&_a]:text-ui-teal-840 [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_code]:rounded-(--ui-radius) [&_code]:bg-ui-teal-190 [&_code]:p-[1px_4px] [&_code]:text-ui-9 [&_code]:text-ui-blue-220 [.assistant-settings_&]:text-ui-slate-270 [.profile-assistant-settings_&]:text-ui-slate-270 dark:[.settings-page_.profile-assistant-settings_&_code]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&_code]:text-(--text-primary)">
                         OpenAI only returns the sign-in to <code>127.0.0.1</code>. Start Archboard with{" "}
                         <code>npm run dev</code> for automatic sign-in, or open the link below and paste the redirect
                         URL.
                       </p>
                     )}
                     {authUrl && !waitingForBrowser && (
-                      <div className="grid gap-2 pt-2 [border-top:1px_solid_#e1e9eb] [&_input]:text-[10px] [&_p]:m-0 [&_p]:text-[10px] [&_p]:leading-[1.5] [&_p]:text-[#687d85] [.assistant-settings_&_p]:text-[#526b73] dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle)">
+                      <div className="grid gap-2 pt-2 [border-top:1px_solid_var(--color-ui-teal-260)] [&_input]:text-ui-10 [&_p]:m-0 [&_p]:text-ui-10 [&_p]:leading-[1.5] [&_p]:text-ui-slate-200 [.assistant-settings_&_p]:text-ui-slate-270 dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle)">
                         <a
-                          className="inline-flex [min-height:32px] items-center [justify-self:start] [border-radius:var(--ui-radius)] [padding:7px_10px] [font-size:10px] font-bold [color:#fff] [background:#17313d] [text-decoration:none] hover:[background:#294650]"
+                          className="inline-flex [min-height:32px] items-center [justify-self:start] [border-radius:var(--ui-radius)] [padding:7px_10px] text-ui-10 font-bold [color:#fff] [background:var(--color-ui-blue-220)] [text-decoration:none] hover:[background:var(--color-ui-blue-160)]"
                           href={authUrl}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -841,7 +827,7 @@ function AssistantSettingsContent({
                             </>
                           )}
                         </p>
-                        <label className="grid [gap:5px] [font-size:10px] font-bold [color:#536a73] [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+                        <label className="grid gap-ui-5 text-ui-10 font-bold text-ui-slate-260 [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
                           Redirect URL
                           <Text
                             type="url"
@@ -851,7 +837,7 @@ function AssistantSettingsContent({
                             placeholder={`${redirectUri}?code=…&state=…`}
                           />
                         </label>
-                        <div className="flex flex-wrap [gap:7px] max-[420px]:grid max-[420px]:[grid-template-columns:1fr]">
+                        <div className="flex flex-wrap gap-ui-7 max-[420px]:grid max-[420px]:[grid-template-columns:1fr]">
                           <Button
                             type="button"
                             variant="primary"
@@ -873,7 +859,7 @@ function AssistantSettingsContent({
                       </div>
                     )}
                     {chatGPTConnected && authMethod !== "api_key" && (
-                      <p className="[margin:0] [font-size:10px] [line-height:1.5] [color:#687d85] [&_a]:font-bold [&_a]:text-[#176b7d] [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_code]:rounded-(--ui-radius) [&_code]:bg-[#e9f1f2] [&_code]:p-[1px_4px] [&_code]:text-[9px] [&_code]:text-[#17313d] [.assistant-settings_&]:text-[#526b73] [.profile-assistant-settings_&]:text-[#526b73] dark:[.settings-page_.profile-assistant-settings_&_code]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&_code]:text-(--text-primary)">
+                      <p className="[margin:0] text-ui-10 [line-height:1.5] text-ui-slate-200 [&_a]:font-bold [&_a]:text-ui-teal-840 [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_code]:rounded-(--ui-radius) [&_code]:bg-ui-teal-190 [&_code]:p-[1px_4px] [&_code]:text-ui-9 [&_code]:text-ui-blue-220 [.assistant-settings_&]:text-ui-slate-270 [.profile-assistant-settings_&]:text-ui-slate-270 dark:[.settings-page_.profile-assistant-settings_&_code]:bg-(--surface-hover) dark:[.settings-page_.profile-assistant-settings_&_code]:text-(--text-primary)">
                         OpenAI plan usage is included with your ChatGPT account.{" "}
                         <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">
                           View usage
@@ -888,14 +874,14 @@ function AssistantSettingsContent({
         </section>
         <section className="mb-4 grid gap-3 dark:border-(--border-subtle) [.profile-assistant-settings_&]:mb-0">
           <div className="grid min-w-0 gap-3.5 rounded-(--ui-radius) bg-(--surface-control) p-3.5 text-(--text-primary) [border:1px_solid_var(--border-subtle)]">
-            <div className="flex min-w-0 items-start justify-between gap-3 max-[700px]:flex-col [&_code]:max-w-[58%] [&_code]:text-right [&_code]:text-[9px] [&_code]:[overflow-wrap:anywhere] [&_code]:text-(--text-secondary) max-[700px]:[&_code]:max-w-full max-[700px]:[&_code]:text-left [&_span]:text-[10px] [&_span]:leading-[1.45] [&_span]:text-(--text-secondary) [&_strong]:text-[12px] [&_strong]:text-(--text-primary) [&>div]:grid [&>div]:min-w-0 [&>div]:gap-1">
+            <div className="flex min-w-0 items-start justify-between gap-3 max-[700px]:flex-col [&_code]:max-w-[58%] [&_code]:text-right [&_code]:text-ui-9 [&_code]:[overflow-wrap:anywhere] [&_code]:text-(--text-secondary) max-[700px]:[&_code]:max-w-full max-[700px]:[&_code]:text-left [&_span]:text-ui-10 [&_span]:leading-[1.45] [&_span]:text-(--text-secondary) [&_strong]:text-ui-12 [&_strong]:text-(--text-primary) [&>div]:grid [&>div]:min-w-0 [&>div]:gap-1">
               <div>
                 <strong>{editingApiConfiguration ? "Edit custom API" : "Add a custom API"}</strong>
                 <span>Configure Claude or another OpenAI-compatible or Anthropic Messages API</span>
               </div>
             </div>
             <div className="assistant-custom-api-fields grid grid-cols-[repeat(2,_minmax(0,_1fr))] items-start gap-3 max-[700px]:grid-cols-[minmax(0,_1fr)]">
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              <ProviderField>
                 Provider name *
                 <Text
                   required
@@ -904,8 +890,8 @@ function AssistantSettingsContent({
                   placeholder="e.g. My company gateway"
                   autoComplete="off"
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 API format
                 <Select
                   value={apiConfigurationDraft.apiFormat}
@@ -930,8 +916,8 @@ function AssistantSettingsContent({
                   <option value="openai-completions">OpenAI-compatible Chat Completions</option>
                   <option value="anthropic-messages">Anthropic Messages</option>
                 </Select>
-              </label>
-              <label className="[grid-column:1_/_-1] max-[700px]:[grid-column:auto] [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <label className="[grid-column:1_/_-1] max-[700px]:[grid-column:auto] [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
                 API endpoint / base URL *
                 <Text
                   required
@@ -942,7 +928,7 @@ function AssistantSettingsContent({
                   autoComplete="url"
                 />
               </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              <ProviderField>
                 Provider API key {editingApiConfiguration ? "(optional to replace)" : "*"}
                 <Text
                   required={!editingApiConfiguration}
@@ -952,8 +938,8 @@ function AssistantSettingsContent({
                   onChange={(event) => setApiConfigurationDraft((draft) => ({ ...draft, apiKey: event.target.value }))}
                   placeholder={editingApiConfiguration ? "Leave blank to keep the saved key" : "Paste API key"}
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Model ID *
                 <Text
                   required
@@ -962,8 +948,8 @@ function AssistantSettingsContent({
                   placeholder="e.g. gpt-4o-mini"
                   autoComplete="off"
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Context window (tokens) *
                 <Text
                   type="number"
@@ -975,8 +961,8 @@ function AssistantSettingsContent({
                     setApiConfigurationDraft((draft) => ({ ...draft, contextWindow: event.target.value }))
                   }
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-[10px] [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Max output tokens *
                 <Text
                   type="number"
@@ -988,15 +974,15 @@ function AssistantSettingsContent({
                     setApiConfigurationDraft((draft) => ({ ...draft, maxTokens: event.target.value }))
                   }
                 />
-              </label>
-              <label className="[.assistant-settings_&]:flex [.assistant-settings_&]:min-h-9.5 [.assistant-settings_&]:items-center [.assistant-settings_&]:gap-2 [.assistant-settings_&]:text-[10px] [.assistant-settings_&]:text-(--text-secondary)">
+              </ProviderField>
+              <label className="[.assistant-settings_&]:flex [.assistant-settings_&]:min-h-9.5 [.assistant-settings_&]:items-center [.assistant-settings_&]:gap-2 [.assistant-settings_&]:text-ui-10 [.assistant-settings_&]:text-(--text-secondary)">
                 <Checkbox
                   checked={apiConfigurationDraft.supportsImages}
                   onChange={(supportsImages) => setApiConfigurationDraft((draft) => ({ ...draft, supportsImages }))}
                 />
                 This model accepts image attachments
               </label>
-              <p className="[grid-column:1_/_-1] m-0 text-[10px] leading-[1.45] text-(--text-secondary) max-[700px]:[grid-column:auto]">
+              <p className="[grid-column:1_/_-1] m-0 text-ui-10 leading-[1.45] text-(--text-secondary) max-[700px]:[grid-column:auto]">
                 Use the provider’s API base URL. The API format determines which request protocol Archboard sends.
                 Custom endpoints must allow browser requests from this site.
               </p>
@@ -1031,12 +1017,12 @@ function AssistantSettingsContent({
                     className={`grid min-w-0 grid-cols-[minmax(0,_1fr)_auto_auto] items-center gap-3 rounded-(--ui-radius) bg-(--surface-control) p-3.5 text-(--text-primary) [border:1px_solid_var(--border-subtle)] max-[700px]:grid-cols-[minmax(0,_1fr)] max-[700px]:[align-items:stretch] [&.active]:border-(--control-border-hover) [&.active]:shadow-[inset_3px_0_var(--control-border-hover)] assistant-custom-api-item${active ? " active" : ""}`}
                     key={configuration.id}
                   >
-                    <div className="grid min-w-0 gap-1 [&_code]:max-w-full [&_code]:text-left [&_code]:text-[9px] [&_code]:[overflow-wrap:anywhere] [&_code]:text-(--text-secondary) [&_span]:text-[10px] [&_span]:text-(--text-secondary) [&_strong]:text-[12px] [&_strong]:text-(--text-primary)">
+                    <div className="grid min-w-0 gap-1 [&_code]:max-w-full [&_code]:text-left [&_code]:text-ui-9 [&_code]:[overflow-wrap:anywhere] [&_code]:text-(--text-secondary) [&_span]:text-ui-10 [&_span]:text-(--text-secondary) [&_strong]:text-ui-12 [&_strong]:text-(--text-primary)">
                       <strong>{configuration.name}</strong>
                       <span>{configuration.modelId}</span>
                       <code>{configuration.baseUrl}</code>
                     </div>
-                    <div className="grid [justify-items:end] gap-1 whitespace-nowrap max-[700px]:[justify-items:start] [&_span]:text-[10px] [&_span]:text-(--text-secondary)">
+                    <div className="grid [justify-items:end] gap-1 whitespace-nowrap max-[700px]:[justify-items:start] [&_span]:text-ui-10 [&_span]:text-(--text-secondary)">
                       <span>
                         {configuration.apiFormat === "anthropic-messages" ? "Anthropic Messages" : "OpenAI-compatible"}
                       </span>
@@ -1074,18 +1060,18 @@ function AssistantSettingsContent({
               })}
             </div>
           )}
-          <p className="assistant-settings-note [.assistant-settings_&]:text-[#526b73] [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:text-[11px] [.profile-assistant-settings_&]:text-[#526b73] max-[900px]:[.profile-assistant-settings_&]:[grid-column:auto]">
+          <p className="assistant-settings-note [.assistant-settings_&]:text-ui-slate-270 [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:text-ui-11 [.profile-assistant-settings_&]:text-ui-slate-270 max-[900px]:[.profile-assistant-settings_&]:[grid-column:auto]">
             API keys and ChatGPT sign-in credentials stay in this browser and go directly to the provider. Archboard
             does not receive them.
           </p>
         </section>
         {spend && (
-          <section className="mb-4 grid [grid-template-columns:1fr_auto] items-center gap-2.5 [border-radius:var(--ui-radius)] p-3 [background:#fff] [border:1px_solid_#e1e9eb] dark:border-(--border-subtle) [&_a]:font-bold [&_a]:text-[#176b7d] [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_small]:[grid-column:1_/_-1] [&_small]:text-[10px] [&_small]:text-[#71858c] [&>div]:grid [&>div]:gap-[3px] [&>div]:text-[12px] [&>div]:text-[#294650] [&>div_span]:text-[10px] [&>div_span]:text-[#71858c] [.assistant-settings_&_small]:text-[#526b73] [.assistant-settings_&>div_span]:text-[#526b73] [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:mb-0 [.profile-assistant-settings_&_small]:text-[#526b73] [.profile-assistant-settings_&>div_span]:text-[#526b73]">
+          <section className="mb-4 grid [grid-template-columns:1fr_auto] items-center gap-2.5 [border-radius:var(--ui-radius)] p-3 [background:#fff] [border:1px_solid_var(--color-ui-teal-260)] dark:border-(--border-subtle) [&_a]:font-bold [&_a]:text-ui-teal-840 [&_a]:[text-underline-offset:2px] [&_a]:[text-decoration:underline] [&_small]:[grid-column:1_/_-1] [&_small]:text-ui-10 [&_small]:text-ui-slate-170 [&>div]:grid [&>div]:gap-ui-3 [&>div]:text-ui-12 [&>div]:text-ui-blue-160 [&>div_span]:text-ui-10 [&>div_span]:text-ui-slate-170 [.assistant-settings_&_small]:text-ui-slate-270 [.assistant-settings_&>div_span]:text-ui-slate-270 [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:mb-0 [.profile-assistant-settings_&_small]:text-ui-slate-270 [.profile-assistant-settings_&>div_span]:text-ui-slate-270">
             <div>
               <strong>{usingChatGPT ? "ChatGPT plan" : "Spend to date"}</strong>
               <span>{usingChatGPT ? "Usage is covered by your plan" : "Tracked assistant usage"}</span>
             </div>
-            <strong className="[font-size:20px] [letter-spacing:-0.03em] [color:#176b7d]">
+            <strong className="text-ui-20 [letter-spacing:-0.03em] text-ui-teal-840">
               {usingChatGPT ? "Included" : loading || spendValue === null ? "—" : `$${spendValue.toFixed(2)}`}
             </strong>
             <small>
@@ -1101,12 +1087,12 @@ function AssistantSettingsContent({
         )}
         {onForget ? (
           <section className="mb-4 grid gap-2.5 dark:border-(--border-subtle) [.profile-assistant-settings_&]:[grid-column:1_/_-1] [.profile-assistant-settings_&]:mb-0">
-            <div className="mb-0.5 flex items-center justify-between [font-size:12px] [color:#294650] max-[700px]:items-start max-[700px]:gap-2 [&_span]:text-[10px] [&_span]:font-medium [&_span]:text-[#71858c] [&>div]:grid [&>div]:gap-[3px] max-[700px]:[&>span]:text-right [.assistant-settings_&>span]:text-[#526b73] dark:[.profile-assistant-settings_&]:text-(--text-primary) dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) [.profile-assistant-settings_&>div>span]:text-[#526b73] [.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:1_/_-1] max-[900px]:[.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:auto]">
+            <div className="mb-0.5 flex items-center justify-between text-ui-12 text-ui-blue-160 max-[700px]:items-start max-[700px]:gap-2 [&_span]:text-ui-10 [&_span]:font-medium [&_span]:text-ui-slate-170 [&>div]:grid [&>div]:gap-ui-3 max-[700px]:[&>span]:text-right [.assistant-settings_&>span]:text-ui-slate-270 dark:[.profile-assistant-settings_&]:text-(--text-primary) dark:[.profile-assistant-settings_&_strong]:text-(--text-primary) [.profile-assistant-settings_&>div>span]:text-ui-slate-270 [.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:1_/_-1] max-[900px]:[.profile-assistant-settings_.assistant-provider-section>&]:[grid-column:auto]">
               <strong>Conversation</strong>
               <span>Manage saved assistant data</span>
             </div>
             <div className="flex items-center justify-between gap-4 rounded-(--ui-radius) bg-(--surface-control) p-[14px_16px] [border:1px_solid_var(--border-subtle)] max-[700px]:flex-col max-[700px]:[align-items:stretch] dark:[.settings-page_.profile-assistant-settings_&]:border-(--border-subtle) dark:[.settings-page_.profile-assistant-settings_&]:bg-(--surface-control)">
-              <div className="grid min-w-0 gap-1 [&_span]:text-[10px] [&_span]:leading-[1.45] [&_span]:text-(--text-secondary) [&_strong]:text-[12px] [&_strong]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&_span]:text-(--text-secondary) dark:[.settings-page_.profile-assistant-settings_&_strong]:text-(--text-primary)">
+              <div className="grid min-w-0 gap-1 [&_span]:text-ui-10 [&_span]:leading-[1.45] [&_span]:text-(--text-secondary) [&_strong]:text-ui-12 [&_strong]:text-(--text-primary) dark:[.settings-page_.profile-assistant-settings_&_span]:text-(--text-secondary) dark:[.settings-page_.profile-assistant-settings_&_strong]:text-(--text-primary)">
                 <strong>Forget assistant history</strong>
                 <span>Delete saved conversations for every project. API keys and provider settings stay.</span>
               </div>
@@ -1115,7 +1101,7 @@ function AssistantSettingsContent({
               </Button>
             </div>
             {notice && (
-              <p className="[margin:0] [font-size:10px] [color:#287a65]" role="status">
+              <p className="[margin:0] text-ui-10 text-ui-green-100" role="status">
                 {notice}
               </p>
             )}
@@ -1124,7 +1110,7 @@ function AssistantSettingsContent({
       </div>
       {message && (
         <p
-          className="[margin:0] flex-none [padding:8px_16px] [font-size:12px] [color:#a32828] [background:#fff3f1] [border-top:1px_solid_#f0d9d5] [.profile-assistant-settings_&]:rounded-[0_0_var(--ui-radius)_var(--ui-radius)]"
+          className="[margin:0] flex-none [padding:8px_16px] text-ui-12 text-ui-rose-120 [background:var(--color-ui-rose-20)] [border-top:1px_solid_#f0d9d5] [.profile-assistant-settings_&]:rounded-[0_0_var(--ui-radius)_var(--ui-radius)]"
           role="alert"
         >
           {message}

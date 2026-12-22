@@ -1,10 +1,11 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import type { GoogleFont } from "../../../src/lib/googleFonts";
 import {
   customGoogleFontFamilies,
   filterGoogleFonts,
   googleFontsStylesheetUrl,
+  loadGoogleFontStylesheets,
   visibleGoogleFonts,
 } from "../../../src/lib/googleFonts";
 
@@ -62,4 +63,27 @@ it("builds a Google Fonts CSS URL for family previews", () => {
 
 it("keeps built-in fonts out of Google stylesheet requests", () => {
   expect(customGoogleFontFamilies(["Arial", "Open Sans", "Open Sans", "Google Sans"])).toEqual(["Open Sans"]);
+});
+
+it("requests each remote family once across overlapping preview and selection batches", () => {
+  const links: Array<{ href: string; onerror: () => void }> = [];
+  vi.stubGlobal("document", {
+    createElement: () => ({ dataset: {}, remove: vi.fn() }),
+    head: { append: (link: (typeof links)[number]) => links.push(link) },
+  });
+  try {
+    loadGoogleFontStylesheets(["Google Sans", "DM Mono", "Manrope"]);
+    loadGoogleFontStylesheets(["Roboto", "Open Sans"]);
+    loadGoogleFontStylesheets(["Roboto"]);
+    loadGoogleFontStylesheets(["Open Sans", "Lato"]);
+    expect(links.map(({ href }) => new URL(href).searchParams.getAll("family"))).toEqual([
+      ["Roboto", "Open Sans"],
+      ["Lato"],
+    ]);
+    links[1]?.onerror();
+    loadGoogleFontStylesheets(["Lato"]);
+    expect(links).toHaveLength(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

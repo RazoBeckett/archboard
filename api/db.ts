@@ -2,29 +2,29 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
-import { z } from "zod";
+import { connect } from "@tursodatabase/serverless";
+import type { Connection } from "@tursodatabase/serverless";
+import { Data, Effect, Schema, Semaphore } from "effect";
 
-import type { Metadata } from "../src/lib/validation.js";
-import { metadataSchema } from "../src/lib/validation.js";
-import { isDev } from "./env.js";
-import { ensureSchema } from "./schema.js";
+import { isDev, devUserId, devUserEmail } from "./env.js";
+import { schemaStatements } from "./schema.js";
 
-type Row = Metadata;
-type InArgs = Array<unknown>;
-
-interface DbResult {
-  rows: Array<Row>;
-  columns: Array<string>;
-  columnTypes: Array<string>;
-  rowsAffected: number;
-  rowsRead: number;
-  rowsWritten: number;
-  queryDurationMs: number;
+class DatabaseError extends Data.TaggedError("DatabaseError")<{ message: string; cause?: unknown }> {}
+function databaseError(cause: unknown) {
+  return new DatabaseError({ message: cause instanceof Error ? cause.message : "Database operation failed.", cause });
 }
 
+const sqlArgs = Schema.Array(
+  Schema.Union([Schema.String, Schema.Finite, Schema.BigInt, Schema.instanceOf(Uint8Array), Schema.Null]),
+);
+const queryResult = Schema.Struct({
+  rows: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+  rowsAffected: Schema.Finite,
+});
+type Row = (typeof queryResult.Type)["rows"][number];
+const initialization = Semaphore.makeUnsafe(1);
 let tursoClient: Connection | undefined;
 let sqliteDb: DatabaseSync | undefined;
-let schemaPromise: Promise<void> | undefined;
 let localEnvLoaded = false;
 
 function loadLocalEnvFallback() {
@@ -56,164 +56,115 @@ function requiredEnv(name: string) {
   loadLocalEnvFallback();
   const value = process.env[name]?.trim();
   if (!value) {
-    throw new Error(`${name} is not configured.`);
+    throw new DatabaseError({ message: `${name} is not configured.` });
   }
   return value;
 }
 
-// ---- Turso (production) ----
-import type { Connection } from "@tursodatabase/serverless";
-import { connect } from "@tursodatabase/serverless";
+const getTursoDb = initialization
+  .withPermits(1)(
+    Effect.gen(function* () {
+      if (tursoClient) {
+        return tursoClient;
+      }
+      const client = yield* Effect.try({
+        try: () =>
+          connect({
+            url: requiredEnv("TURSO_DATABASE_URL"),
+            authToken: requiredEnv("TURSO_AUTH_TOKEN"),
+          }),
+        catch: databaseError,
+      });
+      yield* Effect.tryPromise({
+        try: () => client.batch(schemaStatements, { mode: "write" }),
+        catch: databaseError,
+      }).pipe(Effect.withSpan("database.schema"));
+      tursoClient = client;
+      return client;
+    }),
+  )
+  .pipe(Effect.withSpan("database.turso"));
 
-async function getTursoDb() {
-  if (!tursoClient) {
-    tursoClient = connect({
-      url: requiredEnv("TURSO_DATABASE_URL"),
-      authToken: requiredEnv("TURSO_AUTH_TOKEN"),
-    });
-  }
-  schemaPromise ??= ensureSchema(tursoClient).catch((error: unknown) => {
-    schemaPromise = undefined;
-    throw error;
-  });
-  await schemaPromise;
-  return tursoClient;
+const getSqliteDb = initialization
+  .withPermits(1)(
+    Effect.gen(function* () {
+      if (sqliteDb) {
+        return sqliteDb;
+      }
+      const sqlite = yield* Effect.tryPromise({ try: () => import("node:sqlite"), catch: databaseError }).pipe(
+        Effect.withSpan("database.loadSqlite"),
+      );
+      return yield* Effect.try({
+        try: () => {
+          const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
+          const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
+          try {
+            for (const statement of schemaStatements) {
+              db.exec(statement);
+            }
+            const now = Date.now();
+            db.prepare("INSERT OR IGNORE INTO users(id,email,created_at,updated_at) VALUES(?,?,?,?)").run(
+              devUserId,
+              devUserEmail,
+              now,
+              now,
+            );
+          } catch (error) {
+            db.close();
+            throw databaseError(error);
+          }
+          sqliteDb = db;
+          return db;
+        },
+        catch: databaseError,
+      });
+    }),
+  )
+  .pipe(Effect.withSpan("database.sqlite"));
+
+export function execute(sql: string, args: Array<unknown> = []) {
+  return Effect.gen(function* () {
+    if (isDev) {
+      const db = yield* getSqliteDb;
+      const values = yield* Schema.decodeUnknownEffect(sqlArgs)(args).pipe(Effect.mapError(databaseError));
+      return yield* Effect.try({
+        try: () => {
+          const stmt = db.prepare(sql);
+          if (/^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim())) {
+            return { rows: [], rowsAffected: Number(stmt.run(...values).changes) };
+          }
+          const rows = stmt.all(...values);
+          return { rows, rowsAffected: rows.length };
+        },
+        catch: databaseError,
+      });
+    }
+    const client = yield* getTursoDb;
+    const results: unknown = yield* Effect.tryPromise({
+      try: () => client.batch([{ sql, args }]),
+      catch: databaseError,
+    }).pipe(Effect.withSpan("database.batch"));
+    const [result] = yield* Schema.decodeUnknownEffect(Schema.NonEmptyArray(queryResult))(results).pipe(
+      Effect.mapError(databaseError),
+    );
+    return result;
+  }).pipe(Effect.withSpan("database.execute"));
 }
 
-// ---- SQLite (development) ----
-async function getSqliteDb() {
-  if (!sqliteDb) {
-    const sqlite = await import("node:sqlite");
-    const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
-    const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
-    await ensureSqliteSchema(db);
-    sqliteDb = db;
-  }
-  return sqliteDb;
+export function row<T>(schema: Schema.Decoder<T>, value: Row | undefined) {
+  return value === undefined
+    ? Effect.succeed(undefined)
+    : Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(databaseError));
 }
 
-async function ensureSqliteSchema(db: DatabaseSync) {
-  const statements = [
-    `CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
-    )`,
-    `CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL,
-      presentation INTEGER NOT NULL DEFAULT 0,
-      node_count INTEGER NOT NULL,
-      compression_codec TEXT NOT NULL,
-      compression_data TEXT NOT NULL,
-      compression_original_size INTEGER NOT NULL,
-      workspace_id TEXT
-    )`,
-    "CREATE INDEX IF NOT EXISTS idx_projects_user_updated ON projects(user_id, updated_at DESC)",
-    `CREATE TABLE IF NOT EXISTS user_auth_tokens (
-      user_id TEXT PRIMARY KEY,
-      token TEXT NOT NULL UNIQUE,
-      created_at INTEGER NOT NULL
-    )`,
-    "CREATE INDEX IF NOT EXISTS idx_user_auth_tokens_token ON user_auth_tokens(token)",
-    `CREATE TABLE IF NOT EXISTS project_shares (
-      project_id TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      profile_hash TEXT NOT NULL,
-      format TEXT NOT NULL,
-      artifact TEXT NOT NULL,
-      revision TEXT NOT NULL,
-      source_updated_at INTEGER NOT NULL,
-      published_at INTEGER NOT NULL,
-      PRIMARY KEY(project_id, user_id, format)
-    )`,
-    "CREATE INDEX IF NOT EXISTS idx_project_shares_public ON project_shares(profile_hash, format)",
-    `CREATE TABLE IF NOT EXISTS project_live_shares (
-      project_id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      share_id TEXT NOT NULL UNIQUE,
-      enabled INTEGER NOT NULL DEFAULT 0,
-      tools INTEGER NOT NULL DEFAULT 0,
-      updated_at INTEGER NOT NULL
-    )`,
-    "CREATE INDEX IF NOT EXISTS idx_project_live_shares_share ON project_live_shares(share_id, enabled)",
-    `CREATE TABLE IF NOT EXISTS user_skills (
-      skill_id TEXT NOT NULL,
-      version TEXT NOT NULL,
-      user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      content TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL,
-      published_at INTEGER,
-      PRIMARY KEY(skill_id, version)
-    )`,
-    "CREATE INDEX IF NOT EXISTS idx_user_skills_owner ON user_skills(user_id, updated_at DESC)",
-    "CREATE INDEX IF NOT EXISTS idx_user_skills_published ON user_skills(published_at DESC) WHERE published_at IS NOT NULL",
-  ];
-  for (const stmt of statements) {
-    db.exec(stmt);
-  }
+export function rows<T>(schema: Schema.Decoder<T>, values: ReadonlyArray<Row>) {
+  return Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(values).pipe(Effect.mapError(databaseError));
 }
 
-export async function getDb() {
-  if (isDev) {
-    return getSqliteDb();
-  }
-  return getTursoDb();
-}
-
-export async function execute(sql: string, args: InArgs = []): Promise<DbResult> {
-  if (isDev) {
-    const db = await getSqliteDb();
-    const stmt = db.prepare(sql);
-    const normalizedArgs = z
-      .array(z.union([z.string(), z.number(), z.bigint(), z.instanceof(Uint8Array), z.null()]))
-      .parse(args);
-    const isWrite = /^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim());
-    const writeResult = isWrite ? stmt.run(...normalizedArgs) : undefined;
-    const rows = isWrite ? [] : stmt.all(...normalizedArgs);
-    return {
-      rows,
-      columns: [],
-      columnTypes: [],
-      rowsAffected: Number(writeResult?.changes ?? rows.length),
-      rowsRead: rows.length,
-      rowsWritten: 0,
-      queryDurationMs: 0,
-    };
-  }
-  const results: unknown = await (await getTursoDb()).batch([{ sql, args }]);
-  return (
-    z
-      .array(
-        z.object({
-          rows: z.array(metadataSchema),
-          columns: z.array(z.string()),
-          columnTypes: z.array(z.string()),
-          rowsAffected: z.number(),
-          rowsRead: z.number().optional().default(0),
-          rowsWritten: z.number().optional().default(0),
-          queryDurationMs: z.number().optional().default(0),
-        }),
-      )
-      .min(1)
-      .parse(results)[0] ??
-    (() => {
-      throw new Error("Database returned no result.");
-    })()
-  );
-}
-
-export function row<T>(schema: z.ZodType<T>, value: Row | undefined): T | undefined {
-  return value === undefined ? undefined : schema.parse(value);
-}
-
-export function rows<T>(schema: z.ZodType<T>, values: Array<Row>): Array<T> {
-  return values.map((value) => schema.parse(value));
+export function projectCount(userId: string) {
+  return Effect.gen(function* () {
+    const result = yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId]);
+    const count = yield* row(Schema.Struct({ count: Schema.Finite }), result.rows[0]);
+    return count?.count ?? 0;
+  }).pipe(Effect.withSpan("projects.count"));
 }

@@ -11,7 +11,7 @@ function catalog() {
     savedAssistantModel: () => "api-only",
     saveAssistantModel: vi.fn(() => true),
     availableAssistantModels: () => ["api-only", "account-model"],
-    availableChatGPTAssistantModels: async () => ["account-model"],
+    availableChatGPTAssistantModels: () => Effect.succeed(["account-model"]),
     assistantDefaultModel: () => "api-only",
     openAIAuthMethod: () => "chatgpt" as const,
     chatGPTConnection: () => ({ connected: true, email: "account@example.test" }),
@@ -37,7 +37,7 @@ describe("assistant model selection", () => {
   });
 
   it("reports unavailable models instead of silently sending an unsupported default", async () => {
-    const module = { ...catalog(), availableChatGPTAssistantModels: async () => [] };
+    const module = { ...catalog(), availableChatGPTAssistantModels: () => Effect.succeed([]) };
     await expect(Effect.runPromise(assistantModelSelection(async () => module))).rejects.toThrow(
       "No models are available",
     );
@@ -49,7 +49,7 @@ describe("assistant model selection", () => {
       finish = resolve;
     });
     const publish = vi.fn<(model: string) => void>();
-    const old = { ...catalog(), availableChatGPTAssistantModels: vi.fn(() => delayed) };
+    const old = { ...catalog(), availableChatGPTAssistantModels: vi.fn(() => Effect.promise(() => delayed)) };
     const loading = Effect.runFork(
       assistantModelSelection(async () => old).pipe(
         Effect.tap((result) => Effect.sync(() => publish(result.selected))),

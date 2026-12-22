@@ -159,7 +159,7 @@ export function ColorPicker({
   return (
     <div className={`color-picker relative`} ref={root}>
       <button
-        className={`color-swatch${showValue ? " flex min-h-11 min-w-0 items-center gap-2 text-(--control-text) [&>svg]:flex-none [&>svg]:text-(--text-secondary)" : ""} ${showValue ? "px-2 py-[5px]" : size === "compact" ? "h-[26px] p-0.5" : "h-8 p-[3px]"} w-full cursor-pointer rounded-(--ui-radius) [background:var(--surface-control)] [border:1px_solid_var(--control-border)]`}
+        className={`color-swatch${showValue ? " flex min-h-11 min-w-0 items-center gap-2 text-(--control-text) [&>svg]:flex-none [&>svg]:text-(--text-secondary)" : ""} ${showValue ? "px-2 py-ui-5" : size === "compact" ? "h-[26px] p-0.5" : "h-8 p-ui-3"} w-full cursor-pointer rounded-(--ui-radius) [background:var(--surface-control)] [border:1px_solid_var(--control-border)]`}
         type="button"
         aria-label={ariaLabel ?? "Open color picker"}
         aria-labelledby={labelledBy}
@@ -170,7 +170,7 @@ export function ColorPicker({
           className={`block rounded-(--ui-radius) border border-(--control-border) ${showValue ? "size-8 flex-none" : "size-full"}`}
           style={{ background: rgba(value, opacity) }}
         />
-        {showValue && <span className="min-w-0 flex-1 truncate text-left text-[10px]">{value.toUpperCase()}</span>}
+        {showValue && <span className="min-w-0 flex-1 truncate text-left text-ui-10">{value.toUpperCase()}</span>}
         {showValue && <ChevronDown size={16} aria-hidden="true" />}
       </button>
       {open &&
@@ -224,7 +224,7 @@ export function ColorPicker({
             </div>
             {showOpacity && (
               <div
-                className="color-alpha relative [margin:0_5px_13px] [height:18px] [cursor:ew-resize] overflow-hidden [border-radius:var(--ui-radius)] [background-color:#4a4a4a] [background-image:linear-gradient(45deg,_#555_25%,_transparent_25%),_linear-gradient(-45deg,_#555_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#555_75%),_linear-gradient(-45deg,_transparent_75%,_#555_75%)] [background-size:10px_10px] [background-position:0_0,_0_5px,_5px_-5px,_-5px_0px] [&>span]:absolute [&>span]:inset-0"
+                className="color-alpha relative [margin:0_5px_13px] [height:18px] [cursor:ew-resize] overflow-hidden [border-radius:var(--ui-radius)] bg-ui-slate-290 [background-image:linear-gradient(45deg,_#555_25%,_transparent_25%),_linear-gradient(-45deg,_#555_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#555_75%),_linear-gradient(-45deg,_transparent_75%,_#555_75%)] [background-size:10px_10px] [background-position:0_0,_0_5px,_5px_-5px,_-5px_0px] [&>span]:absolute [&>span]:inset-0"
                 onPointerDown={(event) => {
                   event.currentTarget.setPointerCapture(event.pointerId);
                   setFromPointer(event, "alpha");
@@ -240,7 +240,7 @@ export function ColorPicker({
               </div>
             )}
             <div
-              className={`grid [gap:5px] dark:[&_:is(select,_input)]:border-(--border-subtle) dark:[&_:is(select,_input)]:bg-(--surface-control) dark:[&_:is(select,_input)]:text-(--text-primary) light:[&_:is(select,_input)]:border-(--border-subtle) light:[&_:is(select,_input)]:bg-(--surface-control) light:[&_:is(select,_input)]:text-(--text-primary) [&_input]:h-7.5 [&_input]:min-w-0 [&_input]:rounded-(--ui-radius) [&_input]:bg-[#3a3a3a] [&_input]:p-[0_8px] [&_input]:text-[#f0f0f0] [&_input]:outline-none [&_input]:[border:1px_solid_#4a4a4a] [&_input]:[font:11px_'Google_Sans',_monospace] [&_select]:h-7.5 [&_select]:min-w-0 [&_select]:rounded-(--ui-radius) [&_select]:bg-[#3a3a3a] [&_select]:p-[0_8px] [&_select]:text-[#f0f0f0] [&_select]:outline-none [&_select]:[border:1px_solid_#4a4a4a] [&_select]:[font:11px_'Google_Sans',_monospace] [&_span]:text-[11px] [&_span]:text-[#a7a7a7] items-center${showOpacity ? " [grid-template-columns:68px_1fr_54px_12px]" : " grid-cols-[68px_minmax(0,1fr)]"}`}
+              className={`grid gap-ui-5 dark:[&_:is(select,_input)]:border-(--border-subtle) dark:[&_:is(select,_input)]:bg-(--surface-control) dark:[&_:is(select,_input)]:text-(--text-primary) light:[&_:is(select,_input)]:border-(--border-subtle) light:[&_:is(select,_input)]:bg-(--surface-control) light:[&_:is(select,_input)]:text-(--text-primary) [&_input]:h-7.5 [&_input]:min-w-0 [&_input]:rounded-(--ui-radius) [&_input]:bg-ui-slate-300 [&_input]:p-[0_8px] [&_input]:text-ui-slate-20 [&_input]:outline-none [&_input]:[border:1px_solid_var(--color-ui-slate-290)] [&_input]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [&_select]:h-7.5 [&_select]:min-w-0 [&_select]:rounded-(--ui-radius) [&_select]:bg-ui-slate-300 [&_select]:p-[0_8px] [&_select]:text-ui-slate-20 [&_select]:outline-none [&_select]:[border:1px_solid_var(--color-ui-slate-290)] [&_select]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [&_span]:text-ui-11 [&_span]:text-[#a7a7a7] items-center${showOpacity ? " [grid-template-columns:68px_1fr_54px_12px]" : " grid-cols-[68px_minmax(0,1fr)]"}`}
             >
               <Select aria-label="Color format" defaultValue="hex">
                 <option value="hex">Hex</option>
