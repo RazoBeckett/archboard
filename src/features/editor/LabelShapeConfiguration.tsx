@@ -8,7 +8,7 @@ import { Select } from "../../components/ui/Select";
 import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { isOption } from "../diagram/editorModel";
-import { imageUploadFromFile } from "../diagram/imageUpload";
+import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, LabelShape, Theme } from "../diagram/types";
 import { ColorGradientPicker } from "./ColorGradientPicker";
@@ -35,14 +35,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
   const uploadInput = useRef<HTMLInputElement>(null);
   const shape = data.labelShape ?? "connector";
 
-  const uploadImage = async (file: File) => {
+  const uploadImage = (file: File) => {
     setUploadError("");
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setUploadError(result.error);
-      return;
-    }
-    update({ labelImageUrl: result.image.imageUrl });
+    readImageUpload(file, (image) => update({ labelImageUrl: image.imageUrl }), setUploadError);
   };
 
   const backToLabel = () => {

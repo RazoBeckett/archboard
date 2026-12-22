@@ -100,7 +100,7 @@ import {
 } from "../diagram/editorModel";
 import {
   extractSvgMarkup,
-  imageUploadFromFile,
+  readImageUpload,
   imageUploadFromSvg,
   withUploadedImage,
   withoutImageContent,
@@ -1746,11 +1746,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
         Array.from(clipboardData.files).find((file) => file.type.toLowerCase().startsWith("image/"));
       if (imageFile) {
         event.preventDefault();
-        void imageUploadFromFile(imageFile).then((result) => {
-          if (result.ok) {
-            pasteImageIntoDiagram(result.image);
-          }
-        });
+        readImageUpload(imageFile, pasteImageIntoDiagram, () => {});
         return;
       }
 

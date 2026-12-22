@@ -1,5 +1,7 @@
 import DOMPurify from "dompurify";
+import { Effect } from "effect";
 
+import { readDataUrl, readText } from "../../lib/readFile";
 import type { NodeData } from "./types";
 
 export type UploadedImage = Pick<NodeData, "imageUrl" | "imageSource" | "imageAssetId" | "imageAssetName">;
@@ -92,60 +94,52 @@ function createSvgImage(svgText: string, assetName: string, assetId: string): Im
   };
 }
 
-function readRasterDataUrl(file: File, mimeType: string): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : undefined;
-      resolve(result?.replace(/^data:[^;,]*/, `data:${mimeType}`));
-    };
-    reader.onerror = () => resolve(undefined);
-    reader.readAsDataURL(file);
-  });
+function imageUploadFromFile(file: File): Effect.Effect<ImageUploadResult> {
+  return Effect.gen(function* () {
+    if (file.size > MAX_IMAGE_SIZE) {
+      return { ok: false, error: "Images must be smaller than 5 MB." } satisfies ImageUploadResult;
+    }
+
+    const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+    const isSvg = file.type.toLowerCase() === "image/svg+xml" || extension === "svg";
+    const assetName = file.name || (isSvg ? "Pasted SVG" : "Pasted image");
+    const assetId = `upload:${assetName}:${file.size}:${file.lastModified}`;
+
+    if (isSvg) {
+      return createSvgImage(yield* readText(file), assetName, assetId);
+    }
+    const extensionMimeType = isRasterExtension(extension) ? MIME_TYPES_BY_EXTENSION[extension] : undefined;
+    const mimeType = SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()) ? file.type.toLowerCase() : extensionMimeType;
+    if (!mimeType) {
+      return { ok: false, error: "Use an SVG, PNG, JPG, or WebP image." } satisfies ImageUploadResult;
+    }
+
+    const imageUrl = (yield* readDataUrl(file)).replace(/^data:[^;,]*/, `data:${mimeType}`);
+    return {
+      ok: true,
+      image: { imageUrl, imageSource: "upload", imageAssetId: assetId, imageAssetName: assetName },
+    } satisfies ImageUploadResult;
+  })
+    .pipe(Effect.withSpan("image.upload"))
+    .pipe(Effect.catch(() => Effect.succeed<ImageUploadResult>({ ok: false, error: "The image could not be read." })));
 }
 
-export async function imageUploadFromFile(file: File): Promise<ImageUploadResult> {
-  if (file.size > MAX_IMAGE_SIZE) {
-    return { ok: false, error: "Images must be smaller than 5 MB." };
-  }
-
-  const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
-  const isSvg = file.type.toLowerCase() === "image/svg+xml" || extension === "svg";
-  const assetName = file.name || (isSvg ? "Pasted SVG" : "Pasted image");
-  const assetId = `upload:${assetName}:${file.size}:${file.lastModified}`;
-
-  if (isSvg) {
-    try {
-      return createSvgImage(await file.text(), assetName, assetId);
-    } catch {
-      return { ok: false, error: "The image could not be read." };
-    }
-  }
-
-  const extensionMimeType = isRasterExtension(extension) ? MIME_TYPES_BY_EXTENSION[extension] : undefined;
-  const mimeType = SUPPORTED_IMAGE_TYPES.has(file.type.toLowerCase()) ? file.type.toLowerCase() : extensionMimeType;
-  if (!mimeType) {
-    return { ok: false, error: "Use an SVG, PNG, JPG, or WebP image." };
-  }
-
-  let imageUrl: string | undefined;
-  try {
-    imageUrl = await readRasterDataUrl(file, mimeType);
-  } catch {
-    return { ok: false, error: "The image could not be read." };
-  }
-  if (!imageUrl) {
-    return { ok: false, error: "The image could not be read." };
-  }
-  return {
-    ok: true,
-    image: { imageUrl, imageSource: "upload", imageAssetId: assetId, imageAssetName: assetName },
-  };
+export function readImageUpload(file: File, onSuccess: (image: UploadedImage) => void, onError: (error: string) => void) {
+  Effect.runFork(
+    Effect.gen(function* () {
+      const result = yield* imageUploadFromFile(file);
+      if (result.ok) {
+        onSuccess(result.image);
+      } else {
+        onError(result.error);
+      }
+    }),
+  );
 }
 
 export function imageUploadFromSvg(svgText: string): ImageUploadResult {
   if (svgText.length > MAX_IMAGE_SIZE) {
-    return { ok: false, error: "Images must be smaller than 5 MB." };
+    return { ok: false, error: "Images must be smaller than 5 MB." } satisfies ImageUploadResult;
   }
   const assetName = "Pasted SVG";
   return createSvgImage(svgText, assetName, `upload:${assetName}:${Date.now()}`);

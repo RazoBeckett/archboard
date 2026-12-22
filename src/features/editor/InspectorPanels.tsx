@@ -42,7 +42,7 @@ export { Field } from "./InspectorField";
 export { ThemePanel } from "./ThemePanel";
 import { layerShapeIcons } from "../diagram/diagramShapes";
 import { IMAGE_UPLOAD_PLACEHOLDER_URL, isOption, useInitialFocus } from "../diagram/editorModel";
-import { imageUploadFromFile } from "../diagram/imageUpload";
+import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, NodeData } from "../diagram/types";
 import { useRenderedTheme } from "../themes/renderedColors";
@@ -267,14 +267,9 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
       </Segmented>
     </>
   );
-  const uploadImage = async (file: File) => {
+  const uploadImage = (file: File) => {
     setUploadError("");
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setUploadError(result.error);
-      return;
-    }
-    update(result.image, ["imageAssetSource"]);
+    readImageUpload(file, (image) => update(image, ["imageAssetSource"]), setUploadError);
   };
   return (
     <InspectorContent>

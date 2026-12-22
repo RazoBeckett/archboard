@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   ArrowDown,
   ArrowLeft,
@@ -22,6 +23,8 @@ import { RichMarkdown } from "../../components/richText";
 import { Button } from "../../components/ui/Button";
 import { Heading } from "../../components/ui/Heading";
 import { useLatestValue } from "../../components/useLatestValue";
+import { readDataUrl, readText } from "../../lib/readFile";
+import { getSkillMarkdown } from "../skills/skills-api";
 import { ConfigurationIcon } from "./AssistantFields";
 import { ChatContainerContent } from "./ChatContainerContent";
 import { ChatContainerRoot } from "./ChatContainerRoot";
@@ -455,49 +458,52 @@ export function AssistantChat({
   const highlightedTerms = useMemo(() => shapeMentions.map((mention) => mention.name), [shapeMentions]);
 
   const handleFiles = useCallback(
-    async (files: FileList | Array<File>) => {
-      const next: Array<ChatAttachment> = [];
-      const rejected: Array<string> = [];
-      for (const file of Array.from(files)) {
-        const isImage = file.type.startsWith("image/");
-        const isText =
-          file.type.startsWith("text/") ||
-          /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
-        if (!isImage && !isText) {
-          rejected.push(`${file.name}: unsupported file type`);
-          continue;
-        }
-        const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
-        if (file.size > sizeLimit) {
-          rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
-          continue;
-        }
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(file);
-        }).catch(() => "");
-        if (!dataUrl) {
-          continue;
-        }
-        const textContent = isText ? await file.text() : undefined;
-        const attachment: ChatAttachment = {
-          id: crypto.randomUUID(),
-          name: file.name,
-          mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
-          size: file.size,
-          dataUrl,
-        };
-        if (textContent !== undefined) {
-          attachment.textContent = textContent;
-        }
-        next.push(attachment);
-      }
-      if (next.length) {
-        onAttachmentsChange([...attachments, ...next]);
-      }
-      setAttachmentError(rejected.join(". "));
+    (files: FileList | Array<File>) => {
+      const selected = Array.from(files);
+      Effect.runFork(
+        Effect.gen(function* () {
+          const next: Array<ChatAttachment> = [];
+          const rejected: Array<string> = [];
+          for (const file of selected) {
+            const isImage = file.type.startsWith("image/");
+            const isText =
+              file.type.startsWith("text/") ||
+              /\.(txt|md|markdown|json|csv|xml|yaml|yml|log|ts|tsx|js|jsx|css|html|sql)$/i.test(file.name);
+            if (!isImage && !isText) {
+              rejected.push(`${file.name}: unsupported file type`);
+              continue;
+            }
+            const sizeLimit = isText ? 1024 * 1024 : 8 * 1024 * 1024;
+            if (file.size > sizeLimit) {
+              rejected.push(`${file.name}: over the ${isText ? "1 MB text" : "8 MB image"} limit`);
+              continue;
+            }
+            const result = yield* Effect.result(
+              Effect.all([readDataUrl(file), isText ? readText(file) : Effect.succeed(undefined)]),
+            );
+            if (result._tag === "Failure") {
+              rejected.push(`${file.name}: could not read file`);
+              continue;
+            }
+            const [dataUrl, textContent] = result.success;
+            const attachment: ChatAttachment = {
+              id: crypto.randomUUID(),
+              name: file.name,
+              mimeType: file.type || (isText ? "text/plain" : "application/octet-stream"),
+              size: file.size,
+              dataUrl,
+            };
+            if (textContent !== undefined) {
+              attachment.textContent = textContent;
+            }
+            next.push(attachment);
+          }
+          if (next.length) {
+            onAttachmentsChange([...attachments, ...next]);
+          }
+          setAttachmentError(rejected.join(". "));
+        }).pipe(Effect.withSpan("assistant.attachFiles")),
+      );
     },
     [attachments, onAttachmentsChange],
   );
@@ -898,10 +904,14 @@ export function AssistantChat({
               setPreviewMarkdown(skill?.content ?? "Loading skill…");
               setSkillPreviewOpen(true);
               if (skill?.href) {
-                void fetch(skill.href)
-                  .then((response) => (response.ok ? response.text() : "Could not load skill."))
-                  .then(setPreviewMarkdown)
-                  .catch(() => setPreviewMarkdown("Could not load skill."));
+                Effect.runFork(
+                  getSkillMarkdown(skill.href).pipe(
+                    Effect.match({
+                      onSuccess: setPreviewMarkdown,
+                      onFailure: () => setPreviewMarkdown("Could not load skill."),
+                    }),
+                  ),
+                );
               }
             }}
           >

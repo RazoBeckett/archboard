@@ -24,7 +24,7 @@ import {
   connectionPointsFor,
   IMAGE_UPLOAD_PLACEHOLDER_URL,
 } from "./editorModel";
-import { imageUploadFromFile, withUploadedImage } from "./imageUpload";
+import { readImageUpload, withUploadedImage } from "./imageUpload";
 import { ImageUploadArea } from "./ImageUploadArea";
 import { LabelShapeArtwork } from "./LabelShapeArtwork";
 import { DEFAULT_LABEL_APPEARANCE, labelSurfaceStyle, labelTextStyle } from "./labelShapes";
@@ -262,25 +262,25 @@ export const ShapeNode = memo(function ShapeNode({
     reactFlow.setNodes(nextNodes);
     setDiagram(nextNodes, edges);
   };
-  const uploadImageFile = async (file: File) => {
-    const result = await imageUploadFromFile(file);
-    if (!result.ok) {
-      setImageUploadError(result.error);
-      return;
-    }
-    const currentNodes = reactFlow.getNodes();
-    const currentNode = currentNodes.find((node) => node.id === id);
-    if (!currentNode || currentNode.data.kind !== "image") {
-      return;
-    }
-    const nextNodes = currentNodes.map((node) =>
-      node.id === id ? { ...node, data: withUploadedImage(node.data, result.image) } : node,
+  const uploadImageFile = (file: File) =>
+    readImageUpload(
+      file,
+      (image) => {
+        const currentNodes = reactFlow.getNodes();
+        const currentNode = currentNodes.find((node) => node.id === id);
+        if (!currentNode || currentNode.data.kind !== "image") {
+          return;
+        }
+        const nextNodes = currentNodes.map((node) =>
+          node.id === id ? { ...node, data: withUploadedImage(node.data, image) } : node,
+        );
+        setImageUploadError("");
+        useDiagram.getState().snapshot();
+        reactFlow.setNodes(nextNodes);
+        useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
+      },
+      setImageUploadError,
     );
-    setImageUploadError("");
-    useDiagram.getState().snapshot();
-    reactFlow.setNodes(nextNodes);
-    useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
-  };
   const handleImageDragOver = (event: ReactDragEvent<HTMLDivElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) {
       return;
