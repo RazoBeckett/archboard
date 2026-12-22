@@ -1,6 +1,6 @@
+import { Data, Effect, Fiber, Schedule, Schema } from "effect";
 import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Checkbox } from "../../components/ui/Checkbox";
@@ -8,7 +8,7 @@ import { Eyebrow } from "../../components/ui/Eyebrow";
 import { Select } from "../../components/ui/Select";
 import { Text } from "../../components/ui/Text";
 import { useLatestValue } from "../../components/useLatestValue";
-import { isError, isRecord } from "../../lib/validation";
+import { isRecord } from "../../lib/validation";
 import type { AssistantProvider } from "../projects/projectStorage";
 import { ASSISTANT_OPERATIONS_ENABLED } from "./assistant.constants";
 import type { AssistantApiConfigurationSummary, AssistantApiFormat } from "./assistantAgent";
@@ -24,7 +24,7 @@ type AssistantSettingsProps = {
   activeModel?: string;
   onChange?: (selection: Selection) => void;
   onDone?: () => void;
-  onForget?: () => void | Promise<void>;
+  onForget?: () => Effect.Effect<void>;
   notice?: string;
   spend?: () => Promise<number | null>;
   error?: string;
@@ -70,47 +70,57 @@ function isLocalHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
 }
 
-async function callbackHelperAt(url: string) {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 900);
-  try {
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("application/json")) {
-      return "";
-    }
-    const data = z.object({ available: z.unknown(), redirectUri: z.unknown() }).parse(await response.json());
-    if (data.available !== true || typeof data.redirectUri !== "string") {
-      return "";
-    }
-    const redirect = new URL(data.redirectUri);
-    if (redirect.hostname !== "127.0.0.1" || redirect.pathname !== "/auth/callback") {
-      return "";
-    }
-    return data.redirectUri;
-  } catch {
-    return "";
-  } finally {
-    window.clearTimeout(timeout);
-  }
+class SettingsError extends Data.TaggedError("SettingsError")<{ message: string; cause: unknown }> {}
+function settingsFailure(cause: unknown) {
+  return new SettingsError({
+    message: cause instanceof Error ? cause.message : "Assistant settings could not be loaded.",
+    cause,
+  });
 }
+const loadModule = Effect.tryPromise({ try: loadAssistantModule, catch: settingsFailure }).pipe(
+  Effect.withSpan("assistant.loadModule"),
+);
 
-async function discoverChatGPTCallbackHelper() {
-  const sameOrigin = await callbackHelperAt(chatGPTCallbackStatusPath);
-  if (sameOrigin) {
+function callbackData<T>(url: string, schema: Schema.Decoder<T>) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) => fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal }),
+      catch: settingsFailure,
+    }).pipe(Effect.withSpan("assistant.fetchCallback"));
+    if (!response.ok) {
+      return null;
+    }
+    const data: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: settingsFailure }).pipe(
+      Effect.withSpan("assistant.readCallback"),
+    );
+    return yield* Schema.decodeUnknownEffect(schema)(data);
+  })
+    .pipe(Effect.withSpan("assistant.callback"))
+    .pipe(Effect.timeout(900))
+    .pipe(Effect.catch(() => Effect.succeed(null)));
+}
+const helperSchema = Schema.Struct({ available: Schema.Literal(true), redirectUri: Schema.String });
+function callbackHelperAt(url: string) {
+  return Effect.gen(function* () {
+    const data = yield* callbackData(url, helperSchema);
+    const redirect = data && URL.parse(data.redirectUri);
+    return redirect?.hostname === "127.0.0.1" && redirect.pathname === "/auth/callback"
+      ? (data?.redirectUri ?? "")
+      : "";
+  }).pipe(Effect.withSpan("assistant.checkHelper"));
+}
+const discoverCallback = Effect.gen(function* () {
+  const sameOrigin = yield* callbackHelperAt(chatGPTCallbackStatusPath);
+  if (sameOrigin || !isLocalHost(window.location.hostname)) {
     return sameOrigin;
   }
-  if (!isLocalHost(window.location.hostname)) {
-    return "";
-  }
-  const candidates = await Promise.all(
-    chatGPTCallbackPorts.map((port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`)),
+  const candidates = yield* Effect.forEach(
+    chatGPTCallbackPorts,
+    (port) => callbackHelperAt(`http://127.0.0.1:${port}${chatGPTCallbackStatusPath}`),
+    { concurrency: "unbounded" },
   );
   return candidates.find(Boolean) ?? "";
-}
+}).pipe(Effect.withSpan("assistant.discoverCallback"));
 
 export function AssistantSettings(props: AssistantSettingsProps) {
   const { className = "" } = props;
@@ -175,101 +185,97 @@ function AssistantSettingsContent({
   useLatestValue(modelByProviderRef, modelByProvider);
   const helperRedirectRef = useRef("");
   useLatestValue(helperRedirectRef, helperRedirect);
-  const applySignInRef = useRef<(url: string) => void>(() => {});
+
   const applyCallbackRef = useRef<(url: string) => void>(() => {});
   const pendingStateRef = useRef("");
   const handledCallbackRef = useRef("");
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const module = await loadAssistantModule();
-        if (cancelled) {
-          return;
-        }
-        moduleRef.current = module;
-        const lists = emptyModels();
-        const defaults: Record<string, string> = {};
-        for (const provider of providers) {
-          lists[provider] = module.availableAssistantModels(provider);
-          const stored = module.savedAssistantModel(provider);
-          defaults[provider] = lists[provider]?.includes(stored) ? stored : module.assistantDefaultModel(provider);
-        }
-        const savedApiConfigurations = module.savedAssistantApiConfigurations();
-        for (const configuration of savedApiConfigurations) {
-          lists[configuration.id] = module.availableAssistantModels(configuration.id);
-          defaults[configuration.id] = configuration.modelId;
-        }
-        const connection = module.chatGPTConnection();
-        const method = module.openAIAuthMethod();
-        let openAIModels = lists.openai ?? [];
-        let accountError = "";
-        if (connection.connected && method === "chatgpt") {
-          try {
-            const accountModels = await module.availableChatGPTAssistantModels();
-            const [firstModel] = accountModels;
-            if (firstModel !== undefined) {
-              openAIModels = accountModels;
-              if (!accountModels.includes(defaults.openai ?? "")) {
-                defaults.openai = firstModel;
-              }
-            } else {
-              accountError =
-                "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
+    const load = Effect.gen(function* () {
+      const module = yield* loadModule;
+      moduleRef.current = module;
+      const lists = emptyModels();
+      const defaults: Record<string, string> = {};
+      for (const provider of providers) {
+        lists[provider] = module.availableAssistantModels(provider);
+        const stored = module.savedAssistantModel(provider);
+        defaults[provider] = lists[provider]?.includes(stored) ? stored : module.assistantDefaultModel(provider);
+      }
+      const savedApiConfigurations = module.savedAssistantApiConfigurations();
+      for (const configuration of savedApiConfigurations) {
+        lists[configuration.id] = module.availableAssistantModels(configuration.id);
+        defaults[configuration.id] = configuration.modelId;
+      }
+      const connection = module.chatGPTConnection();
+      const method = module.openAIAuthMethod();
+      let openAIModels = lists.openai ?? [];
+      let accountError = "";
+      if (connection.connected && method === "chatgpt") {
+        const result = yield* Effect.result(module.availableChatGPTAssistantModels());
+        if (result._tag === "Success") {
+          const accountModels = result.success;
+          const [firstModel] = accountModels;
+          if (firstModel !== undefined) {
+            openAIModels = accountModels;
+            if (!accountModels.includes(defaults.openai ?? "")) {
+              defaults.openai = firstModel;
             }
-          } catch (error_) {
-            accountError = isError(error_) ? error_.message : "Couldn't load the models for this ChatGPT account.";
+          } else {
+            accountError =
+              "You're signed in, but none of the models available to this account are in Archboard's tool-capable model list.";
           }
-        }
-        if (cancelled) {
-          return;
-        }
-        const nextModels: ModelsByProvider = { ...lists, openai: openAIModels };
-        setModels(nextModels);
-        setModelByProvider(defaults);
-        setApiConfigurations(savedApiConfigurations);
-        setChatGPTConnected(connection.connected);
-        setChatGPTEmail(connection.email);
-        setAuthMethod(method);
-        if (accountError) {
-          setError(accountError);
-        }
-        const current = selectionRef.current;
-        const preferredCandidate = activeProviderRef.current ?? module.savedAssistantProvider();
-        const preferredProvider =
-          isSelectableProvider(preferredCandidate) && Object.hasOwn(nextModels, preferredCandidate)
-            ? preferredCandidate
-            : "openai";
-        const preferredModel =
-          current.provider === preferredProvider && current.model
-            ? current.model
-            : module.savedAssistantModel(preferredProvider);
-        const valid = nextModels[preferredProvider] ?? [];
-        setSelectedProvider(preferredProvider);
-        setSelectedModel(
-          valid.includes(preferredModel)
-            ? preferredModel
-            : (defaults[preferredProvider] ?? module.assistantDefaultModel(preferredProvider)),
-        );
-        if (spendRef.current) {
-          const total = await spendRef.current();
-          if (!cancelled) {
-            setSpendValue(total);
-          }
-        }
-      } catch (error_) {
-        if (!cancelled) {
-          setError(isError(error_) ? error_.message : "Assistant settings could not be loaded.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
+        } else {
+          accountError = result.failure.message;
         }
       }
-    })();
+      const nextModels: ModelsByProvider = { ...lists, openai: openAIModels };
+      setModels(nextModels);
+      setModelByProvider(defaults);
+      setApiConfigurations(savedApiConfigurations);
+      setChatGPTConnected(connection.connected);
+      setChatGPTEmail(connection.email);
+      setAuthMethod(method);
+      if (accountError) {
+        setError(accountError);
+      }
+      const current = selectionRef.current;
+      const preferredCandidate = activeProviderRef.current ?? module.savedAssistantProvider();
+      const preferredProvider =
+        isSelectableProvider(preferredCandidate) && Object.hasOwn(nextModels, preferredCandidate)
+          ? preferredCandidate
+          : "openai";
+      const preferredModel =
+        current.provider === preferredProvider && current.model
+          ? current.model
+          : module.savedAssistantModel(preferredProvider);
+      const valid = nextModels[preferredProvider] ?? [];
+      setSelectedProvider(preferredProvider);
+      setSelectedModel(
+        valid.includes(preferredModel)
+          ? preferredModel
+          : (defaults[preferredProvider] ?? module.assistantDefaultModel(preferredProvider)),
+      );
+      const spend = spendRef.current;
+      if (spend) {
+        const total = yield* Effect.tryPromise({ try: spend, catch: settingsFailure }).pipe(
+          Effect.withSpan("assistant.spend"),
+        );
+        setSpendValue(total);
+      }
+    }).pipe(Effect.withSpan("assistant.settings"));
+    const loading = Effect.runFork(
+      load.pipe(
+        Effect.match({
+          onFailure: (failure) => {
+            setError(failure.message);
+            setLoading(false);
+          },
+          onSuccess: () => setLoading(false),
+        }),
+      ),
+    );
     return () => {
-      cancelled = true;
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, []);
 
@@ -404,62 +410,37 @@ function AssistantSettingsContent({
   };
 
   useEffect(() => {
-    let cancelled = false;
-    const discover = async () => {
-      const redirect = await discoverChatGPTCallbackHelper();
-      if (cancelled) {
-        return;
-      }
+    const discovery = Effect.gen(function* () {
+      const redirect = yield* discoverCallback;
       setCallbackServerChecked(true);
       if (redirect) {
         setHelperRedirect(redirect);
       }
-    };
-    void discover();
-    const timer = window.setInterval(() => {
-      if (!helperRedirectRef.current) {
-        void discover();
-      }
-    }, 1200);
+      return redirect;
+    });
+    const checking = Effect.runFork(
+      discovery.pipe(Effect.repeat({ schedule: Schedule.spaced(1200), while: (redirect) => !redirect })),
+    );
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      Effect.runFork(Fiber.interrupt(checking));
     };
   }, []);
 
-  // The identity provider may sever window.opener, so the same tab that the
-  // sign-in window posts to is also polled through the local listener.
+  // The identity provider can sever window.opener, so also check the local listener.
   useEffect(() => {
     if (!helperRedirect) {
       return;
     }
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const response = await fetch("/__archboard/chatgpt-callback", {
-          headers: { accept: "application/json" },
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          return;
-        }
-        const data = z.object({ callback: z.unknown() }).parse(await response.json());
-        const callback = isRecord(data.callback) ? data.callback : null;
-        if (cancelled || !callback || typeof callback.url !== "string") {
-          return;
-        }
-        applyCallbackRef.current(callback.url);
-      } catch {
-        /* transient polling failures are retried on the next tick */
+    const callbackSchema = Schema.Struct({ callback: Schema.Struct({ url: Schema.String }) });
+    const tick = Effect.gen(function* () {
+      const data = yield* callbackData("/__archboard/chatgpt-callback", callbackSchema);
+      if (data) {
+        applyCallbackRef.current(data.callback.url);
       }
-    };
-    const timer = window.setInterval(() => {
-      void tick();
-    }, 900);
-    void tick();
+    });
+    const polling = Effect.runFork(tick.pipe(Effect.repeat(Schedule.spaced(900))));
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      Effect.runFork(Fiber.interrupt(polling));
     };
   }, [helperRedirect]);
 
@@ -499,7 +480,7 @@ function AssistantSettingsContent({
     return () => window.clearTimeout(timer);
   }, [waitingForBrowser]);
 
-  const applySignIn = async (redirectUrl: string) => {
+  const applySignIn = (redirectUrl: string) => {
     if (!pendingStateRef.current) {
       return;
     }
@@ -517,10 +498,10 @@ function AssistantSettingsContent({
     setError("");
     setFlowNotice("Finishing sign-in…");
     setWaitingForBrowser(false);
-    try {
-      const module = moduleRef.current ?? (await loadAssistantModule());
+    const flow = Effect.gen(function* () {
+      const module = moduleRef.current ?? (yield* loadModule);
       moduleRef.current = module;
-      const result = await module.completeChatGPTSignIn(redirectUrl);
+      const result = yield* module.completeChatGPTSignIn(redirectUrl);
       popupRef.current?.close();
       popupRef.current = null;
       setChatGPTConnected(true);
@@ -531,7 +512,7 @@ function AssistantSettingsContent({
       setAuthUrl("");
       setRedirectUri("");
       setCallbackUrl("");
-      const accountModels = await module.availableChatGPTAssistantModels();
+      const accountModels = yield* module.availableChatGPTAssistantModels();
       const [firstModel] = accountModels;
       if (firstModel === undefined) {
         setModels((current) => ({ ...current, openai: [] }));
@@ -545,33 +526,37 @@ function AssistantSettingsContent({
       setModels((current) => ({ ...current, openai: accountModels }));
       setModelByProvider((current) => ({ ...current, openai: selected }));
       notify({ provider: "openai", model: selected });
-    } catch (error_) {
-      setFlowNotice("");
-      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't be completed.");
-    } finally {
-      setFlowBusy(false);
-    }
+    });
+    runSignIn(flow);
   };
-  useLatestValue(applySignInRef, (url) => {
-    void applySignIn(url);
-  });
+  function runSignIn<E extends Error>(flow: Effect.Effect<void, E>) {
+    const handled = flow.pipe(
+      Effect.catch((error_) =>
+        Effect.sync(() => {
+          setFlowNotice("");
+          setError(error_.message);
+        }),
+      ),
+    );
+    Effect.runFork(handled.pipe(Effect.ensuring(Effect.sync(() => setFlowBusy(false)))));
+  }
   useLatestValue(applyCallbackRef, (url) => {
     void applySignIn(url);
   });
 
-  const prepareChatGPTSignIn = async () => {
+  const prepareChatGPTSignIn = () => {
     setFlowBusy(true);
     setError("");
     setFlowNotice("");
-    try {
-      const module = moduleRef.current ?? (await loadAssistantModule());
+    const flow = Effect.gen(function* () {
+      const module = moduleRef.current ?? (yield* loadModule);
       moduleRef.current = module;
-      const discoveredRedirect = helperRedirectRef.current || (await discoverChatGPTCallbackHelper());
+      const discoveredRedirect = helperRedirectRef.current || (yield* discoverCallback);
       if (discoveredRedirect && !helperRedirectRef.current) {
         setHelperRedirect(discoveredRedirect);
       }
       const redirect = discoveredRedirect || module.defaultChatGPTSignInRedirect;
-      const { authorizationUrl, redirectUri: nextRedirectUri } = await module.beginChatGPTSignIn(redirect);
+      const { authorizationUrl, redirectUri: nextRedirectUri } = yield* module.beginChatGPTSignIn(redirect);
       pendingStateRef.current = new URL(authorizationUrl).searchParams.get("state") ?? "";
       handledCallbackRef.current = "";
       setAuthUrl(authorizationUrl);
@@ -587,25 +572,31 @@ function AssistantSettingsContent({
           setFlowNotice("Your browser blocked the sign-in window. Use the link below.");
         }
       }
-    } catch (error_) {
-      setError(isError(error_) ? error_.message : "ChatGPT sign-in couldn't start.");
-    } finally {
-      setFlowBusy(false);
-    }
+    });
+    runSignIn(flow);
   };
 
-  const pasteCallbackUrl = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
+  const pasteCallbackUrl = () => {
+    const paste = Effect.gen(function* () {
+      const text = yield* Effect.tryPromise({ try: () => navigator.clipboard.readText(), catch: settingsFailure }).pipe(
+        Effect.withSpan("assistant.pasteCallback"),
+      );
       if (!text.trim()) {
         setError("The clipboard is empty. Copy the full redirect URL from the sign-in tab first.");
         return;
       }
       setCallbackUrl(text.trim());
       setError("");
-    } catch {
-      setError("This browser blocked clipboard access. Paste the URL into the field with Ctrl+V (⌘V on Mac).");
-    }
+    });
+    Effect.runFork(
+      paste.pipe(
+        Effect.catch(() =>
+          Effect.sync(() =>
+            setError("This browser blocked clipboard access. Paste the URL into the field with Ctrl+V (⌘V on Mac)."),
+          ),
+        ),
+      ),
+    );
   };
 
   const finishChatGPTSignIn = () => {
@@ -636,19 +627,13 @@ function AssistantSettingsContent({
     }
   };
 
-  const forgetHistory = async () => {
+  const forgetHistory = () => {
     if (!onForget || forgetBusy) {
       return;
     }
     setForgetBusy(true);
     setError("");
-    try {
-      await onForget();
-    } catch (error_) {
-      setError(isError(error_) ? error_.message : "Assistant history could not be deleted.");
-    } finally {
-      setForgetBusy(false);
-    }
+    Effect.runFork(onForget().pipe(Effect.ensuring(Effect.sync(() => setForgetBusy(false)))));
   };
 
   const message = error || externalError || "";

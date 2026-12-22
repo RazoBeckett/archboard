@@ -31,7 +31,7 @@ export function assistantModelSelection<T extends ModelCatalog>(load: () => Prom
     const provider = module.savedAssistantProvider();
     const models = yield* (
       provider === "openai" && module.openAIAuthMethod() === "chatgpt" && module.chatGPTConnection().connected
-        ? Effect.tryPromise({ try: () => module.availableChatGPTAssistantModels(), catch: modelError })
+        ? module.availableChatGPTAssistantModels().pipe(Effect.mapError(modelError))
         : Effect.try({ try: () => module.availableAssistantModels(provider), catch: modelError })
     ).pipe(Effect.withSpan("assistant.availableModels"));
     const saved = module.savedAssistantModel(provider);

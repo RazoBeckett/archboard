@@ -399,12 +399,12 @@ export function ProfileScreen({
   }, []);
   const forgetAssistantHistory = () => {
     if (!ASSISTANT_OPERATIONS_ENABLED) {
-      return;
+      return Effect.void;
     }
     if (
       !window.confirm("Delete saved assistant conversations for every project? API keys and provider settings stay.")
     ) {
-      return;
+      return Effect.void;
     }
     setAssistantNotice("");
     const clear = Effect.gen(function* () {
@@ -422,7 +422,7 @@ export function ProfileScreen({
           : "No saved assistant conversations were found.",
       );
     });
-    Effect.runFork(clear.pipe(Effect.catch((error) => Effect.sync(() => setAssistantNotice(error.message)))));
+    return clear.pipe(Effect.catch((error) => Effect.sync(() => setAssistantNotice(error.message))));
   };
   const maskedToken = authToken ? `sk_${"*".repeat(32)}` : "";
   return (

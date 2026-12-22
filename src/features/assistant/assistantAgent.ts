@@ -8,7 +8,7 @@ import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { createRegistry, defineExtension, defineTool, Harness, section } from "@earendil-works/pi-durable";
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
-import { Schema, Option } from "effect";
+import { Effect, Schema, Option } from "effect";
 
 import { logger } from "../../../scripts/logger.mjs";
 import { loadDiagramContract } from "../../lib/diagramContract";
@@ -103,12 +103,17 @@ function getKey(provider: AssistantProvider): string {
   }
 }
 
+function resolveProviderKey(provider: AssistantProvider) {
+  return provider === "openai" && openAIAuthMethod() === "chatgpt"
+    ? Effect.runPromise(chatGPTAccessToken())
+    : getKey(provider);
+}
+
 const auth = (provider: AssistantProvider): ReturnType<typeof openaiProvider>["auth"] => ({
   apiKey: {
     name: `${provider} browser key`,
     resolve: async (_input) => {
-      const key =
-        provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
+      const key = await resolveProviderKey(provider);
       return key ? { auth: { apiKey: key }, source: "this browser" } : undefined;
     },
   },
@@ -415,8 +420,7 @@ export async function openArchboardAssistant(options: {
         if (!model) {
           throw new Error(`Model ${provider}/${modelId} is unavailable.`);
         }
-        const key =
-          provider === "openai" && openAIAuthMethod() === "chatgpt" ? await chatGPTAccessToken() : getKey(provider);
+        const key = await resolveProviderKey(provider);
         if (!key) {
           throw new Error(`Add a ${provider} API key in assistant settings.`);
         }
@@ -600,10 +604,12 @@ export {
   openAIAuthMethod,
 };
 
-export async function availableChatGPTAssistantModels() {
-  const accountModels = await chatGPTModelIds();
-  return buildModels()
-    .getModels("openai")
-    .filter((model) => accountModels.has(model.id))
-    .map((model) => model.id);
+export function availableChatGPTAssistantModels() {
+  return Effect.gen(function* () {
+    const accountModels = yield* chatGPTModelIds();
+    return buildModels()
+      .getModels("openai")
+      .filter((model) => accountModels.has(model.id))
+      .map((model) => model.id);
+  }).pipe(Effect.withSpan("assistant.accountModels"));
 }
