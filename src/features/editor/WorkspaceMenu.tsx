@@ -165,7 +165,7 @@ export function WorkspaceMenu({
             />
           ) : (
             <button
-              className="flex max-w-[min(520px,_calc(100vw_-_72px))] min-w-0 items-center gap-3 text-(--text-primary) [&>span]:max-w-[min(460px,_calc(100vw_-_124px))] [&>span]:overflow-hidden [&>span]:text-[15px] [&>span]:[font-weight:650] [&>span]:text-ellipsis [&>span]:whitespace-nowrap [&>span]:text-inherit max-[700px]:[.workspace-menu-left-controls_&]:max-w-[calc(100vw_-_132px)] max-[700px]:[.workspace-menu-left-controls_&>span]:max-w-[calc(100vw_-_176px)]"
+              className="flex max-w-[min(520px,_calc(100vw_-_72px))] min-w-0 items-center gap-3 rounded-(--ui-radius) border border-(--border-subtle) bg-(--surface-panel) px-[11px] py-[7px] text-xs leading-normal font-semibold text-(--text-primary) hover:border-(--control-border-hover) hover:bg-(--surface-hover) [&>span]:max-w-[min(460px,_calc(100vw_-_124px))] [&>span]:overflow-hidden [&>span]:text-[15px] [&>span]:[font-weight:650] [&>span]:text-ellipsis [&>span]:whitespace-nowrap [&>span]:text-inherit max-[700px]:[.workspace-menu-left-controls_&]:max-w-[calc(100vw_-_132px)] max-[700px]:[.workspace-menu-left-controls_&>span]:max-w-[calc(100vw_-_176px)]"
               type="button"
               aria-label={`Rename project ${projectName}`}
               title="Rename project"

@@ -27,3 +27,25 @@ export function SectionLabel({ children, subtle = false }: { children: ReactNode
     </div>
   );
 }
+
+export function InspectorTabButton({
+  children,
+  active,
+  onClick,
+}: {
+  children: ReactNode;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className="rounded-none border-b-2 border-transparent pb-[9px] text-[12px] leading-[18px] font-semibold text-(--text-secondary) capitalize hover:border-[#b9dce1] aria-selected:border-[#1d869b]"
+    >
+      {children}
+    </button>
+  );
+}

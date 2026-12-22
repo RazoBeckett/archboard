@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
@@ -160,7 +161,7 @@ function ExpandedContentModal({
       textareaRef.current?.focus();
     }
   }, [html]);
-  return (
+  return createPortal(
     <div
       ref={backdropRef}
       className="fixed [inset:0] [z-index:300] grid [place-items:center] p-6 [background:rgb(18_39_46_/_48%)]"
@@ -171,7 +172,7 @@ function ExpandedContentModal({
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <header className="flex items-start justify-between gap-4 [padding:18px_22px_14px] [border-bottom:1px_solid_#dce7e8] [&_h2]:m-[4px_0_0] [&_h2]:text-[20px]">
+        <header className="flex items-start justify-between gap-4 [padding:18px_22px_14px] [border-bottom:1px_solid_#dce7e8] dark:border-(--border-subtle) [&_h2]:m-[4px_0_0] [&_h2]:text-[20px]">
           <div>
             <Eyebrow>Expanded editor</Eyebrow>
             <Heading id={titleId}>{html ? "HTML source" : "Text content"}</Heading>
@@ -211,14 +212,14 @@ function ExpandedContentModal({
           ) : (
             <textarea
               ref={textareaRef}
-              className="box-border h-full w-full resize-none bg-[#f8fbfb] p-[18px_22px] text-[#244650] [outline:0] [border:0] [font:14px_/_1.6_'Google_Sans',_sans-serif]"
+              className="box-border h-full w-full resize-none bg-[#f8fbfb] p-[18px_22px] text-[#244650] [outline:0] [border:0] [font:14px_/_1.6_'Google_Sans',_sans-serif] dark:bg-(--surface-control) dark:text-(--text-primary)"
               value={value}
               onChange={(event) => onChange(event.target.value)}
               aria-label="Expanded text content"
             />
           )}
         </div>
-        <footer className="flex justify-end gap-2 [padding:12px_22px] [border-top:1px_solid_#dce7e8]">
+        <footer className="flex justify-end gap-2 [padding:12px_22px] [border-top:1px_solid_#dce7e8] dark:border-(--border-subtle)">
           <Button type="button" variant="quiet" size="compact" onClick={onClose}>
             Cancel
           </Button>
@@ -227,7 +228,8 @@ function ExpandedContentModal({
           </Button>
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeData; update: NodeUpdate }) {
@@ -418,7 +420,8 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
       <div className="grid">
         <Button
           type="button"
-          variant="tinted"
+          variant="ghost"
+          size="small"
           onClick={() => {
             setExpandedDraft(data.label);
             setExpandedOpen(true);
@@ -716,7 +719,7 @@ export function IconStoreModal({
       cancelled = true;
     };
   }, [visible, assetSvgs]);
-  return (
+  return createPortal(
     <div className="fixed [inset:0] [z-index:210] grid [place-items:center] p-7 [background:rgb(18_39_46_/_38%)]">
       <section
         className="flex [max-height:min(720px,_90vh)] [width:min(820px,_100%)] flex-col overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_22px_70px_rgb(15_48_58_/_24%)] [background:#fff] [border:1px_solid_#d7e3e5]"
@@ -724,7 +727,7 @@ export function IconStoreModal({
         aria-modal="true"
         aria-labelledby="icon-store-title"
       >
-        <header className="flex justify-between gap-5 [padding:22px_24px_16px] [border-bottom:1px_solid_#e5edef] [&_h2]:m-[6px_0_5px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:text-[#1d3f4c] [&_p]:m-0 [&_p]:text-[11px] [&_p]:text-[#81959b]">
+        <header className="flex justify-between gap-5 [padding:22px_24px_16px] [border-bottom:1px_solid_#e5edef] [&_h2]:m-[6px_0_5px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-[11px] [&_p]:text-[#81959b]">
           <div>
             <Eyebrow>Asset library</Eyebrow>
             <Heading id="icon-store-title">Browse from Store</Heading>
@@ -806,7 +809,8 @@ export function IconStoreModal({
           </Button>
         )}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export const AppearancePanel = memo(function AppearancePanel({

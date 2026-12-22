@@ -75,6 +75,7 @@ import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
 import { connectionPointCount } from "../diagram/dataSchemas";
+import { InspectorTabButton } from "./InspectorField";
 const AssistantPanel = lazy(() => import("../assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 import { useAssistantChat } from "../assistant/useAssistantChat";
 import { useAssistantPopupControls } from "../assistant/useAssistantPopupControls";
@@ -3376,11 +3377,11 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 </div>
               </div>
               {!labelShapeConfigurationOpen && (
-                <div className="inspector-tabs [margin:23px_0_16px] flex [gap:15px] dark:border-(--border-subtle) [&_button]:rounded-[0]! [&_button]:p-[0_0_9px] [&_button]:text-[11px] [&_button]:text-[#9aa8ac] [&_button]:capitalize [&_button]:[border-bottom:2px_solid_transparent] [&_button.active]:border-[#1d869b] [&_button.active]:font-bold [&_button.active]:text-[#1d697a] [&_button.active:not(:disabled):hover]:[border-bottom-color:#1d869b] [&_button:not(:disabled):hover]:[border-color:transparent] [&_button:not(:disabled):hover]:[border-bottom-color:#b9dce1] [&_button:not(:disabled):hover]:bg-transparent">
+                <div className="inspector-tabs mt-[23px] mb-4 flex gap-[15px]" role="tablist" aria-label="Inspector">
                   {availableTabs.map((t) => (
-                    <button type="button" className={activeTab === t ? "active" : ""} key={t} onClick={() => setTab(t)}>
+                    <InspectorTabButton active={activeTab === t} key={t} onClick={() => setTab(t)}>
                       {selected?.data.kind === "line" && t === "connector" ? "Text" : t}
-                    </button>
+                    </InspectorTabButton>
                   ))}
                 </div>
               )}
@@ -3428,7 +3429,8 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
               </div>
               <Button
                 type="button"
-                variant="destructive"
+                variant="ghost"
+                size="regular"
                 onClick={() => {
                   snapshot();
                   setNodes((ns) => ns.filter((n) => n.id !== selectedId));
@@ -3671,11 +3673,11 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           )}
         </aside>
       )}
-      <div className="[.app-shell_&]:fixed [.app-shell_&]:right-4.5 [.app-shell_&]:bottom-4.5 [.app-shell_&]:z-[55] [.app-shell_&]:grid [.app-shell_&]:h-10.5 [.app-shell_&]:min-h-10.5 [.app-shell_&]:w-10.5 [.app-shell_&]:min-w-10.5 [.app-shell_&]:flex-none [.app-shell_&]:place-items-center [.app-shell_&]:p-0 [.app-shell_&]:text-(--button-hover-color) [.app-shell_&]:shadow-[0_5px_16px_rgb(24_47_54_/_12%)] max-[700px]:[.app-shell_&]:hidden! [.app-shell_&:not(:disabled):hover]:shadow-[0_7px_19px_rgb(24_47_54_/_16%)]">
+      <div className="fixed right-4.5 bottom-4.5 z-[55] max-[700px]:hidden">
         <Button
           iconOnly
           type="button"
-          variant="secondary"
+          variant="raised"
           size="large"
           title={`${assistantPopupOpen ? "Close" : "Open"} Assistant · Icon by Bakunetsu Kaito, The Noun Project`}
           aria-label={assistantPopupOpen ? "Close Assistant" : "Open Assistant"}
@@ -3712,7 +3714,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 </Button>
               </div>
               <div
-                className="export-tabs flex gap-4.5 [border-bottom:1px_solid_#e5ecec] [&_button]:rounded-[0]! [&_button]:p-[11px_2px_9px] [&_button]:text-[11px] [&_button]:text-[#8b9ca0] [&_button]:[border-bottom:2px_solid_transparent] [&_button.active]:border-[#1d869b] [&_button.active]:font-bold [&_button.active]:text-[#17677a] dark:[&_button.active]:border-[#55afbd] dark:[&_button.active]:text-[#b6e5eb] [&_button.active:not(:disabled):hover]:[border-bottom-color:#1d869b] [&_button:not(:disabled):hover]:[border-color:transparent] [&_button:not(:disabled):hover]:[border-bottom-color:#b9dce1] [&_button:not(:disabled):hover]:bg-transparent"
+                className="export-tabs flex gap-4.5 border-b border-(--border-subtle) [&_button]:rounded-none [&_button]:border-b-2 [&_button]:border-transparent [&_button]:px-0.5 [&_button]:pt-[11px] [&_button]:pb-[9px] [&_button]:text-[12px] [&_button]:font-semibold [&_button]:text-(--text-secondary) [&_button.active]:border-[#1d869b] [&_button.active]:text-[#17677a] dark:[&_button.active]:border-[#55afbd] dark:[&_button.active]:text-[#b6e5eb] [&_button:hover]:border-[#b9dce1]"
                 role="tablist"
               >
                 <button
@@ -3821,19 +3823,22 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                           </label>
                         )}
                         <label
-                          className="export-margin inline-flex items-center [gap:5px] [font-size:11px] [color:#5f747b] [&_input]:w-14.5 [&_input]:rounded-(--ui-radius) [&_input]:bg-white [&_input]:p-[5px_6px] [&_input]:text-right [&_input]:text-[#244650] [&_input]:[border:1px_solid_#d5e1e3] [&_input]:[font:11px_'Google_Sans',_monospace] [&_input:focus]:border-[#7ab5c0] [&_input:focus]:shadow-[0_0_0_2px_rgb(122_181_192_/_22%)] [&_input:focus]:outline-none"
+                          className="export-margin inline-flex items-center gap-[5px] text-[11px] text-(--text-secondary)"
                           title="Space around the diagram in the exported image"
                         >
                           <span>Margin</span>
-                          <Text
-                            type="number"
-                            min={0}
-                            max={400}
-                            step={4}
-                            value={exportMargin}
-                            aria-label="Export margin in pixels"
-                            onChange={(e) => setExportMargin(clampExportMargin(Number(e.target.value)))}
-                          />
+                          <div className="w-[58px]">
+                            <Text
+                              variant="compact"
+                              type="number"
+                              min={0}
+                              max={400}
+                              step={4}
+                              value={exportMargin}
+                              aria-label="Export margin in pixels"
+                              onChange={(e) => setExportMargin(clampExportMargin(Number(e.target.value)))}
+                            />
+                          </div>
                           <span>px</span>
                         </label>
                       </div>
@@ -4135,7 +4140,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
             aria-modal="true"
             aria-labelledby="import-title"
           >
-            <div className="flex items-start justify-between pb-3.5 [border-bottom:1px_solid_#e5ecec] [&_h2]:m-[4px_0_0] [&_h2]:text-[21px] [&_h2]:tracking-[-0.5px] [&_h2]:text-[#1d3f4c]">
+            <div className="flex items-start justify-between pb-3.5 [border-bottom:1px_solid_#e5ecec] [&_h2]:m-[4px_0_0] [&_h2]:text-[21px] [&_h2]:tracking-[-0.5px] [&_h2]:text-(--text-primary)">
               <div>
                 <Eyebrow>Diagram source</Eyebrow>
                 <Heading id="import-title">Import JSON</Heading>

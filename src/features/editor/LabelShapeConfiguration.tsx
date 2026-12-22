@@ -13,7 +13,7 @@ import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import type { EdgeData, LabelShape, Theme } from "../diagram/types";
 import { ColorGradientPicker } from "./ColorGradientPicker";
 import { FontPicker } from "./FontPicker";
-import { Field, SectionLabel } from "./InspectorField";
+import { Field, InspectorTabButton, SectionLabel } from "./InspectorField";
 import { ThemePanel } from "./ThemePanel";
 
 type LabelShapeConfigurationProps = {
@@ -62,22 +62,11 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
         <ArrowLeft size={14} /> Back to label
       </button>
       <SectionLabel>{labelShapeName(shape)} label shape</SectionLabel>
-      <div
-        className="inspector-tabs flex [gap:15px] dark:border-(--border-subtle) [&_button]:rounded-[0]! [&_button]:p-[0_0_9px] [&_button]:text-[11px] [&_button]:text-[#9aa8ac] [&_button]:capitalize [&_button]:[border-bottom:2px_solid_transparent] [&_button.active]:border-[#1d869b] [&_button.active]:font-bold [&_button.active]:text-[#1d697a] [&_button.active:not(:disabled):hover]:[border-bottom-color:#1d869b] [&_button:not(:disabled):hover]:[border-color:transparent] [&_button:not(:disabled):hover]:[border-bottom-color:#b9dce1] [&_button:not(:disabled):hover]:bg-transparent"
-        role="tablist"
-        aria-label={`${labelShapeName(shape)} settings`}
-      >
+      <div className="inspector-tabs flex gap-[15px]" role="tablist" aria-label={`${labelShapeName(shape)} settings`}>
         {(["appearance", "themes"] as const).map((tab) => (
-          <button
-            type="button"
-            className={activeTab === tab ? "active" : ""}
-            key={tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            onClick={() => setActiveTab(tab)}
-          >
+          <InspectorTabButton key={tab} active={activeTab === tab} onClick={() => setActiveTab(tab)}>
             {tab === "themes" ? "Themes" : "Appearance"}
-          </button>
+          </InspectorTabButton>
         ))}
       </div>
       {activeTab === "appearance" ? (

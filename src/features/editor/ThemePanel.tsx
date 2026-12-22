@@ -9,7 +9,7 @@ export const ThemePanel = memo(function ThemePanel({ apply }: { apply: (theme: T
       {themes.map((theme) => (
         <button
           type="button"
-          className="flex items-center [gap:7px] [padding:6px_4px] text-left hover:[background:#f1f7f8] [&_small]:text-[9px] [&_small]:leading-[1.2] [&_small]:text-[#60777e] [&_span]:h-[27px] [&_span]:w-[27px] [&_span]:[flex:0_0_27px] [&_span]:[border:2px_solid] [&_span.is-transparent]:border-[#b9c4c6] [&_span.is-transparent]:bg-[#fff] [&_span.is-transparent]:[background-image:linear-gradient(45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(-45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#dfe4e5_75%),_linear-gradient(-45deg,_transparent_75%,_#dfe4e5_75%)] [&_span.is-transparent]:[background-size:8px_8px] [&_span.is-transparent]:[background-position:0_0,_0_4px,_4px_-4px,_-4px_0]"
+          className="flex items-center [gap:7px] [padding:6px_4px] text-left hover:bg-(--surface-hover) [&_span]:h-[27px] [&_span]:w-[27px] [&_span]:[flex:0_0_27px] [&_span]:[border:2px_solid] [&_span.is-transparent]:border-[#b9c4c6] [&_span.is-transparent]:bg-[#fff] [&_span.is-transparent]:[background-image:linear-gradient(45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(-45deg,_#dfe4e5_25%,_transparent_25%),_linear-gradient(45deg,_transparent_75%,_#dfe4e5_75%),_linear-gradient(-45deg,_transparent_75%,_#dfe4e5_75%)] [&_span.is-transparent]:[background-size:8px_8px] [&_span.is-transparent]:[background-position:0_0,_0_4px,_4px_-4px,_-4px_0]"
           key={theme.name}
           onClick={() => apply(theme)}
         >
@@ -21,7 +21,7 @@ export const ThemePanel = memo(function ThemePanel({ apply }: { apply: (theme: T
               color: theme.text,
             }}
           />
-          <small>{theme.name}</small>
+          <small className="text-[9px] leading-[1.2] text-(--text-secondary)">{theme.name}</small>
         </button>
       ))}
     </div>
