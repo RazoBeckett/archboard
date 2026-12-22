@@ -113,7 +113,7 @@ function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachmen
   const isImage = attachment.mimeType.startsWith("image/");
   return (
     <div
-      className={`assistant-attachment relative flex [height:48px] [width:150px] [min-width:150px] items-center gap-2 [border-radius:var(--ui-radius)] [padding:5px_7px] [background:#f7fafb] [border:1px_solid_#e1e9eb] [&.image]:w-42.5 [&.image]:min-w-42.5 [&>img]:h-9 [&>img]:w-9 [&>img]:rounded-(--ui-radius) [&>img]:bg-[#edf3f4] [&>img]:[object-fit:cover] ${isImage ? "image" : ""}`}
+      className={`assistant-attachment relative flex [height:48px] [width:150px] [min-width:150px] items-center gap-2 [border-radius:var(--ui-radius)] [padding:5px_7px] [background:var(--color-ui-blue-20)] [border:1px_solid_var(--color-ui-teal-260)] [&.image]:w-42.5 [&.image]:min-w-42.5 [&>img]:h-9 [&>img]:w-9 [&>img]:rounded-(--ui-radius) [&>img]:bg-ui-teal-160 [&>img]:[object-fit:cover] ${isImage ? "image" : ""}`}
     >
       {isImage ? (
         <img src={attachment.dataUrl} alt={attachment.name} />
@@ -123,7 +123,7 @@ function AttachmentPreview({ attachment, onRemove }: { attachment: ChatAttachmen
         </span>
       )}
       <span
-        className="grid [min-width:0] flex-1 gap-0.5 overflow-hidden [font-size:9px] font-semibold [text-overflow:ellipsis] whitespace-nowrap [color:#36545e] [&_small]:text-[9px] [&_small]:font-normal [&_small]:text-[#84969b]"
+        className="grid [min-width:0] flex-1 gap-0.5 overflow-hidden text-ui-9 font-semibold [text-overflow:ellipsis] whitespace-nowrap [color:#36545e] [&_small]:text-ui-9 [&_small]:font-normal [&_small]:text-[#84969b]"
         title={attachment.name}
       >
         {attachment.name}
@@ -152,7 +152,7 @@ function PartImage({ data, mimeType, alt = "Diagram attachment" }: { data: strin
   const src = data.startsWith("data:") ? data : `data:${mimeType};base64,${data}`;
   return (
     <a
-      className="relative [margin:4px_0_10px] block [width:min(100%,_300px)] overflow-hidden [border-radius:var(--ui-radius)] [background:#f4f8f9] [border:1px_solid_#dce7e9] [&_img]:m-auto [&_img]:block [&_img]:max-h-60 [&_img]:max-w-full [&_img]:[object-fit:contain] [&>span]:flex [&>span]:items-center [&>span]:gap-[5px] [&>span]:bg-[#f8fafb] [&>span]:p-[6px_8px] [&>span]:text-[9px] [&>span]:text-[#60777e] [&>span]:[border-top:1px_solid_#e6edef]"
+      className="relative [margin:4px_0_10px] block [width:min(100%,_300px)] overflow-hidden [border-radius:var(--ui-radius)] [background:var(--color-ui-teal-60)] [border:1px_solid_var(--color-ui-teal-290)] [&_img]:m-auto [&_img]:block [&_img]:max-h-60 [&_img]:max-w-full [&_img]:[object-fit:contain] [&>span]:flex [&>span]:items-center [&>span]:gap-ui-5 [&>span]:bg-ui-blue-10 [&>span]:p-[6px_8px] [&>span]:text-ui-9 [&>span]:text-ui-slate-230 [&>span]:[border-top:1px_solid_var(--color-ui-teal-200)]"
       href={src}
       target="_blank"
       rel="noreferrer"
@@ -177,7 +177,7 @@ const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPa
   }
   return (
     <details
-      className={`assistant-tool-card overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#fff] [border:1px_solid_#e3ebed] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:text-[#42606a] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)] ${status}`}
+      className={`assistant-tool-card overflow-hidden [border-radius:var(--ui-radius)] text-ui-blue-100 [background:#fff] [border:1px_solid_var(--color-ui-teal-240)] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-ui-10 [&>summary]:[font-weight:650] [&>summary]:text-ui-blue-120 [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)] ${status}`}
       open={isArgsOpen}
       onToggle={(event) => setIsArgsOpen(event.currentTarget.open)}
     >
@@ -186,16 +186,16 @@ const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPa
         <span>{status === "running" ? `${title}…` : status === "error" ? `${title} failed` : title}</span>
         <ChevronDown size={14} />
       </summary>
-      <div className="grid [gap:7px] p-2 [border-top:1px_solid_#e8eef0]">
+      <div className="grid gap-ui-7 p-2 [border-top:1px_solid_var(--color-ui-blue-60)]">
         {isArgsOpen && part.args !== undefined && (
-          <pre className="m-0 max-h-35 overflow-auto rounded-(--ui-radius) bg-[#f6f9fa] p-2 whitespace-pre-wrap text-[#526b73] [font:10px_/_1.5_'Google_Sans',_monospace]">
+          <pre className="m-0 max-h-35 overflow-auto rounded-(--ui-radius) bg-ui-blue-30 p-2 whitespace-pre-wrap text-ui-slate-270 [font:var(--text-ui-10)_/_1.5_'Google_Sans',_monospace]">
             {JSON.stringify(part.args, null, 2)}
           </pre>
         )}
         {part.result?.map((result, resultIndex) =>
           result.type === "text" ? (
             <div
-              className={`assistant-tool-result [max-height:160px] overflow-auto [font-size:10px] [line-height:1.5] whitespace-pre-wrap [color:#5b737a] ${status === "error" ? "error" : ""}`}
+              className={`assistant-tool-result [max-height:160px] overflow-auto text-ui-10 [line-height:1.5] whitespace-pre-wrap [color:#5b737a] ${status === "error" ? "error" : ""}`}
               key={partKey(result, resultIndex)}
             >
               {result.text}
@@ -209,9 +209,7 @@ const ToolCallCard = memo(function ToolCallCard({ part }: { part: Extract<ChatPa
             />
           ) : null,
         )}
-        {!part.result?.length && status === "running" && (
-          <span className="[font-size:10px] [color:#809297]">Working…</span>
-        )}
+        {!part.result?.length && status === "running" && <span className="text-ui-10 [color:#809297]">Working…</span>}
       </div>
     </details>
   );
@@ -261,12 +259,12 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
     }
   }
   return (
-    <div className="[font-size:12px] [line-height:1.65] [overflow-wrap:anywhere] [color:#294650] [.assistant-message.user_&]:inline-flex [.assistant-message.user_&]:max-w-[94%] [.assistant-message.user_&]:flex-col [.assistant-message.user_&]:items-start [.assistant-message.user_&]:gap-[7px] [.assistant-message.user_&]:rounded-[var(--ui-radius)_var(--ui-radius)_var(--ui-radius)_var(--ui-radius)] [.assistant-message.user_&]:bg-[#edf7f8] [.assistant-message.user_&]:p-[10px_12px] [.assistant-message.user_&]:text-[#25434d] [.assistant-message.user_&]:[border:1px_solid_#e1f0f1]">
+    <div className="text-ui-12 [line-height:1.65] [overflow-wrap:anywhere] text-ui-blue-160 [.assistant-message.user_&]:inline-flex [.assistant-message.user_&]:max-w-[94%] [.assistant-message.user_&]:flex-col [.assistant-message.user_&]:items-start [.assistant-message.user_&]:gap-ui-7 [.assistant-message.user_&]:rounded-[var(--ui-radius)_var(--ui-radius)_var(--ui-radius)_var(--ui-radius)] [.assistant-message.user_&]:bg-ui-teal-120 [.assistant-message.user_&]:p-[10px_12px] [.assistant-message.user_&]:text-[#25434d] [.assistant-message.user_&]:[border:1px_solid_#e1f0f1]">
       {groups.map((group) => {
         if (group.type === "tools") {
           return (
             <details
-              className="[margin:0_0_12px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:bg-[#f6f9fa] [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:text-[#49636c] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
+              className="[margin:0_0_12px] overflow-hidden [border-radius:var(--ui-radius)] text-ui-blue-100 [background:var(--color-ui-blue-10)] [border:1px_solid_var(--color-ui-teal-240)] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:bg-ui-blue-30 [&>summary]:p-[7px_10px] [&>summary]:text-ui-10 [&>summary]:[font-weight:650] [&>summary]:text-[#49636c] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
               key={`tools-${group.parts[0].id}`}
             >
               <summary>
@@ -291,11 +289,11 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
         if (part.type === "reasoning") {
           return (
             <details
-              className="[margin:0_0_10px] overflow-hidden [border-radius:var(--ui-radius)] [color:#4d666e] [background:#f8fafb] [border:1px_solid_#e3ebed] [&>div]:p-[9px_11px] [&>div]:text-[11px] [&>div]:text-[#71858c] [&>div]:[border-top:1px_solid_#e5edef] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-[10px] [&>summary]:[font-weight:650] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
+              className="[margin:0_0_10px] overflow-hidden [border-radius:var(--ui-radius)] text-ui-blue-100 [background:var(--color-ui-blue-10)] [border:1px_solid_var(--color-ui-teal-240)] [&>div]:p-[9px_11px] [&>div]:text-ui-11 [&>div]:text-ui-slate-170 [&>div]:[border-top:1px_solid_var(--color-ui-teal-210)] [&>summary]:flex [&>summary]:min-h-8.5 [&>summary]:cursor-pointer [&>summary]:items-center [&>summary]:gap-2 [&>summary]:p-[7px_10px] [&>summary]:text-ui-10 [&>summary]:[font-weight:650] [&>summary]:[list-style:none] [&>summary::-webkit-details-marker]:hidden [&>summary>svg:last-child]:ml-auto [&>summary>svg:last-child]:[transition:transform_0.15s] [&[open]>summary>svg:last-child]:[transform:rotate(180deg)]"
               key={partKey(part, index)}
             >
               <summary>
-                <span className="[font-size:14px] [color:#758e94]">✳</span>Reasoning
+                <span className="text-ui-14 [color:#758e94]">✳</span>Reasoning
                 <ChevronDown size={14} />
               </summary>
               <div>
@@ -317,7 +315,7 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
         if (part.type === "file") {
           return part.dataUrl ? (
             <a
-              className="flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6] [&_small]:text-[9px] [&_small]:text-[#839398] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
+              className="flex [min-width:0] items-center gap-ui-9 [border-radius:var(--ui-radius)] [padding:8px_10px] text-ui-10 text-ui-blue-110 [background:#fff] [border:1px_solid_var(--color-ui-teal-290)] [text-decoration:none] hover:border-ui-teal-550 [&_small]:text-ui-9 [&_small]:text-ui-slate-130 [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
               href={part.dataUrl}
               download={part.name}
               key={partKey(part, index)}
@@ -333,7 +331,7 @@ const MessageParts = memo(function MessageParts({ parts }: { parts: Array<ChatPa
             </a>
           ) : (
             <div
-              className="flex [min-width:0] items-center [gap:9px] [border-radius:var(--ui-radius)] [padding:8px_10px] [font-size:10px] [color:#47616a] [background:#fff] [border:1px_solid_#dce7e9] [text-decoration:none] hover:[border-color:#a8d0d6] [&_small]:text-[9px] [&_small]:text-[#839398] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
+              className="flex [min-width:0] items-center gap-ui-9 [border-radius:var(--ui-radius)] [padding:8px_10px] text-ui-10 text-ui-blue-110 [background:#fff] [border:1px_solid_var(--color-ui-teal-290)] [text-decoration:none] hover:border-ui-teal-550 [&_small]:text-ui-9 [&_small]:text-ui-slate-130 [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere]"
               key={partKey(part, index)}
             >
               <FileText size={15} />
@@ -582,8 +580,8 @@ export function AssistantChat({
       >
         <ChatContainerContent>
           {messages.length === 0 && (
-            <div className="flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center [&_h2]:m-[16px_0_6px] [&_h2]:text-[18px] [&_h2]:[font-weight:650] [&_h2]:tracking-[-0.025em] light:[&_h2]:text-[#203b45] [&_p]:m-0 [&_p]:max-w-67.5 [&_p]:text-[12px] [&_p]:leading-[1.55] [&_p]:text-[#72858b] dark:[&_p]:text-(--text-primary)">
-              <span className="grid [height:42px] [width:42px] [place-items:center] [border-radius:var(--ui-radius)] [color:#176b7d] [background:#eaf5f6] [border:1px_solid_#d6ebed] dark:bg-[#2a4147] dark:text-[#b6e5eb]">
+            <div className="flex [min-height:100%] flex-col items-center justify-center [padding:16px_4px_34px] text-center [&_h2]:m-[16px_0_6px] [&_h2]:text-ui-18 [&_h2]:[font-weight:650] [&_h2]:tracking-[-0.025em] light:[&_h2]:text-ui-blue-200 [&_p]:m-0 [&_p]:max-w-67.5 [&_p]:text-ui-12 [&_p]:leading-[1.55] [&_p]:text-[#72858b] dark:[&_p]:text-(--text-primary)">
+              <span className="grid [height:42px] [width:42px] [place-items:center] [border-radius:var(--ui-radius)] text-ui-teal-840 [background:var(--color-ui-teal-170)] [border:1px_solid_#d6ebed] dark:bg-ui-teal-960 dark:text-ui-teal-510">
                 <ImageIcon size={18} />
               </span>
               <Heading>What are you designing?</Heading>
@@ -603,20 +601,18 @@ export function AssistantChat({
               key={message.id}
               className={`assistant-message [margin:0_0_20px] [max-width:100%] dark:[.assistant-thread_&]:text-(--text-primary) ${message.role}`}
             >
-              <div className="[margin:0_0_6px] flex items-center [gap:7px] [font-size:10px] font-bold [letter-spacing:0.035em] [color:#74888e] [.assistant-message.assistant_&]:text-[#176b7d] dark:[.assistant-thread_&]:text-(--text-secondary)">
+              <div className="[margin:0_0_6px] flex items-center gap-ui-7 text-ui-10 font-bold [letter-spacing:0.035em] [color:#74888e] [.assistant-message.assistant_&]:text-ui-teal-840 dark:[.assistant-thread_&]:text-(--text-secondary)">
                 <span>{message.role === "user" ? "You" : "Archboard assistant"}</span>
               </div>
               <MessageParts parts={message.parts} />
               {message.status && (
-                <small className="mt-1.5 block [font-size:10px] [line-height:1.5] [color:#8a6767]">
-                  {message.status}
-                </small>
+                <small className="mt-1.5 block text-ui-10 [line-height:1.5] [color:#8a6767]">{message.status}</small>
               )}
             </article>
           ))}
           {busy && (
             <div
-              className="[margin:4px_0_14px] flex items-center gap-2 [font-size:11px] [color:#60777e] [&_button]:ml-auto"
+              className="[margin:4px_0_14px] flex items-center gap-2 text-ui-11 text-ui-slate-230 [&_button]:ml-auto"
               role="status"
             >
               <span className="[height:7px] [width:7px] [animation:assistant-pulse_1.2s_ease-in-out_infinite] [border-radius:50%] [background:#3e91a0] motion-reduce:[animation:none]" />
@@ -640,7 +636,7 @@ export function AssistantChat({
           )}
           {error && (
             <p
-              className="[margin:0] [padding:8px_16px] [font-size:12px] [color:#a32828] [background:#fff3f1]"
+              className="[margin:0] [padding:8px_16px] text-ui-12 text-ui-rose-120 [background:var(--color-ui-rose-20)]"
               role="alert"
             >
               {error}
@@ -660,16 +656,16 @@ export function AssistantChat({
         </div>
       )}
       {dragActive && (
-        <div className="[pointer-events:none] absolute [inset:8px] [z-index:4] grid [place-items:center] [border-radius:var(--ui-radius)] [font-size:13px] [font-weight:650] [color:#176b7d] [background:rgb(234_245_246_/_94%)] [border:2px_dashed_#79b8c2]">
+        <div className="[pointer-events:none] absolute [inset:8px] [z-index:4] grid [place-items:center] [border-radius:var(--ui-radius)] text-ui-13 [font-weight:650] text-ui-teal-840 [background:rgb(234_245_246_/_94%)] [border:2px_dashed_#79b8c2]">
           Drop images or text files to attach
         </div>
       )}
       <form
-        className="assistant-compose relative z-[3] grid [flex:0_0_auto] gap-2 [padding:10px_13px_8px] [background:#fff] [border-top:1px_solid_#e8eef0] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_textarea]:max-h-35 [&_textarea]:min-h-9.5 [&_textarea]:w-full [&_textarea]:[resize:vertical] [&_textarea]:bg-transparent [&_textarea]:p-[8px_9px] [&_textarea]:text-[12px] [&_textarea]:leading-[1.5] [&_textarea]:text-[#243e48] [&_textarea]:[outline:0] [&_textarea]:[border:0] [&_textarea]:[font:inherit] [&_textarea::placeholder]:text-[#94a4a8] [&_textarea:focus]:border-[#176b7d] [&_textarea:focus]:[outline:0] [&_textarea:focus]:[outline-offset:1px]"
+        className="assistant-compose relative z-[3] grid [flex:0_0_auto] gap-2 [padding:10px_13px_8px] [background:#fff] [border-top:1px_solid_var(--color-ui-blue-60)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_textarea]:max-h-35 [&_textarea]:min-h-9.5 [&_textarea]:w-full [&_textarea]:[resize:vertical] [&_textarea]:bg-transparent [&_textarea]:p-[8px_9px] [&_textarea]:text-ui-12 [&_textarea]:leading-[1.5] [&_textarea]:text-[#243e48] [&_textarea]:[outline:0] [&_textarea]:[border:0] [&_textarea]:[font:inherit] [&_textarea::placeholder]:text-ui-slate-80 [&_textarea:focus]:border-ui-teal-840 [&_textarea:focus]:[outline:0] [&_textarea:focus]:[outline-offset:1px]"
         onSubmit={onSubmit}
       >
         {attachments.length > 0 && (
-          <section className="flex [gap:7px] [overflow-x:auto] [padding:0_1px_2px]" aria-label="Attachments">
+          <section className="flex gap-ui-7 [overflow-x:auto] [padding:0_1px_2px]" aria-label="Attachments">
             {attachments.map((attachment) => (
               <AttachmentPreview
                 key={attachment.id}
@@ -680,12 +676,12 @@ export function AssistantChat({
           </section>
         )}
         {attachmentError && (
-          <p className="[margin:0_2px] [font-size:10px] [line-height:1.4] [color:#a33a3a]" role="alert">
+          <p className="[margin:0_2px] text-ui-10 [line-height:1.4] text-ui-rose-100" role="alert">
             {attachmentError}
           </p>
         )}
         {shapePicking && (
-          <p className="m-[0_2px] text-[10px] leading-[1.4] text-(--button-hover-color)" role="status">
+          <p className="m-[0_2px] text-ui-10 leading-[1.4] text-(--button-hover-color)" role="status">
             Click a shape on the canvas to add it to your prompt.
           </p>
         )}
@@ -697,7 +693,7 @@ export function AssistantChat({
           maxHeight={140}
           isLoading={busy}
         >
-          <div className="grid [grid-template-columns:minmax(0,_1fr)_auto] [align-items:end] [gap:5px] [border-radius:var(--ui-radius)] [padding:7px] [background:#fff] [border:1px_solid_#d4e0e3] [transition:border-color_0.15s,_box-shadow_0.15s] focus-within:[border-color:#70b4bf] focus-within:[box-shadow:0_0_0_3px_rgb(23_107_125_/_9%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)">
+          <div className="grid [grid-template-columns:minmax(0,_1fr)_auto] [align-items:end] gap-ui-5 [border-radius:var(--ui-radius)] [padding:7px] [background:#fff] [border:1px_solid_var(--color-ui-teal-390)] [transition:border-color_0.15s,_box-shadow_0.15s] focus-within:[border-color:#70b4bf] focus-within:[box-shadow:0_0_0_3px_rgb(23_107_125_/_9%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)">
             <PromptInputTextarea
               aria-label="Message"
               placeholder="Message the assistant…"
@@ -718,12 +714,12 @@ export function AssistantChat({
                   <Settings2 size={17} />
                 </PromptInputAction>
                 {configOpen && (
-                  <div className="absolute [right:0] [bottom:calc(100%_+_8px)] [z-index:12] max-h-[min(60vh,_520px)] w-72.5 [scrollbar-gutter:stable] overflow-hidden overflow-x-hidden overflow-y-auto [overscroll-behavior:contain] [border-radius:var(--ui-radius)] p-2 text-[#36525b] [box-shadow:0_8px_24px_rgb(25_56_67_/_16%)] [background:#fff] [border:1px_solid_#dce7e9] [&::-webkit-scrollbar]:w-[7px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#b8cbd0] [&::-webkit-scrollbar-thumb]:[border:2px_solid_#fff]">
+                  <div className="absolute [right:0] [bottom:calc(100%_+_8px)] [z-index:12] max-h-[min(60vh,_520px)] w-72.5 [scrollbar-gutter:stable] overflow-hidden overflow-x-hidden overflow-y-auto [overscroll-behavior:contain] [border-radius:var(--ui-radius)] p-2 text-ui-blue-130 [box-shadow:0_8px_24px_rgb(25_56_67_/_16%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-290)] [&::-webkit-scrollbar]:w-[7px] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#b8cbd0] [&::-webkit-scrollbar-thumb]:[border:2px_solid_#fff]">
                     {skillStep === "root" ? (
                       <>
                         <button
                           type="button"
-                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => {
                             fileRef.current?.click();
                             setConfigOpen(false);
@@ -736,7 +732,7 @@ export function AssistantChat({
                         </button>
                         <button
                           type="button"
-                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => {
                             onToggleShapePicking();
                             setConfigOpen(false);
@@ -747,10 +743,10 @@ export function AssistantChat({
                           </span>
                           <span>Pick canvas shape</span>
                         </button>
-                        <div className="m-[7px_4px] h-[1px] bg-[#e5edef]" />
+                        <div className="m-[7px_4px] h-[1px] bg-ui-teal-210" />
                         <button
                           type="button"
-                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => setSkillStep("system")}
                         >
                           <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
@@ -764,7 +760,7 @@ export function AssistantChat({
                         </button>
                         <button
                           type="button"
-                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
+                          className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => setSkillStep("models")}
                         >
                           <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
@@ -781,7 +777,7 @@ export function AssistantChat({
                       <>
                         <button
                           type="button"
-                          className="flex min-h-10 w-full cursor-pointer items-center [justify-content:flex-start] gap-[9px] rounded-(--ui-radius) bg-transparent p-[8px_12px] text-left text-[14px] font-bold text-[#176b7d] [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d]"
+                          className="flex min-h-10 w-full cursor-pointer items-center [justify-content:flex-start] gap-ui-9 rounded-(--ui-radius) bg-transparent p-[8px_12px] text-left text-ui-14 font-bold text-ui-teal-840 [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840"
                           onClick={() => setSkillStep("root")}
                         >
                           <ArrowLeft size={16} /> {skillStep === "models" ? "Model" : "Skills"}
@@ -791,7 +787,7 @@ export function AssistantChat({
                             <button
                               key={model}
                               type="button"
-                              className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${model === modelId ? " selected" : ""}`}
+                              className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${model === modelId ? " selected" : ""}`}
                               onClick={() => {
                                 onSelectModel(model);
                                 setConfigOpen(false);
@@ -804,7 +800,7 @@ export function AssistantChat({
                           ))
                         ) : (
                           <>
-                            <p className="m-[10px_12px_4px] text-[10px] font-bold tracking-[0.04em] text-[#71878e] uppercase">
+                            <p className="m-[10px_12px_4px] text-ui-10 font-bold tracking-[0.04em] text-ui-slate-160 uppercase">
                               Archboard system skills
                             </p>
                             {skillChoices
@@ -813,7 +809,7 @@ export function AssistantChat({
                                 <button
                                   key={skill.id}
                                   type="button"
-                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
+                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
                                   onClick={() => {
                                     onSelectSkill(skill);
                                     setConfigOpen(false);
@@ -830,7 +826,7 @@ export function AssistantChat({
                                   )}
                                 </button>
                               ))}
-                            <p className="m-[10px_12px_4px] text-[10px] font-bold tracking-[0.04em] text-[#71878e] uppercase">
+                            <p className="m-[10px_12px_4px] text-ui-10 font-bold tracking-[0.04em] text-ui-slate-160 uppercase">
                               My skills
                             </p>
                             {skillChoices
@@ -839,7 +835,7 @@ export function AssistantChat({
                                 <button
                                   key={skill.id}
                                   type="button"
-                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-[9px] [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-[14px] leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-[#eef6f7] hover:text-[#176b7d] [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-[#eaf5f6] [&.selected]:font-bold [&.selected]:text-[#176b7d] [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
+                                  className={`grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px] assistant-config-item${skill.id === skillId ? " selected" : ""}`}
                                   onClick={() => {
                                     onSelectSkill(skill);
                                     setConfigOpen(false);
@@ -857,7 +853,7 @@ export function AssistantChat({
                                 </button>
                               ))}
                             {!skillChoices.some((skill) => skill.source === "mine") && (
-                              <p className="m-[6px_10px_9px] text-[11px] text-[#788d93]">No saved skills yet.</p>
+                              <p className="m-[6px_10px_9px] text-ui-11 text-[#788d93]">No saved skills yet.</p>
                             )}
                           </>
                         )}
@@ -911,7 +907,7 @@ export function AssistantChat({
             {skillName}
           </Button>
           <span
-            className="min-w-0 overflow-hidden text-[10px] leading-[1.4] text-ellipsis whitespace-nowrap text-[#71878e] [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]"
+            className="min-w-0 overflow-hidden text-ui-10 leading-[1.4] text-ellipsis whitespace-nowrap text-ui-slate-160 [.profile-assistant-settings_&]:rounded-full [.profile-assistant-settings_&]:bg-(--surface-hover) [.profile-assistant-settings_&]:p-[5px_9px] [.profile-assistant-settings_&]:text-(--button-primary-background) [.profile-assistant-settings_&]:[border:1px_solid_var(--border-subtle)]"
             title="Current assistant model"
           >
             {modelId || "Loading model…"}
@@ -926,7 +922,7 @@ export function AssistantChat({
             >
               <section
                 ref={previewRef}
-                className="assistant-skill-preview relative inset-[auto] right-4 bottom-20.5 z-[15] flex h-[min(86vh,_900px)] max-h-[none] w-[min(900px,_calc(100vw_-_48px))] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-[#36525b] shadow-[0_24px_70px_rgb(12_32_39_/_30%)] [border:1px_solid_#dce7e9] max-[600px]:h-[calc(100dvh_-_20px)] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&_h3]:m-[0_0_10px] [&_h3]:mb-3.5 [&_h3]:text-[16px] [&_pre]:m-0 [&_pre]:text-[11px] [&_pre]:leading-[1.5] [&_pre]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_pre]:[font:inherit] [&>header]:flex [&>header]:[flex:0_0_auto] [&>header]:items-center [&>header]:justify-between [&>header]:gap-5 [&>header]:p-[22px_28px] [&>header]:[border-bottom:1px_solid_#e2eaec] max-[600px]:[&>header]:p-4 [&>header_h3]:m-0 [&>header_h3]:text-[20px] [&>header_p]:m-[4px_0_0] [&>header_p]:text-[12px] [&>header_p]:text-[#71878e] [&>header>button]:[float:none] [&>header>button]:grid [&>header>button]:h-9.5 [&>header>button]:w-9.5 [&>header>button]:[flex:0_0_38px] [&>header>button]:place-items-center [&>header>button]:rounded-[10px] [&>header>button]:bg-[#f2f7f8] [&>header>button]:text-[26px]"
+                className="assistant-skill-preview relative inset-[auto] right-4 bottom-20.5 z-[15] flex h-[min(86vh,_900px)] max-h-[none] w-[min(900px,_calc(100vw_-_48px))] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-ui-blue-130 shadow-[0_24px_70px_rgb(12_32_39_/_30%)] [border:1px_solid_var(--color-ui-teal-290)] max-[600px]:h-[calc(100dvh_-_20px)] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&_h3]:m-[0_0_10px] [&_h3]:mb-3.5 [&_h3]:text-ui-16 [&_pre]:m-0 [&_pre]:text-ui-11 [&_pre]:leading-[1.5] [&_pre]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_pre]:[font:inherit] [&>header]:flex [&>header]:[flex:0_0_auto] [&>header]:items-center [&>header]:justify-between [&>header]:gap-5 [&>header]:p-[22px_28px] [&>header]:[border-bottom:1px_solid_#e2eaec] max-[600px]:[&>header]:p-4 [&>header_h3]:m-0 [&>header_h3]:text-ui-20 [&>header_p]:m-[4px_0_0] [&>header_p]:text-ui-12 [&>header_p]:text-ui-slate-160 [&>header>button]:[float:none] [&>header>button]:grid [&>header>button]:h-9.5 [&>header>button]:w-9.5 [&>header>button]:[flex:0_0_38px] [&>header>button]:place-items-center [&>header>button]:rounded-[10px] [&>header>button]:bg-[#f2f7f8] [&>header>button]:text-[26px]"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`${skillName} skill`}

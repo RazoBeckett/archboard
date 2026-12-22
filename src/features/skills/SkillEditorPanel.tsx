@@ -57,13 +57,13 @@ export function SkillEditorPanel({
 
   return (
     <section
-      className="mt-8 rounded-2xl border border-[#cfe0e3] bg-white p-5 shadow-sm sm:p-7"
+      className="mt-8 rounded-2xl border border-ui-teal-420 bg-white p-5 shadow-sm sm:p-7"
       aria-label="Skill editor"
     >
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold">Skill editor</h2>
-          <p className="mt-1 text-sm text-[#526a72]">Write Markdown and save versions as drafts.</p>
+          <p className="mt-1 text-sm text-ui-slate-280">Write Markdown and save versions as drafts.</p>
         </div>
         <Button type="button" variant="quiet" onClick={onClose}>
           Close
@@ -142,7 +142,7 @@ export function SkillEditorPanel({
         )}
         {markdownMode === "text" ? (
           <textarea
-            className="min-h-[360px] rounded-lg border border-[#cbd9dc] p-3 font-mono text-sm leading-6 font-normal"
+            className="min-h-[360px] rounded-lg border border-ui-teal-470 p-3 font-mono text-sm leading-6 font-normal"
             value={draft.content}
             onChange={(event) => onChange({ ...draft, content: event.target.value })}
           />
@@ -156,7 +156,7 @@ export function SkillEditorPanel({
         <Button variant="primary" type="button" disabled={isBusy} onClick={onSave}>
           <Save size={16} aria-hidden="true" /> Save draft
         </Button>
-        <span className="self-center text-xs text-[#71878e]">
+        <span className="self-center text-xs text-ui-slate-160">
           {isHosted
             ? `Hosted account: ${savedFileCount} of 2 skill files used; versions are unlimited.`
             : "Local drafts are saved on this device with no skill count limit."}

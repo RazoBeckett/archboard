@@ -66,7 +66,7 @@ export function SkillPreviewDialog({ skill, onClose }: { skill: PreviewSkill; on
   return (
     <dialog
       ref={dialog}
-      className="m-auto max-h-[min(88vh,_960px)] w-[min(920px,_calc(100vw_-_32px))] max-w-[none] overflow-hidden rounded-[18px] bg-white p-0 text-[#173746] shadow-[0_24px_80px_rgb(11_39_49_/_24%)] [border:1px_solid_#dce5e7] max-[600px]:max-h-[92vh] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&::backdrop]:[backdrop-filter:blur(3px)] [&::backdrop]:[background:rgb(10_28_38_/_56%)]"
+      className="m-auto max-h-[min(88vh,_960px)] w-[min(920px,_calc(100vw_-_32px))] max-w-[none] overflow-hidden rounded-[18px] bg-white p-0 text-ui-blue-210 shadow-[0_24px_80px_rgb(11_39_49_/_24%)] [border:1px_solid_var(--color-ui-teal-330)] max-[600px]:max-h-[92vh] max-[600px]:w-[calc(100vw_-_20px)] max-[600px]:rounded-[14px] [&::backdrop]:[backdrop-filter:blur(3px)] [&::backdrop]:[background:rgb(10_28_38_/_56%)]"
       aria-labelledby="skill-preview-title"
       onClose={onClose}
       onClick={(event) => {
@@ -75,7 +75,7 @@ export function SkillPreviewDialog({ skill, onClose }: { skill: PreviewSkill; on
         }
       }}
     >
-      <header className="sticky top-0 z-[1] flex items-center justify-between gap-4 bg-white p-[18px_22px] [border-bottom:1px_solid_#dce5e7] [&_h2]:m-0 [&_h2]:text-[16px] [&_h2]:[font-weight:750] [&_p]:m-[4px_0_0] [&_p]:text-[12px] [&_p]:text-[#71878e]">
+      <header className="sticky top-0 z-[1] flex items-center justify-between gap-4 bg-white p-[18px_22px] [border-bottom:1px_solid_var(--color-ui-teal-330)] [&_h2]:m-0 [&_h2]:text-ui-16 [&_h2]:[font-weight:750] [&_p]:m-[4px_0_0] [&_p]:text-ui-12 [&_p]:text-ui-slate-160">
         <div>
           <Heading id="skill-preview-title">
             {"name" in skill ? skill.name : "Diagram generation"} · {skill.version}

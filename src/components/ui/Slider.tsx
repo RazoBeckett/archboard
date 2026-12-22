@@ -56,7 +56,7 @@ export function Slider({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
       >
-        <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-[#dce7e8]">
+        <SliderPrimitive.Track className="relative h-1 w-full overflow-hidden rounded-full bg-ui-teal-320">
           <SliderPrimitive.Indicator className="absolute h-full rounded-[inherit] bg-(--button-primary-background)" />
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb className="ui-slider-thumb h-3 w-3 rounded-full bg-white shadow-[0_1px_3px_rgb(25_51_59_/_20%)] [border:2px_solid_var(--button-primary-background)] focus-visible:[outline:2px_solid_var(--control-border-hover)] focus-visible:[outline-offset:2px]" />

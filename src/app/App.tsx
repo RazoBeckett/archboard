@@ -69,7 +69,7 @@ const SkillLibraryPage = lazy(() =>
 );
 
 const routeLoadingFallback = (
-  <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+  <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
     <span>Loading…</span>
   </div>
 );
@@ -487,7 +487,7 @@ function App() {
         <PresentationRoute project={viewProject} showExit={false} showToolbar={viewProject.presentation === true} />
       </Suspense>
     ) : (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-[#60777e] [font:14px_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-[#b6e5eb]">
+      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
         No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and
         auth_token.
       </div>
@@ -505,7 +505,7 @@ function App() {
       hasPresentationAuth && !scopedLocalPresentation && remotePresentation?.id !== presentationId;
     if (presentationAuthChecking || remotePresentationLoading) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
           <span>Loading presentation…</span>
         </div>
       );
@@ -524,11 +524,11 @@ function App() {
         <PresentationRoute project={project} />
       </Suspense>
     ) : remotePresentationError?.id === presentationId ? (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-[#60777e] [font:14px_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-[#b6e5eb]">
+      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
         {remotePresentationError.message}
       </div>
     ) : (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-[#60777e] [font:14px_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-[#b6e5eb]">
+      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
         Project not found.
       </div>
     );
@@ -569,7 +569,7 @@ function App() {
       );
     }
     return (
-      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
         <span>Checking Your Workspace...</span>
       </div>
     );
@@ -657,14 +657,14 @@ function App() {
   if (!loadedProject || loadedProject.id !== projectId) {
     if (isDev && projectId) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
           <span>Loading local project…</span>
         </div>
       );
     }
     if (!isDev && !user && isRoot) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
           <span>Preparing your trial workspace…</span>
         </div>
       );
@@ -688,8 +688,8 @@ export default App;
 
 function AuthNotice({ title, message, children }: { title: string; message: string; children: ReactNode }) {
   return (
-    <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:#f8fbfa] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block dark:bg-(--surface-page) dark:text-(--text-primary)">
-      <section className="flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:#fbfdfc] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5 dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_22px] [&_h2]:tracking-[-3.8px] [&_h2]:text-[#143640] [&_h2]:[font:700_clamp(42px,_4.3vw,_65px)_/_0.99_'Google_Sans',_sans-serif] max-[800px]:[&_h2]:[font-size:clamp(40px,_10vw,_56px)] max-[520px]:[&_h2]:tracking-[-2.6px] dark:[&_h2]:text-(--text-primary) [&_h2_em]:text-[#0d7585] [&_h2_em]:[font-style:normal] [&_p]:m-0 [&_p]:max-w-100 [&_p]:text-[15px] [&_p]:leading-[1.8] [&_p]:text-[#667e83] dark:[&_p]:text-(--text-secondary)">
+    <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:var(--color-ui-green-20)] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block dark:bg-(--surface-page) dark:text-(--text-primary)">
+      <section className="flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:var(--color-ui-green-10)] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5 dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_22px] [&_h2]:tracking-[-3.8px] [&_h2]:text-ui-teal-970 [&_h2]:[font:700_clamp(42px,_4.3vw,_65px)_/_0.99_'Google_Sans',_sans-serif] max-[800px]:[&_h2]:[font-size:clamp(40px,_10vw,_56px)] max-[520px]:[&_h2]:tracking-[-2.6px] dark:[&_h2]:text-(--text-primary) [&_h2_em]:text-ui-teal-860 [&_h2_em]:[font-style:normal] [&_p]:m-0 [&_p]:max-w-100 [&_p]:text-ui-15 [&_p]:leading-[1.8] [&_p]:text-ui-slate-210 dark:[&_p]:text-(--text-secondary)">
         <BrandMark />
         <h1>{title}</h1>
         <p>{message}</p>

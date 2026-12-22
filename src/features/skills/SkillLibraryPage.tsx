@@ -216,10 +216,10 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
   const savedFileCount = new Set(saved.map((skill) => skill.id)).size;
 
   return (
-    <main className="min-h-screen overflow-y-auto bg-[#f5f7f7] text-[#173746] scheme-light [--border-subtle:#dce5e7] [--button-hover-color:#176b7d] [--control-border:#d2e0e2] [--control-text:#314e58] [--surface-control:#fbfdfd] [--surface-hover:#edf7f8] [--surface-panel:#fff] [--text-primary:#193c48] [--text-secondary:#61777e]">
-      <header className="flex min-h-[68px] items-center border-b border-[#dce5e7] bg-white px-6 sm:px-10">
+    <main className="min-h-screen overflow-y-auto bg-ui-slate-10 text-ui-blue-210 scheme-light [--border-subtle:var(--color-ui-teal-330)] [--button-hover-color:var(--color-ui-teal-840)] [--control-border:#d2e0e2] [--control-text:var(--color-ui-blue-140)] [--surface-control:var(--color-ui-teal-10)] [--surface-hover:var(--color-ui-teal-120)] [--surface-panel:#fff] [--text-primary:#193c48] [--text-secondary:#61777e]">
+      <header className="flex min-h-[68px] items-center border-b border-ui-teal-330 bg-white px-6 sm:px-10">
         <a
-          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#176b7d] hover:bg-[#edf7f8]"
+          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-ui-teal-840 hover:bg-ui-teal-120"
           href="/"
         >
           <ArrowLeft size={16} aria-hidden="true" /> Back to Archboard
@@ -231,11 +231,11 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
           <h1 id="skill-library-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
             Archboard skills
           </h1>
-          <p className="mt-4 max-w-2xl text-base leading-7 text-[#526a72]">
+          <p className="mt-4 max-w-2xl text-base leading-7 text-ui-slate-280">
             Browse published skills, download versions, or create your own from the Archboard diagram skill.
           </p>
           {notice && (
-            <p className="mt-4 rounded-lg bg-[#edf7f8] p-3 text-sm text-[#315e68]" role="status">
+            <p className="mt-4 rounded-lg bg-ui-teal-120 p-3 text-sm text-[#315e68]" role="status">
               {notice}
             </p>
           )}
@@ -274,9 +274,9 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
             ) : null
           }
         />
-        <aside className="mt-10 rounded-2xl border border-[#cfe2e5] bg-[#edf7f8] p-6">
+        <aside className="mt-10 rounded-2xl border border-ui-teal-400 bg-ui-teal-120 p-6">
           <h2 className="text-lg font-bold">Specialized skills are planned</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-[#526a72]">
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-ui-slate-280">
             This library can grow to include focused skills for different diagram types.
           </p>
         </aside>

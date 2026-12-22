@@ -451,11 +451,11 @@ export function PresentationView({
   };
   const presentationNodes = nodes;
   return (
-    <main className="presentation-shell relative flex [height:100vh] [min-height:100dvh] [width:100vw] [min-width:0] flex-col overflow-hidden [background:#f7fafb] dark:bg-(--surface-page) dark:text-(--text-primary)">
+    <main className="presentation-shell relative flex [height:100vh] [min-height:100dvh] [width:100vw] [min-width:0] flex-col overflow-hidden [background:var(--color-ui-blue-20)] dark:bg-(--surface-page) dark:text-(--text-primary)">
       {showToolbar && (
         <header className="pointer-events-none absolute inset-0 z-[30]" aria-label="Presentation controls">
           <div
-            className="[pointer-events:auto] absolute top-[max(12px,_env(safe-area-inset-top))] left-[max(12px,_env(safe-area-inset-left))] inline-flex min-h-9.5 max-w-[min(60vw,_calc(100vw_-_88px))] items-center gap-2 rounded-(--ui-radius) bg-(--surface-panel) p-[0_12px] text-(--text-primary) shadow-[0_6px_20px_rgb(30_57_64_/_10%)] [border:1px_solid_var(--border-subtle)] max-[700px]:min-h-8.5 max-[700px]:max-w-[calc(100vw_-_76px)] max-[700px]:[padding-inline:9px] [&>strong]:overflow-hidden [&>strong]:text-[13px] [&>strong]:[font-weight:650] [&>strong]:text-ellipsis [&>strong]:whitespace-nowrap max-[700px]:[&>strong]:text-[12px] [&>svg]:[flex:0_0_auto] [&>svg]:text-(--text-secondary)"
+            className="[pointer-events:auto] absolute top-[max(12px,_env(safe-area-inset-top))] left-[max(12px,_env(safe-area-inset-left))] inline-flex min-h-9.5 max-w-[min(60vw,_calc(100vw_-_88px))] items-center gap-2 rounded-(--ui-radius) bg-(--surface-panel) p-[0_12px] text-(--text-primary) shadow-[0_6px_20px_rgb(30_57_64_/_10%)] [border:1px_solid_var(--border-subtle)] max-[700px]:min-h-8.5 max-[700px]:max-w-[calc(100vw_-_76px)] max-[700px]:[padding-inline:9px] [&>strong]:overflow-hidden [&>strong]:text-ui-13 [&>strong]:[font-weight:650] [&>strong]:text-ellipsis [&>strong]:whitespace-nowrap max-[700px]:[&>strong]:text-ui-12 [&>svg]:[flex:0_0_auto] [&>svg]:text-(--text-secondary)"
             title={project.name}
           >
             <PresentationIcon size={16} aria-hidden="true" />
@@ -486,7 +486,7 @@ export function PresentationView({
             >
               <button
                 type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-[1px] [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "laser" ? " active" : ""}`}
+                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "laser" ? " active" : ""}`}
                 onClick={() => setTool("laser")}
                 title="Laser pointer (L)"
                 aria-label="Laser pointer"
@@ -494,7 +494,7 @@ export function PresentationView({
               >
                 <MousePointer2 size={19} aria-hidden="true" />
                 <span
-                  className="text-[9px] leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
                   aria-hidden="true"
                 >
                   L
@@ -502,7 +502,7 @@ export function PresentationView({
               </button>
               <button
                 type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-[1px] [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "pencil" ? " active" : ""}`}
+                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "pencil" ? " active" : ""}`}
                 onClick={() => setTool("pencil")}
                 title="Pencil (P)"
                 aria-label="Pencil"
@@ -510,7 +510,7 @@ export function PresentationView({
               >
                 <PenLine size={19} aria-hidden="true" />
                 <span
-                  className="text-[9px] leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
                   aria-hidden="true"
                 >
                   P
@@ -518,7 +518,7 @@ export function PresentationView({
               </button>
               <button
                 type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-[1px] [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "highlighter" ? " active" : ""}`}
+                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "highlighter" ? " active" : ""}`}
                 onClick={() => setTool("highlighter")}
                 title="Highlighter (H)"
                 aria-label="Highlighter"
@@ -526,7 +526,7 @@ export function PresentationView({
               >
                 <Highlighter size={19} aria-hidden="true" />
                 <span
-                  className="text-[9px] leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
                   aria-hidden="true"
                 >
                   H
@@ -534,7 +534,7 @@ export function PresentationView({
               </button>
               <button
                 type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-[1px] [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "eraser" ? " active" : ""}`}
+                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "eraser" ? " active" : ""}`}
                 onClick={() => setTool("eraser")}
                 title="Eraser (E)"
                 aria-label="Eraser"
@@ -542,7 +542,7 @@ export function PresentationView({
               >
                 <Eraser size={19} aria-hidden="true" />
                 <span
-                  className="text-[9px] leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
                   aria-hidden="true"
                 >
                   E
@@ -557,7 +557,7 @@ export function PresentationView({
               >
                 <Trash2 size={17} aria-hidden="true" />
                 <span
-                  className="text-[9px] leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
                   aria-hidden="true"
                 >
                   C
@@ -565,7 +565,7 @@ export function PresentationView({
               </Button>
               <span className="m-[0_3px] h-7.5 w-[1px] [flex:0_0_1px] bg-(--border-subtle)" aria-hidden="true" />
               <div
-                className="inline-flex min-h-9.5 items-center gap-[7px] p-[0_6px] text-[10px] font-semibold whitespace-nowrap text-(--text-secondary) [&_.color-swatch:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [&_.color-swatch:focus-visible]:[outline-offset:2px] [&:has(.color-swatch:focus-visible)]:[outline:2px_solid_var(--control-border-hover)] [&:has(.color-swatch:focus-visible)]:[outline-offset:2px]"
+                className="inline-flex min-h-9.5 items-center gap-ui-7 p-[0_6px] text-ui-10 font-semibold whitespace-nowrap text-(--text-secondary) [&_.color-swatch:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [&_.color-swatch:focus-visible]:[outline-offset:2px] [&:has(.color-swatch:focus-visible)]:[outline:2px_solid_var(--control-border-hover)] [&:has(.color-swatch:focus-visible)]:[outline-offset:2px]"
                 role="group"
                 aria-label="Annotation color"
               >
@@ -580,7 +580,7 @@ export function PresentationView({
                   />
                 </div>
               </div>
-              <label className="presentation-thickness inline-flex min-h-9.5 items-center gap-[7px] p-[0_6px] text-[10px] font-semibold whitespace-nowrap text-(--text-secondary) [&_.ui-slider-thumb:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [&_.ui-slider-thumb:focus-visible]:[outline-offset:2px] [&_b]:min-w-7.5 [&_b]:tracking-[0] [&_b]:text-(--text-primary) [&_b]:[text-transform:none] [&_b]:[font:10px_'Google_Sans',_monospace] [&:has(.ui-slider-thumb:focus-visible)]:[outline:2px_solid_var(--control-border-hover)] [&:has(.ui-slider-thumb:focus-visible)]:[outline-offset:2px]">
+              <label className="presentation-thickness inline-flex min-h-9.5 items-center gap-ui-7 p-[0_6px] text-ui-10 font-semibold whitespace-nowrap text-(--text-secondary) [&_.ui-slider-thumb:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [&_.ui-slider-thumb:focus-visible]:[outline-offset:2px] [&_b]:min-w-7.5 [&_b]:tracking-[0] [&_b]:text-(--text-primary) [&_b]:[text-transform:none] [&_b]:[font:var(--text-ui-10)_'Google_Sans',_monospace] [&:has(.ui-slider-thumb:focus-visible)]:[outline:2px_solid_var(--control-border-hover)] [&:has(.ui-slider-thumb:focus-visible)]:[outline-offset:2px]">
                 <div className="[.presentation-thickness_&]:w-19 [.presentation-thickness_&]:[flex:0_0_76px] max-[700px]:[.presentation-thickness_&]:w-15 max-[700px]:[.presentation-thickness_&]:[flex-basis:60px]">
                   <Slider
                     aria-label="Annotation size"
@@ -742,14 +742,14 @@ export function LivePresentationView({ shareId, projectFromViewPayload }: LivePr
   }, [shareId, projectFromViewPayload]);
   if (status === "loading") {
     return (
-      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center [font-size:16px] [color:#55727a] [background:#f5f7f7] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
         <span>Loading presentation…</span>
       </div>
     );
   }
   if (status === "missing" || !project) {
     return (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-[#60777e] [font:14px_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-[#b6e5eb]">
+      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
         This presentation link is not available.
       </div>
     );

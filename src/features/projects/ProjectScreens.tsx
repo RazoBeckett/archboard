@@ -105,7 +105,7 @@ function relativeUpdatedLabel(timestamp: number) {
 }
 export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
   return (
-    <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:#f8fbfa] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block dark:bg-(--surface-page) dark:text-(--text-primary)">
+    <main className="auth-shell grid [min-height:100vh] [width:100%] [grid-template-columns:minmax(0,_1.15fr)_minmax(430px,_0.85fr)] [background:var(--color-ui-green-20)] max-[1050px]:[grid-template-columns:minmax(0,_1fr)_minmax(380px,_0.86fr)] max-[800px]:block dark:bg-(--surface-page) dark:text-(--text-primary)">
       <section
         className="auth-showcase relative [isolation:isolate] [min-height:100vh] overflow-hidden [color:#e5f4f4] [background:#071b2d] max-[800px]:[min-height:54vh] max-[520px]:[min-height:49vh]"
         aria-labelledby="auth-showcase-title"
@@ -142,7 +142,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
         <div className="[pointer-events:none] absolute [inset:0] [z-index:1] [background:linear-gradient(115deg,_rgb(4_21_38_/_72%)_0%,_rgb(4_30_45_/_30%)_47%,_rgb(7_25_41_/_40%)_100%),_radial-gradient(circle_at_15%_20%,_rgb(131_221_222_/_11%),_transparent_30%)]" />
         <div className="relative [z-index:2] flex [min-height:100vh] flex-col justify-between [padding:42px_clamp(34px,_5vw,_76px)_34px] max-[1050px]:[padding-inline:42px] max-[800px]:[min-height:54vh] max-[800px]:[padding:28px_26px_28px] max-[520px]:[min-height:49vh]">
           <BrandMark variant="white" />
-          <div className="relative [z-index:1] [margin:auto_0_11vh] [width:min(100%,_690px)] max-[800px]:[margin:auto_0_0] [&>p]:m-[24px_0_0] [&>p]:max-w-[465px] [&>p]:[font-size:clamp(14px,_1.25vw,_17px)] [&>p]:leading-[1.7] [&>p]:text-[#b5d1d2] max-[800px]:[&>p]:mt-2.5 max-[800px]:[&>p]:text-[13px] max-[520px]:[&>p]:max-w-85 max-[520px]:[&>p]:leading-[1.55]">
+          <div className="relative [z-index:1] [margin:auto_0_11vh] [width:min(100%,_690px)] max-[800px]:[margin:auto_0_0] [&>p]:m-[24px_0_0] [&>p]:max-w-[465px] [&>p]:[font-size:clamp(14px,_1.25vw,_17px)] [&>p]:leading-[1.7] [&>p]:text-[#b5d1d2] max-[800px]:[&>p]:mt-2.5 max-[800px]:[&>p]:text-ui-13 max-[520px]:[&>p]:max-w-85 max-[520px]:[&>p]:leading-[1.55]">
             <div className="flex [height:clamp(230px,_25vw,_300px)] [width:100%] [max-width:820px] flex-col max-[800px]:[height:180px] max-[520px]:[height:164px]">
               <h1 id="auth-showcase-title" className="sr-only">
                 Shape Systems Clearly
@@ -182,7 +182,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
         </div>
       </section>
       <section
-        className="flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:#fbfdfc] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5 dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_22px] [&_h2]:tracking-[-3.8px] [&_h2]:text-[#143640] [&_h2]:[font:700_clamp(42px,_4.3vw,_65px)_/_0.99_'Google_Sans',_sans-serif] max-[800px]:[&_h2]:[font-size:clamp(40px,_10vw,_56px)] max-[520px]:[&_h2]:tracking-[-2.6px] dark:[&_h2]:text-(--text-primary) [&_h2_em]:text-[#0d7585] [&_h2_em]:[font-style:normal] [&_p]:m-0 [&_p]:max-w-100 [&_p]:text-[15px] [&_p]:leading-[1.8] [&_p]:text-[#667e83] dark:[&_p]:text-(--text-secondary)"
+        className="flex [min-height:100vh] [width:100%] flex-col justify-center [padding:clamp(44px,_8vw,_116px)] [background:var(--color-ui-green-10)] max-[1050px]:[padding-inline:56px] max-[800px]:[min-height:46vh] max-[800px]:[padding:50px_26px_58px] max-[520px]:[min-height:51vh] max-[520px]:pt-9.5 dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_22px] [&_h2]:tracking-[-3.8px] [&_h2]:text-ui-teal-970 [&_h2]:[font:700_clamp(42px,_4.3vw,_65px)_/_0.99_'Google_Sans',_sans-serif] max-[800px]:[&_h2]:[font-size:clamp(40px,_10vw,_56px)] max-[520px]:[&_h2]:tracking-[-2.6px] dark:[&_h2]:text-(--text-primary) [&_h2_em]:text-ui-teal-860 [&_h2_em]:[font-style:normal] [&_p]:m-0 [&_p]:max-w-100 [&_p]:text-ui-15 [&_p]:leading-[1.8] [&_p]:text-ui-slate-210 dark:[&_p]:text-(--text-secondary)"
         aria-labelledby="auth-title"
       >
         <div className="hidden">
@@ -197,7 +197,7 @@ export function PremiumAuthScreen({ onStart }: { onStart: () => void }) {
             <span />
             <span />
           </div>
-          <span className="mb-4.5 block tracking-[1.5px] text-[#66838a] uppercase [font:10px_'Google_Sans',_monospace] dark:text-[#9ab4bb]">
+          <span className="mb-4.5 block tracking-[1.5px] text-[#66838a] uppercase [font:var(--text-ui-10)_'Google_Sans',_monospace] dark:text-[#9ab4bb]">
             Your architecture workspace
           </span>
           <Heading id="auth-title">
@@ -390,7 +390,7 @@ export function ProfileScreen({
     <main className="profile-page settings-page min-h-[100vh] overflow-auto bg-(--surface-page) text-(--text-primary) dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) dark:[&_p]:text-(--text-secondary) dark:[&_small]:text-(--text-secondary)">
       <header className="settings-header flex min-h-14.5 items-center justify-between gap-4 [border-bottom-color:var(--border-subtle)] bg-(--surface-panel) p-[0_clamp(18px,_4vw,_52px)] max-[760px]:min-h-14.5 max-[760px]:[flex-wrap:nowrap] max-[760px]:p-[8px_14px] max-[380px]:gap-2 max-[380px]:[padding-inline:10px]">
         <BrandMark onClick={() => navigate(profileHash ? `/${profileHash}` : "/")} />
-        <div className="[.settings-page_&]:flex [.settings-page_&]:flex-none [.settings-page_&]:items-center [.settings-page_&]:gap-2 max-[380px]:[.settings-page_&]:gap-[5px] max-[380px]:[.settings-page_&_.settings-signout-button_span]:hidden max-[380px]:[.settings-page_&_button]:min-h-10 max-[380px]:[.settings-page_&_button]:min-w-10 max-[380px]:[.settings-page_&_button]:[padding-inline:9px] max-[380px]:[.settings-page_&_button[aria-label='Back_to_workspace']_span]:hidden">
+        <div className="[.settings-page_&]:flex [.settings-page_&]:flex-none [.settings-page_&]:items-center [.settings-page_&]:gap-2 max-[380px]:[.settings-page_&]:gap-ui-5 max-[380px]:[.settings-page_&_.settings-signout-button_span]:hidden max-[380px]:[.settings-page_&_button]:min-h-10 max-[380px]:[.settings-page_&_button]:min-w-10 max-[380px]:[.settings-page_&_button]:[padding-inline:9px] max-[380px]:[.settings-page_&_button[aria-label='Back_to_workspace']_span]:hidden">
           <Button
             variant="secondary"
             aria-label="Back to workspace"
@@ -407,7 +407,7 @@ export function ProfileScreen({
       </header>
       <div className="m-[0_auto] grid max-w-290 grid-cols-[210px_minmax(0,_820px)] gap-[clamp(26px,_5vw,_64px)] p-[32px_28px_64px] max-[760px]:min-w-0 max-[760px]:grid-cols-[1fr] max-[760px]:gap-3 max-[760px]:p-[20px_14px_max(44px,_env(safe-area-inset-bottom))]">
         <nav
-          className={`sticky top-6 grid gap-1 [align-self:start] max-[760px]:fixed max-[760px]:top-[calc(58px_+_12px)] max-[760px]:right-3.5 max-[760px]:z-[120] max-[760px]:block [&_a]:flex [&_a]:min-h-9 [&_a]:items-center [&_a]:gap-[9px] [&_a]:rounded-(--ui-radius) [&_a]:p-[0_10px] [&_a]:text-[12px] [&_a]:font-semibold [&_a]:text-(--text-secondary) [&_a]:[text-decoration:none] max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:[padding-inline:11px] max-[760px]:[&_a]:text-[13px] [&_a:focus-visible]:bg-(--surface-hover) [&_a:focus-visible]:text-(--text-primary) [&_a:focus-visible]:outline-none [&_a:hover]:bg-(--surface-hover) [&_a:hover]:text-(--text-primary) [&_a:hover]:outline-none settings-nav${settingsMenuOpen ? " is-open" : ""}`}
+          className={`sticky top-6 grid gap-1 [align-self:start] max-[760px]:fixed max-[760px]:top-[calc(58px_+_12px)] max-[760px]:right-3.5 max-[760px]:z-[120] max-[760px]:block [&_a]:flex [&_a]:min-h-9 [&_a]:items-center [&_a]:gap-ui-9 [&_a]:rounded-(--ui-radius) [&_a]:p-[0_10px] [&_a]:text-ui-12 [&_a]:font-semibold [&_a]:text-(--text-secondary) [&_a]:[text-decoration:none] max-[760px]:[&_a]:min-h-11 max-[760px]:[&_a]:[padding-inline:11px] max-[760px]:[&_a]:text-ui-13 [&_a:focus-visible]:bg-(--surface-hover) [&_a:focus-visible]:text-(--text-primary) [&_a:focus-visible]:outline-none [&_a:hover]:bg-(--surface-hover) [&_a:hover]:text-(--text-primary) [&_a:hover]:outline-none settings-nav${settingsMenuOpen ? " is-open" : ""}`}
           aria-label="Profile settings"
         >
           <div className="hidden max-[760px]:grid max-[760px]:h-11 max-[760px]:min-h-11 max-[760px]:w-11 max-[760px]:min-w-11 max-[760px]:place-items-center max-[760px]:rounded-[12px] max-[760px]:bg-(--surface-panel) max-[760px]:p-0 max-[760px]:text-(--text-primary) max-[760px]:shadow-[0_5px_18px_rgb(24_47_54_/_12%)] max-[760px]:[border:1px_solid_var(--border-subtle)]">
@@ -422,11 +422,11 @@ export function ProfileScreen({
               {settingsMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </Button>
           </div>
-          <span className="p-[0_10px_9px] text-[10px] font-bold tracking-[0.08em] text-(--text-secondary) uppercase max-[760px]:hidden">
+          <span className="p-[0_10px_9px] text-ui-10 font-bold tracking-[0.08em] text-(--text-secondary) uppercase max-[760px]:hidden">
             Settings
           </span>
           <div
-            className="grid gap-1 max-[760px]:absolute max-[760px]:top-[calc(100%_+_8px)] max-[760px]:right-0 max-[760px]:hidden max-[760px]:w-[min(250px,_calc(100vw_-_28px))] max-[760px]:gap-[3px] max-[760px]:rounded-[12px] max-[760px]:bg-(--surface-panel) max-[760px]:p-[7px] max-[760px]:shadow-[0_12px_32px_rgb(24_47_54_/_18%)] max-[760px]:[border:1px_solid_var(--border-subtle)] max-[760px]:[.settings-nav.is-open_&]:grid"
+            className="grid gap-1 max-[760px]:absolute max-[760px]:top-[calc(100%_+_8px)] max-[760px]:right-0 max-[760px]:hidden max-[760px]:w-[min(250px,_calc(100vw_-_28px))] max-[760px]:gap-ui-3 max-[760px]:rounded-[12px] max-[760px]:bg-(--surface-panel) max-[760px]:p-ui-7 max-[760px]:shadow-[0_12px_32px_rgb(24_47_54_/_18%)] max-[760px]:[border:1px_solid_var(--border-subtle)] max-[760px]:[.settings-nav.is-open_&]:grid"
             id="settings-nav-links"
           >
             <a href="#account" onClick={() => setSettingsMenuOpen(false)}>
@@ -444,7 +444,7 @@ export function ProfileScreen({
           </div>
         </nav>
         <section className="w-full max-w-[none] p-0 max-[760px]:max-w-full max-[760px]:min-w-0">
-          <div className="m-[0_0_22px] max-[760px]:pr-13 [&_h1]:m-[0_0_5px] [&_h1]:text-[24px] [&_h1]:tracking-[-0.5px] [&_h1]:text-(--text-primary) max-[760px]:[&_h1]:[font-size:clamp(30px,_8vw,_38px)] max-[760px]:[&_h1]:tracking-[-1.2px] [&_p]:m-0 [&_p]:text-[12px] [&_p]:leading-[1.5] [&_p]:text-(--text-secondary) max-[760px]:[&_p]:[overflow-wrap:anywhere]">
+          <div className="m-[0_0_22px] max-[760px]:pr-13 [&_h1]:m-[0_0_5px] [&_h1]:text-ui-24 [&_h1]:tracking-[-0.5px] [&_h1]:text-(--text-primary) max-[760px]:[&_h1]:[font-size:clamp(30px,_8vw,_38px)] max-[760px]:[&_h1]:tracking-[-1.2px] [&_p]:m-0 [&_p]:text-ui-12 [&_p]:leading-[1.5] [&_p]:text-(--text-secondary) max-[760px]:[&_p]:[overflow-wrap:anywhere]">
             <h1>Settings</h1>
             <p>Manage your Archboard account, workspace appearance, and integrations.</p>
           </div>
@@ -455,11 +455,11 @@ export function ProfileScreen({
                 <p>Your Archboard identity and sign-in details.</p>
               </div>
             </header>
-            <div className="profile-identity-card flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [&_p]:m-[5px_0_0] [&_p]:max-w-47.5 [&_p]:overflow-hidden [&_p]:text-[12px] [&_p]:text-ellipsis [&_p]:whitespace-nowrap [&_p]:text-[#71858b] [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
-              <span className="grid [height:48px] [width:48px] flex-none [place-items:center] [border-radius:50%] [font-size:18px] font-extrabold [color:#fff] [background:#176b7d]">
+            <div className="profile-identity-card flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [&_p]:m-[5px_0_0] [&_p]:max-w-47.5 [&_p]:overflow-hidden [&_p]:text-ui-12 [&_p]:text-ellipsis [&_p]:whitespace-nowrap [&_p]:text-[#71858b] [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
+              <span className="grid [height:48px] [width:48px] flex-none [place-items:center] [border-radius:50%] text-ui-18 font-extrabold [color:#fff] [background:var(--color-ui-teal-840)]">
                 {userName.trim().charAt(0).toUpperCase() || "U"}
               </span>
-              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-ui-11 [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-ui-12 [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-ui-11 [.profile-identity-card_&_p]:text-(--text-secondary)">
                 <Heading size="compact">{userName}</Heading>
                 <p>{userEmail}</p>
               </div>
@@ -473,7 +473,7 @@ export function ProfileScreen({
               </div>
             </header>
             <div className="flex items-center justify-between gap-5 p-[14px_0_0] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-2.5 [.profile-identity-card&]:rounded-[0] [.profile-identity-card&]:p-[14px_0_0] [.profile-identity-card&]:[box-shadow:none] [.profile-identity-card&]:[background:none] [.profile-identity-card&]:[border:0]">
-              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+              <div className="min-w-0 max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-ui-11 [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-ui-12 [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-ui-11 [.profile-identity-card_&_p]:text-(--text-secondary)">
                 <strong>Theme</strong>
                 <p>System follows your operating system and updates when it changes.</p>
               </div>
@@ -505,20 +505,20 @@ export function ProfileScreen({
               </div>
             </header>
             {isDev ? (
-              <p className="m-[12px_0_0] min-w-0 text-[12px] leading-[1.5] text-(--text-secondary) max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-[11px] [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-[12px] [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-[11px] [.profile-identity-card_&_p]:text-(--text-secondary)">
+              <p className="m-[12px_0_0] min-w-0 text-ui-12 leading-[1.5] text-(--text-secondary) max-[760px]:max-w-full max-[760px]:min-w-0 [&_p]:m-[4px_0_0] [&_p]:text-ui-11 [&_p]:leading-[1.45] [&_p]:text-(--text-secondary) [&_strong]:m-0 [&_strong]:block [&_strong]:text-ui-12 [&_strong]:[font-weight:650] [&_strong]:text-(--text-primary) [.profile-identity-card_&_p]:mt-1 [.profile-identity-card_&_p]:text-ui-11 [.profile-identity-card_&_p]:text-(--text-secondary)">
                 Use the Archboard Cloud version to access this feature.
               </p>
             ) : (
               <section
-                className="settings-token-card mt-3.5 rounded-[0] p-[14px_0_0] [box-shadow:none] [background:none] [border:0] max-[760px]:max-w-full max-[760px]:min-w-0 [&_small]:mt-3.5 [&_small]:block [&_small]:text-[11px] [&_small]:text-[#8a9a9e] [&>p]:m-[20px_0_0] [&>p]:mt-2.5 [&>p]:text-[13px] [&>p]:leading-[1.65] [&>p]:text-[#64777f] [&>p_code]:rounded-(--ui-radius) [&>p_code]:bg-[#edf7f8] [&>p_code]:p-[2px_5px] [&>p_code]:text-[#176b7d] [&>p_code]:[font:11px_'Google_Sans',_monospace]"
+                className="settings-token-card mt-3.5 rounded-[0] p-[14px_0_0] [box-shadow:none] [background:none] [border:0] max-[760px]:max-w-full max-[760px]:min-w-0 [&_small]:mt-3.5 [&_small]:block [&_small]:text-ui-11 [&_small]:text-[#8a9a9e] [&>p]:m-[20px_0_0] [&>p]:mt-2.5 [&>p]:text-ui-13 [&>p]:leading-[1.65] [&>p]:text-ui-slate-220 [&>p_code]:rounded-(--ui-radius) [&>p_code]:bg-ui-teal-120 [&>p_code]:p-[2px_5px] [&>p_code]:text-ui-teal-840 [&>p_code]:[font:var(--text-ui-11)_'Google_Sans',_monospace]"
                 aria-labelledby="profile-token-heading"
               >
-                <div className="profile-token-heading flex [align-items:start] justify-between gap-4 [&_h2]:m-[7px_0_0] [&_h2]:text-[24px] [&_h2]:tracking-[-0.7px] [&_h2]:text-(--text-primary) max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:gap-2 [.settings-token-card_&_h2]:text-[13px] [.settings-token-card_&_h2]:tracking-[0]">
+                <div className="profile-token-heading flex [align-items:start] justify-between gap-4 [&_h2]:m-[7px_0_0] [&_h2]:text-ui-24 [&_h2]:tracking-[-0.7px] [&_h2]:text-(--text-primary) max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:gap-2 [.settings-token-card_&_h2]:text-ui-13 [.settings-token-card_&_h2]:tracking-[0]">
                   <div>
                     <Eyebrow>Developer access</Eyebrow>
                     <Heading id="profile-token-heading">Auth token</Heading>
                   </div>
-                  <span className="rounded-full bg-[#edf7f8] p-[5px_8px] tracking-[0.5px] text-[#1d7180] uppercase [border:1px_solid_#b9dce1] [font:10px_'Google_Sans',_monospace]">
+                  <span className="rounded-full bg-ui-teal-120 p-[5px_8px] tracking-[0.5px] text-[#1d7180] uppercase [border:1px_solid_var(--color-ui-teal-520)] [font:var(--text-ui-10)_'Google_Sans',_monospace]">
                     {authToken ? "Active" : "Not created"}
                   </span>
                 </div>
@@ -526,9 +526,9 @@ export function ProfileScreen({
                   Use this token with <code>/view-archboard-dig</code> to upload diagrams into presentation mode.
                 </p>
                 {authToken ? (
-                  <div className="profile-token-value mt-4.5 flex items-center gap-3 [border-radius:var(--ui-radius)] [padding:13px_14px] [background:#f5f9f9] [border:1px_solid_#cbdfe1] dark:border-(--border-subtle) [&_code]:min-w-0 [&_code]:overflow-auto [&_code]:whitespace-nowrap [&_code]:text-[#244552] [&_code]:[font:13px_'Google_Sans',_monospace] max-[760px]:[.settings-token-card_&]:min-w-0 max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:[overflow-wrap:anywhere] max-[760px]:[.settings-token-card_&_code]:max-w-full max-[760px]:[.settings-token-card_&_code]:min-w-0 max-[760px]:[.settings-token-card_&_code]:[overflow-wrap:anywhere]">
+                  <div className="profile-token-value mt-4.5 flex items-center gap-3 [border-radius:var(--ui-radius)] [padding:13px_14px] [background:var(--color-ui-teal-40)] [border:1px_solid_#cbdfe1] dark:border-(--border-subtle) [&_code]:min-w-0 [&_code]:overflow-auto [&_code]:whitespace-nowrap [&_code]:text-ui-blue-170 [&_code]:[font:var(--text-ui-13)_'Google_Sans',_monospace] max-[760px]:[.settings-token-card_&]:min-w-0 max-[760px]:[.settings-token-card_&]:flex-wrap max-[760px]:[.settings-token-card_&]:[overflow-wrap:anywhere] max-[760px]:[.settings-token-card_&_code]:max-w-full max-[760px]:[.settings-token-card_&_code]:min-w-0 max-[760px]:[.settings-token-card_&_code]:[overflow-wrap:anywhere]">
                     <code>{maskedToken}</code>
-                    <div className="flex flex-none items-center [gap:7px] [.profile-token-value_&>button:first-child]:w-8 [.profile-token-value_&>button:first-child]:p-0 max-[760px]:[.settings-token-card_&]:max-w-full">
+                    <div className="flex flex-none items-center gap-ui-7 [.profile-token-value_&>button:first-child]:w-8 [.profile-token-value_&>button:first-child]:p-0 max-[760px]:[.settings-token-card_&]:max-w-full">
                       <Button
                         variant="secondary"
                         type="button"
@@ -570,7 +570,10 @@ export function ProfileScreen({
                   </div>
                 )}
                 {copied && (
-                  <span className="mt-2 block text-[#287a65] [font:10px_'Google_Sans',_monospace]" role="status">
+                  <span
+                    className="mt-2 block text-ui-green-100 [font:var(--text-ui-10)_'Google_Sans',_monospace]"
+                    role="status"
+                  >
                     Copied to clipboard
                   </span>
                 )}
@@ -584,7 +587,7 @@ export function ProfileScreen({
             )}
           </SettingsSection>
           <section
-            className="profile-settings-section m-[0_0_14px] [scroll-margin-top:24px] rounded-(--ui-radius) bg-(--surface-panel) p-[18px_20px] [border:1px_solid_var(--border-subtle)] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:[scroll-margin-top:18px] max-[760px]:overflow-hidden max-[760px]:p-[16px_14px] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&:has(.profile-assistant-settings)]:grid-cols-[minmax(0,_1fr)] [&:has(.profile-assistant-settings)]:gap-3.5 [&:has(.profile-assistant-settings)_.profile-settings-intro]:mb-0 [&:has(.profile-assistant-settings)_.profile-settings-intro]:grid [&:has(.profile-assistant-settings)_.profile-settings-intro]:w-full [&:has(.profile-assistant-settings)_.profile-settings-intro]:max-w-[none] [&:has(.profile-assistant-settings)_.profile-settings-intro]:grid-cols-[minmax(180px,_0.42fr)_minmax(0,_1fr)] [&:has(.profile-assistant-settings)_.profile-settings-intro]:items-start [&:has(.profile-assistant-settings)_.profile-settings-intro]:gap-6 max-[700px]:[&:has(.profile-assistant-settings)_.profile-settings-intro]:grid-cols-[1fr] max-[700px]:[&:has(.profile-assistant-settings)_.profile-settings-intro]:gap-2 [&:target_.profile-assistant-settings]:border-[#8dc4cd] [&:target_.profile-assistant-settings]:shadow-[0_0_0_3px_rgb(29_134_155_/_12%),_0_10px_28px_rgb(27_62_72_/_5%)] [&>header]:flex [&>header]:items-start [&>header]:justify-between [&>header]:gap-4 [&>header]:pb-[13px] [&>header]:[border-bottom:1px_solid_var(--border-subtle)] max-[760px]:[&>header]:gap-2.5 dark:[&>header]:border-(--border-subtle) [&>header_h2]:m-[0_0_4px] [&>header_h2]:text-[14px] [&>header_h2]:tracking-[0] [&>header_h2]:text-(--text-primary) [&>header_p]:m-0 [&>header_p]:text-[12px] [&>header_p]:leading-[1.5] [&>header_p]:text-(--text-secondary) max-[760px]:[&>header_p]:[overflow-wrap:anywhere] [.settings-page_&]:block [.settings-page_&>header]:m-[-18px_-20px_14px] [.settings-page_&>header]:p-[18px_20px_13px]"
+            className="profile-settings-section m-[0_0_14px] [scroll-margin-top:24px] rounded-(--ui-radius) bg-(--surface-panel) p-[18px_20px] [border:1px_solid_var(--border-subtle)] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:[scroll-margin-top:18px] max-[760px]:overflow-hidden max-[760px]:p-[16px_14px] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&:has(.profile-assistant-settings)]:grid-cols-[minmax(0,_1fr)] [&:has(.profile-assistant-settings)]:gap-3.5 [&:has(.profile-assistant-settings)_.profile-settings-intro]:mb-0 [&:has(.profile-assistant-settings)_.profile-settings-intro]:grid [&:has(.profile-assistant-settings)_.profile-settings-intro]:w-full [&:has(.profile-assistant-settings)_.profile-settings-intro]:max-w-[none] [&:has(.profile-assistant-settings)_.profile-settings-intro]:grid-cols-[minmax(180px,_0.42fr)_minmax(0,_1fr)] [&:has(.profile-assistant-settings)_.profile-settings-intro]:items-start [&:has(.profile-assistant-settings)_.profile-settings-intro]:gap-6 max-[700px]:[&:has(.profile-assistant-settings)_.profile-settings-intro]:grid-cols-[1fr] max-[700px]:[&:has(.profile-assistant-settings)_.profile-settings-intro]:gap-2 [&:target_.profile-assistant-settings]:border-ui-teal-580 [&:target_.profile-assistant-settings]:shadow-[0_0_0_3px_rgb(29_134_155_/_12%),_0_10px_28px_rgb(27_62_72_/_5%)] [&>header]:flex [&>header]:items-start [&>header]:justify-between [&>header]:gap-4 [&>header]:pb-[13px] [&>header]:[border-bottom:1px_solid_var(--border-subtle)] max-[760px]:[&>header]:gap-2.5 dark:[&>header]:border-(--border-subtle) [&>header_h2]:m-[0_0_4px] [&>header_h2]:text-ui-14 [&>header_h2]:tracking-[0] [&>header_h2]:text-(--text-primary) [&>header_p]:m-0 [&>header_p]:text-ui-12 [&>header_p]:leading-[1.5] [&>header_p]:text-(--text-secondary) max-[760px]:[&>header_p]:[overflow-wrap:anywhere] [.settings-page_&]:block [.settings-page_&>header]:m-[-18px_-20px_14px] [.settings-page_&>header]:p-[18px_20px_13px]"
             id="assistant-settings"
             aria-labelledby="profile-settings-heading"
           >
@@ -600,7 +603,7 @@ export function ProfileScreen({
             </header>
             <Suspense fallback={null}>
               <AssistantSettings
-                className="profile-assistant-settings [min-height:0] flex-none overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_10px_28px_rgb(27_62_72_/_5%)] [background:#fff] [border:1px_solid_#dce5e7] max-[760px]:max-w-full max-[760px]:min-w-0 dark:[&_:is(p,_small,_.assistant-provider-role,_.assistant-settings-note)]:text-(--text-secondary) [.profile-settings-section:has(.profile-assistant-settings)_&]:w-full [.settings-page_&]:w-full [.settings-page_&]:bg-transparent [.settings-page_&]:[box-shadow:none] [.settings-page_&]:[border:0] [.settings-page_&_.assistant-chatgpt-connect]:min-h-10 [.settings-page_&_.assistant-chatgpt-connect]:text-[12px] [.settings-page_&_.assistant-chatgpt-connect]:[font-weight:650] dark:[.settings-page_&_.assistant-chatgpt-connect]:border-(--button-primary-background) dark:[.settings-page_&_.assistant-chatgpt-connect]:bg-(--button-primary-background) dark:[.settings-page_&_.assistant-chatgpt-connect]:text-white dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:border-(--border-subtle) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:bg-(--surface-hover) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:text-(--text-secondary) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:[opacity:1]"
+                className="profile-assistant-settings [min-height:0] flex-none overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_10px_28px_rgb(27_62_72_/_5%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] max-[760px]:max-w-full max-[760px]:min-w-0 dark:[&_:is(p,_small,_.assistant-provider-role,_.assistant-settings-note)]:text-(--text-secondary) [.profile-settings-section:has(.profile-assistant-settings)_&]:w-full [.settings-page_&]:w-full [.settings-page_&]:bg-transparent [.settings-page_&]:[box-shadow:none] [.settings-page_&]:[border:0] [.settings-page_&_.assistant-chatgpt-connect]:min-h-10 [.settings-page_&_.assistant-chatgpt-connect]:text-ui-12 [.settings-page_&_.assistant-chatgpt-connect]:[font-weight:650] dark:[.settings-page_&_.assistant-chatgpt-connect]:border-(--button-primary-background) dark:[.settings-page_&_.assistant-chatgpt-connect]:bg-(--button-primary-background) dark:[.settings-page_&_.assistant-chatgpt-connect]:text-white dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:border-(--border-subtle) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:bg-(--surface-hover) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:text-(--text-secondary) dark:[.settings-page_&_.assistant-chatgpt-connect:disabled]:[opacity:1]"
                 onForget={forgetAssistantHistory}
                 notice={assistantNotice}
               />
@@ -1094,7 +1097,7 @@ export function HomeScreen({
       navigate(profileHash ? `/${profileHash}/projects/${projectRouteHash(project.id)}` : `/project/${project.id}`);
     return (
       <article
-        className={`project-card relative overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_#dce5e7] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:[border-color:#9ec8cf] hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-[13px] [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-[#244552] dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-[#5f737a] [&_p]:[font:10px_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-[#176b7d] [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-[#176b7d] max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-[16px] max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-[16px] ${selected ? "selected" : ""}`}
+        className={`project-card relative overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-ui-13 [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-ui-blue-170 dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-slate-250 [&_p]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-ui-teal-840 [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-ui-teal-840 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 ${selected ? "selected" : ""}`}
         key={project.id}
         draggable
         onPointerDown={(event) => startProjectSelectionPress(event, project.id)}
@@ -1125,7 +1128,7 @@ export function HomeScreen({
       >
         <button
           type="button"
-          className="absolute top-[9px] left-[9px] z-2 grid size-6 place-items-center rounded-full border border-transparent bg-transparent p-0 text-(--text-primary) transition-colors hover:border-(--control-border-hover) hover:bg-(--surface-hover) focus-visible:border-(--control-border-hover) aria-pressed:border-[#176b7d] aria-pressed:bg-[#176b7d] aria-pressed:text-white [.project-grid.is-selecting_&]:border-(--control-border) max-[900px]:[.project-grid:not(.is-selecting)_&]:hidden"
+          className="absolute top-[9px] left-[9px] z-2 grid size-6 place-items-center rounded-full border border-transparent bg-transparent p-0 text-(--text-primary) transition-colors hover:border-(--control-border-hover) hover:bg-(--surface-hover) focus-visible:border-(--control-border-hover) aria-pressed:border-ui-teal-840 aria-pressed:bg-ui-teal-840 aria-pressed:text-white [.project-grid.is-selecting_&]:border-(--control-border) max-[900px]:[.project-grid:not(.is-selecting)_&]:hidden"
           onClick={(event) => {
             event.stopPropagation();
             toggleProjectSelection(project.id);
@@ -1139,7 +1142,7 @@ export function HomeScreen({
         </button>
         <button
           type="button"
-          className="block [height:162px] [width:100%] [background-color:#fbfdfd] [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_#e2ebed] dark:border-(--border-subtle) dark:bg-[#1b2428] dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)] max-[900px]:[.project-card:not(.project-loading-card)_&]:hidden! max-[700px]:[.project-card:not(.project-loading-card)_&]:hidden!"
+          className="block [height:162px] [width:100%] bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)] max-[900px]:[.project-card:not(.project-loading-card)_&]:hidden! max-[700px]:[.project-card:not(.project-loading-card)_&]:hidden!"
           aria-label={`Open ${project.name}`}
           onClick={() =>
             navigate(
@@ -1147,7 +1150,7 @@ export function HomeScreen({
             )
           }
         >
-          <span className="relative block [height:100%] [width:100%] [border-radius:var(--ui-radius)] [padding:18px_14px] [background:rgb(232_247_248_/_70%)] [border:1px_solid_#8cbac1] [&_span]:mb-2.5 [&_span]:block [&_span]:h-4 [&_span]:w-[62%] [&_span]:rounded-[2px] [&_span]:bg-white [&_span]:[border:1px_solid_#b6d9dc] [&_span:nth-child(2)]:w-[78%] [&_span:nth-child(3)]:w-[42%]">
+          <span className="relative block [height:100%] [width:100%] [border-radius:var(--ui-radius)] [padding:18px_14px] [background:rgb(232_247_248_/_70%)] [border:1px_solid_var(--color-ui-teal-590)] [&_span]:mb-2.5 [&_span]:block [&_span]:h-4 [&_span]:w-[62%] [&_span]:rounded-[2px] [&_span]:bg-white [&_span]:[border:1px_solid_#b6d9dc] [&_span:nth-child(2)]:w-[78%] [&_span:nth-child(3)]:w-[42%]">
             <span />
             <span />
             <span />
@@ -1155,9 +1158,9 @@ export function HomeScreen({
         </button>
         <div className="flex items-center justify-between gap-2.5 [padding:15px_16px] [&>div:first-child]:min-w-0 [&>div:first-child]:[flex:1_1_auto] max-[900px]:[.project-card:not(.project-loading-card)_&]:min-h-18 max-[900px]:[.project-card:not(.project-loading-card)_&]:p-[12px_14px] max-[700px]:[.project-card:not(.project-loading-card)_&]:min-h-17 max-[700px]:[.project-card:not(.project-loading-card)_&]:p-[10px_12px] max-[900px]:[.project-card:not(.project-loading-card)_&_p]:hidden max-[700px]:[.project-card:not(.project-loading-card)_&_p]:hidden max-[900px]:[.project-grid.is-selecting_&]:pl-12 max-[700px]:[.project-grid.is-selecting_&]:pl-11">
           <div>
-            <div className="flex min-w-0 items-center gap-[9px] [&_h2]:m-0 [&_h2]:min-w-0 [&_h2]:[flex:1_1_auto]">
+            <div className="flex min-w-0 items-center gap-ui-9 [&_h2]:m-0 [&_h2]:min-w-0 [&_h2]:[flex:1_1_auto]">
               <span
-                className="hidden h-8.5 w-8.5 min-w-8.5 place-items-center rounded-[8px] bg-[#edf7f8] text-[#176b7d] [border:1px_solid_#d5e9eb] max-[700px]:grid"
+                className="hidden h-8.5 w-8.5 min-w-8.5 place-items-center rounded-[8px] bg-ui-teal-120 text-ui-teal-840 [border:1px_solid_#d5e9eb] max-[700px]:grid"
                 aria-hidden="true"
               >
                 <Workflow size={18} strokeWidth={1.8} />
@@ -1168,7 +1171,7 @@ export function HomeScreen({
               {project.nodeCount} elements · {relativeUpdatedLabel(project.updatedAt)}
             </p>
           </div>
-          <div className="flex flex-none items-center gap-0.5 max-[900px]:[.project-card:not(.project-loading-card)_&]:gap-[5px] max-[700px]:[.project-card:not(.project-loading-card)_&]:gap-[3px] max-[900px]:[.project-card:not(.project-loading-card)_&_button]:h-10.5 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:min-h-10.5 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:w-10 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:min-w-10 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:p-0 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:h-10.5 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:min-h-10.5 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:w-10 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:min-w-10 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:p-0">
+          <div className="flex flex-none items-center gap-0.5 max-[900px]:[.project-card:not(.project-loading-card)_&]:gap-ui-5 max-[700px]:[.project-card:not(.project-loading-card)_&]:gap-ui-3 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:h-10.5 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:min-h-10.5 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:w-10 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:min-w-10 max-[900px]:[.project-card:not(.project-loading-card)_&_button]:p-0 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:h-10.5 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:min-h-10.5 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:w-10 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:min-w-10 max-[700px]:[.project-card:not(.project-loading-card)_&_button]:p-0">
             <Button
               variant="quiet"
               iconOnly
@@ -1220,7 +1223,7 @@ export function HomeScreen({
   };
   return (
     <main
-      className="project-home [height:100vh] [min-height:0] [width:100%] [overflow-x:hidden] [overflow-y:auto] [background:#f5f7f7] max-[900px]:h-[100dvh]! max-[900px]:min-h-[100dvh]! dark:bg-(--surface-page) dark:text-(--text-primary)"
+      className="project-home [height:100vh] [min-height:0] [width:100%] [overflow-x:hidden] [overflow-y:auto] [background:var(--color-ui-slate-10)] max-[900px]:h-[100dvh]! max-[900px]:min-h-[100dvh]! dark:bg-(--surface-page) dark:text-(--text-primary)"
       onContextMenu={(event) => {
         if (
           isDomNode(event.target) &&
@@ -1233,15 +1236,15 @@ export function HomeScreen({
         setHomeMenu({ x: event.clientX, y: event.clientY });
       }}
     >
-      <header className="home-header flex [height:72px] items-center justify-between [padding:0_42px] [background:#fff] [border-bottom:1px_solid_#dce5e7] max-[700px]:h-15! max-[700px]:gap-2 max-[700px]:[padding-inline:12px]! dark:border-(--border-subtle) dark:bg-(--surface-panel)">
+      <header className="home-header flex [height:72px] items-center justify-between [padding:0_42px] [background:#fff] [border-bottom:1px_solid_var(--color-ui-teal-330)] max-[700px]:h-15! max-[700px]:gap-2 max-[700px]:[padding-inline:12px]! dark:border-(--border-subtle) dark:bg-(--surface-panel)">
         <BrandMark />
-        <div className="flex items-center gap-2 max-[700px]:min-w-0 max-[700px]:[flex:0_0_auto] max-[700px]:gap-[7px]!">
+        <div className="flex items-center gap-2 max-[700px]:min-w-0 max-[700px]:[flex:0_0_auto] max-[700px]:gap-ui-7!">
           <div
             className={`hidden max-[700px]:relative max-[700px]:[order:2] max-[700px]:block home-mobile-actions${homeActionsOpen ? " is-open" : ""}`}
           >
             <button
               type="button"
-              className="max-[700px]:grid max-[700px]:h-10 max-[700px]:w-10 max-[700px]:place-items-center max-[700px]:bg-[#edf7f8] max-[700px]:text-[#176b7d] max-[700px]:[border:1px_solid_#b9dce1]"
+              className="max-[700px]:grid max-[700px]:h-10 max-[700px]:w-10 max-[700px]:place-items-center max-[700px]:bg-ui-teal-120 max-[700px]:text-ui-teal-840 max-[700px]:[border:1px_solid_var(--color-ui-teal-520)]"
               aria-label={homeActionsOpen ? "Close home actions" : "Open home actions"}
               aria-expanded={homeActionsOpen}
               onClick={() => setHomeActionsOpen((open) => !open)}
@@ -1249,7 +1252,7 @@ export function HomeScreen({
               {homeActionsOpen ? <X size={19} /> : <Menu size={19} />}
             </button>
             <div
-              className="hidden max-[700px]:absolute max-[700px]:top-[calc(100%_+_8px)] max-[700px]:right-0 max-[700px]:z-[70] max-[700px]:w-[min(230px,_calc(100vw_-_24px))] max-[700px]:rounded-(--ui-radius) max-[700px]:bg-white max-[700px]:p-1.5 max-[700px]:shadow-[0_12px_32px_rgb(24_47_54_/_18%)] max-[700px]:[border:1px_solid_#dce5e7] max-[700px]:[&_button]:w-full max-[700px]:[.home-mobile-actions.is-open_&]:grid max-[700px]:[.home-mobile-actions.is-open_&]:gap-1"
+              className="hidden max-[700px]:absolute max-[700px]:top-[calc(100%_+_8px)] max-[700px]:right-0 max-[700px]:z-[70] max-[700px]:w-[min(230px,_calc(100vw_-_24px))] max-[700px]:rounded-(--ui-radius) max-[700px]:bg-white max-[700px]:p-1.5 max-[700px]:shadow-[0_12px_32px_rgb(24_47_54_/_18%)] max-[700px]:[border:1px_solid_var(--color-ui-teal-330)] max-[700px]:[&_button]:w-full max-[700px]:[.home-mobile-actions.is-open_&]:grid max-[700px]:[.home-mobile-actions.is-open_&]:gap-1"
               aria-label="Home actions"
             >
               <Button
@@ -1321,7 +1324,7 @@ export function HomeScreen({
           <div className="profile-menu-wrap relative flex-none max-[700px]:hidden!">
             <button
               type="button"
-              className="grid size-[38px] place-items-center rounded-full border-2 border-(--surface-panel) bg-transparent p-0 text-base font-normal text-(--text-primary) shadow-[0_0_0_1px_#b9dce1] hover:bg-(--surface-hover)"
+              className="grid size-[38px] place-items-center rounded-full border-2 border-(--surface-panel) bg-transparent p-0 text-base font-normal text-(--text-primary) shadow-[0_0_0_1px_var(--color-ui-teal-520)] hover:bg-(--surface-hover)"
               onClick={() => navigate("/profile")}
               title="Open profile"
               aria-label="Open profile"
@@ -1340,14 +1343,14 @@ export function HomeScreen({
         </div>
       </header>
       <section className="[margin:0_auto] [max-width:1180px] [padding:54px_42px_70px] max-[900px]:p-[32px_20px_max(36px,_env(safe-area-inset-bottom))]! max-[700px]:p-[26px_14px_max(32px,_env(safe-area-inset-bottom))]!">
-        <div className="home-intro mb-7 flex [align-items:end] justify-between max-[700px]:items-start! max-[700px]:gap-2 [&_h1]:m-[7px_0_8px] [&_h1]:text-[32px] [&_h1]:tracking-[-1.3px] [&_h1]:text-[#17313d] max-[900px]:[&_h1]:[font-size:clamp(28px,_5vw,_34px)] max-[900px]:[&_h1]:leading-[1.15] dark:[&_h1]:text-(--text-primary) [&_p]:m-0 [&_p]:text-[13px] [&_p]:text-[#5f737a] max-[900px]:[&_p]:text-[14px] max-[900px]:[&_p]:leading-[1.5] dark:[&_p]:text-(--text-secondary)">
+        <div className="home-intro mb-7 flex [align-items:end] justify-between max-[700px]:items-start! max-[700px]:gap-2 [&_h1]:m-[7px_0_8px] [&_h1]:text-[32px] [&_h1]:tracking-[-1.3px] [&_h1]:text-ui-blue-220 max-[900px]:[&_h1]:[font-size:clamp(28px,_5vw,_34px)] max-[900px]:[&_h1]:leading-[1.15] dark:[&_h1]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-13 [&_p]:text-ui-slate-250 max-[900px]:[&_p]:text-ui-14 max-[900px]:[&_p]:leading-[1.5] dark:[&_p]:text-(--text-secondary)">
           <div>
             <Eyebrow>Workspace</Eyebrow>
             <h1>Your projects</h1>
             <p>Persistent architecture diagrams, synced to your workspace.</p>
             {importNotice && (
               <p
-                className="[.home-intro_&]:mt-2.5 [.home-intro_&]:max-w-180 [.home-intro_&]:text-[#176b7d] [.home-intro_&]:[font:10px_/_1.5_'Google_Sans',_monospace]"
+                className="[.home-intro_&]:mt-2.5 [.home-intro_&]:max-w-180 [.home-intro_&]:text-ui-teal-840 [.home-intro_&]:[font:var(--text-ui-10)_/_1.5_'Google_Sans',_monospace]"
                 role="status"
                 aria-live="polite"
               >
@@ -1355,10 +1358,10 @@ export function HomeScreen({
               </p>
             )}
           </div>
-          <span className="tracking-[0.5px] whitespace-nowrap text-[#5f737a] uppercase [font:11px_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+          <span className="tracking-[0.5px] whitespace-nowrap text-ui-slate-250 uppercase [font:var(--text-ui-11)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
             {isProjectListLoading ? (
               <span
-                className="inline-flex items-center gap-[7px] tracking-[0] text-[#5f737a] [text-transform:none] [&_svg]:[animation:project-loading-spin_900ms_linear_infinite] motion-reduce:[&_svg]:[animation:none]"
+                className="inline-flex items-center gap-ui-7 tracking-[0] text-ui-slate-250 [text-transform:none] [&_svg]:[animation:project-loading-spin_900ms_linear_infinite] motion-reduce:[&_svg]:[animation:none]"
                 aria-hidden="true"
               >
                 <Loader2 size={14} /> Loading projects…
@@ -1369,14 +1372,14 @@ export function HomeScreen({
                   {projects.length}
                   {isDev ? "" : "/25"}
                 </strong>{" "}
-                projects <span className="[color:#5f737a]">({projectsSize})</span>
+                projects <span className="text-ui-slate-250">({projectsSize})</span>
               </>
             )}
           </span>
         </div>
         {selectedProjects.length > 0 && (
           <div
-            className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:#edf7f8] [border:1px_solid_#b9dce1] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-[#176b7d] [&_strong]:uppercase [&_strong]:[font:11px_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
+            className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-520)] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-ui-teal-840 [&_strong]:uppercase [&_strong]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
             role="status"
           >
             <strong>{selectedProjects.length} selected</strong>
@@ -1396,7 +1399,7 @@ export function HomeScreen({
         )}
         {workspaceState.workspaces.length > 0 && (
           <>
-            <div className="m-[0_0_10px] tracking-[0.6px] text-[#5f737a] uppercase [font:10px_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+            <div className="m-[0_0_10px] tracking-[0.6px] text-ui-slate-250 uppercase [font:var(--text-ui-10)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
               Workspaces
             </div>
             <div className="mb-6.5 grid [grid-template-columns:repeat(auto-fill,_minmax(210px,_1fr))] gap-3.5">
@@ -1405,7 +1408,7 @@ export function HomeScreen({
                 return (
                   <button
                     type="button"
-                    className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_#dce5e7] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:[border-color:#9ec8cf] hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-[#176b7d] [&.drag-over]:bg-[#edf7f8] [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-[#9ec8cf] ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === workspace.id ? "drag-over" : ""}`}
+                    className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-ui-teal-840 [&.drag-over]:bg-ui-teal-120 [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-ui-teal-570 ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === workspace.id ? "drag-over" : ""}`}
                     key={workspace.id}
                     onClick={() => setOpenWorkspaceId(workspace.id)}
                     onContextMenu={(event) => {
@@ -1423,10 +1426,10 @@ export function HomeScreen({
                     title={`Open ${workspace.name}`}
                   >
                     <span
-                      className="relative [margin-top:7px] block [height:42px] [width:58px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_#8cbac1] [&::after]:absolute [&::after]:inset-[6px_6px_auto] [&::after]:h-[3px] [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-8px] [&::before]:left-[5px] [&::before]:h-2.5 [&::before]:w-6 [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-[#c3e6ea] [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_#8cbac1]"
+                      className="relative [margin-top:7px] block [height:42px] [width:58px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_var(--color-ui-teal-590)] [&::after]:absolute [&::after]:inset-[6px_6px_auto] [&::after]:h-[3px] [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-8px] [&::before]:left-[5px] [&::before]:h-2.5 [&::before]:w-6 [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-ui-teal-430 [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_var(--color-ui-teal-590)]"
                       aria-hidden="true"
                     />
-                    <span className="grid [min-width:0] gap-1 [&_small]:text-[#5f737a] [&_small]:[font:10px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-[13px] [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[#244552] dark:[&_strong]:text-(--text-primary)">
+                    <span className="grid [min-width:0] gap-1 [&_small]:text-ui-slate-250 [&_small]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-ui-13 [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
                       <strong>{workspace.name}</strong>
                       <small>
                         {count} {count === 1 ? "project" : "projects"}
@@ -1441,7 +1444,7 @@ export function HomeScreen({
         {draggingIds.length > 0 && draggingIds.some((id) => workspaceState.membership[id]) && (
           <button
             type="button"
-            className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center [font-size:12px] font-bold [color:#176b7d] [background:#edf7f8] [border:1px_dashed_#9ec8cf] [&.over]:border-[#176b7d] [&.over]:bg-[#dff1f3] [.workspace-popup-body_&]:mb-3.5 ${dragOverRoot ? "over" : ""}`}
+            className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center text-ui-12 font-bold text-ui-teal-840 [background:var(--color-ui-teal-120)] [border:1px_dashed_var(--color-ui-teal-570)] [&.over]:border-ui-teal-840 [&.over]:bg-ui-teal-220 [.workspace-popup-body_&]:mb-3.5 ${dragOverRoot ? "over" : ""}`}
             onDragOver={(event) => {
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
@@ -1464,24 +1467,24 @@ export function HomeScreen({
           >
             {PROJECT_LOADING_CARD_IDS.map((cardId) => (
               <article
-                className="project-card project-loading-card relative min-w-0 overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_#dce5e7] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-[13px] [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-[#244552] dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-[#5f737a] [&_p]:[font:10px_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-[#176b7d] [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-[#176b7d] max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-[16px] max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-[16px]"
+                className="project-card project-loading-card relative min-w-0 overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-ui-13 [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-ui-blue-170 dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-slate-250 [&_p]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-ui-teal-840 [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-ui-teal-840 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16"
                 key={cardId}
                 aria-hidden="true"
               >
-                <div className="relative grid h-40.5 place-items-center overflow-hidden bg-[#fbfdfd] [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_#e2ebed] dark:border-(--border-subtle) dark:bg-[#1b2428] dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)]">
-                  <span className="absolute top-7 left-[17%] h-7.5 w-15.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_#c8dadd] motion-reduce:[animation:none] dark:border-[#526d74] dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="absolute top-19 left-[46%] h-7.5 w-18 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_#c8dadd] motion-reduce:[animation:none] dark:border-[#526d74] dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="absolute top-7 right-[15%] h-7.5 w-13.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_#c8dadd] motion-reduce:[animation:none] dark:border-[#526d74] dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                <div className="relative grid h-40.5 place-items-center overflow-hidden bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)]">
+                  <span className="absolute top-7 left-[17%] h-7.5 w-15.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                  <span className="absolute top-19 left-[46%] h-7.5 w-18 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                  <span className="absolute top-7 right-[15%] h-7.5 w-13.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
                 </div>
-                <div className="grid gap-[9px] p-[17px_16px]">
-                  <span className="block h-[11px] w-[48%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-[#526d74] dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="block h-[7px] w-[31%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-[#526d74] dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                <div className="grid gap-ui-9 p-[17px_16px]">
+                  <span className="block h-[11px] w-[48%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                  <span className="block h-[7px] w-[31%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
                 </div>
               </article>
             ))}
           </div>
         ) : projects.length === 0 ? (
-          <div className="grid [min-height:220px] [place-items:center] [border-radius:var(--ui-radius)] p-8 text-center [color:#5f737a] [background:#fff] [border:1px_dashed_#c9d9dd] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_p]:m-[7px_0_0] [&_p]:text-[12px] [&_strong]:text-[15px] [&_strong]:text-[#244552] dark:[&_strong]:text-(--text-primary)">
+          <div className="grid [min-height:220px] [place-items:center] [border-radius:var(--ui-radius)] p-8 text-center text-ui-slate-250 [background:#fff] [border:1px_dashed_var(--color-ui-teal-490)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_p]:m-[7px_0_0] [&_p]:text-ui-12 [&_strong]:text-ui-15 [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
             <strong>No projects yet</strong>
             <p>Create a new project or import a JSON diagram.</p>
           </div>
@@ -1494,7 +1497,7 @@ export function HomeScreen({
           </div>
         )}
         {projects.length > 0 && rootProjects.length === 0 && workspaceState.workspaces.length > 0 && (
-          <p className="m-[0_0_4px] text-[#5f737a] [font:11px_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+          <p className="m-[0_0_4px] text-ui-slate-250 [font:var(--text-ui-11)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
             No projects outside workspaces.
           </p>
         )}
@@ -1502,17 +1505,17 @@ export function HomeScreen({
       {openWorkspace && (
         <div className="project-dialog-backdrop fixed [inset:0] [z-index:200] grid [place-items:center] [align-items:start] p-6 [padding-top:7vh] [background:rgb(18_39_46_/_36%)]">
           <div
-            className="workspace-popup flex [max-height:82vh] [width:min(940px,_100%)] flex-col [border-radius:var(--ui-radius)] [padding:20px_22px_22px] [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#f7fafa] [border:1px_solid_#d7e3e5] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)"
+            className="workspace-popup flex [max-height:82vh] [width:min(940px,_100%)] flex-col [border-radius:var(--ui-radius)] [padding:20px_22px_22px] [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#f7fafa] [border:1px_solid_var(--color-ui-teal-360)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)"
             role="dialog"
             aria-modal="true"
             aria-label={openWorkspace.name}
           >
-            <header className="flex items-center gap-3.5 pb-3.5 [border-bottom:1px_solid_#e2ebed]">
+            <header className="flex items-center gap-3.5 pb-3.5 [border-bottom:1px_solid_var(--color-ui-teal-250)]">
               <span
-                className="relative [margin-top:5px] block [height:30px] [width:40px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_#8cbac1] [&::after]:absolute [&::after]:inset-[4px_4px_auto] [&::after]:h-0.5 [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-6px] [&::before]:left-1 [&::before]:h-[7px] [&::before]:w-[17px] [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-[#c3e6ea] [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_#8cbac1]"
+                className="relative [margin-top:5px] block [height:30px] [width:40px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_var(--color-ui-teal-590)] [&::after]:absolute [&::after]:inset-[4px_4px_auto] [&::after]:h-0.5 [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-6px] [&::before]:left-1 [&::before]:h-[7px] [&::before]:w-[17px] [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-ui-teal-430 [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_var(--color-ui-teal-590)]"
                 aria-hidden="true"
               />
-              <div className="grid [min-width:0] gap-1 [&_small]:text-[#5f737a] [&_small]:[font:10px_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-[18px] [&_strong]:tracking-[-0.4px] [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-[#1d3f4c] dark:[&_strong]:text-(--text-primary)">
+              <div className="grid [min-width:0] gap-1 [&_small]:text-ui-slate-250 [&_small]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-ui-18 [&_strong]:tracking-[-0.4px] [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-ui-blue-190 dark:[&_strong]:text-(--text-primary)">
                 <strong>{openWorkspace.name}</strong>
                 <small>
                   {openWorkspaceProjects.length} {openWorkspaceProjects.length === 1 ? "project" : "projects"}
@@ -1557,7 +1560,7 @@ export function HomeScreen({
             </header>
             {selectedInOpenWorkspace.length > 0 && (
               <div
-                className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:#edf7f8] [border:1px_solid_#b9dce1] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-[#176b7d] [&_strong]:uppercase [&_strong]:[font:11px_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
+                className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-520)] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-ui-teal-840 [&_strong]:uppercase [&_strong]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
                 role="status"
               >
                 <strong>{selectedInOpenWorkspace.length} selected</strong>
@@ -1584,7 +1587,7 @@ export function HomeScreen({
               {draggingIds.length > 0 && (
                 <button
                   type="button"
-                  className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center [font-size:12px] font-bold [color:#176b7d] [background:#edf7f8] [border:1px_dashed_#9ec8cf] [&.over]:border-[#176b7d] [&.over]:bg-[#dff1f3] [.workspace-popup-body_&]:mb-3.5 ${dragOverOut ? "over" : ""}`}
+                  className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center text-ui-12 font-bold text-ui-teal-840 [background:var(--color-ui-teal-120)] [border:1px_dashed_var(--color-ui-teal-570)] [&.over]:border-ui-teal-840 [&.over]:bg-ui-teal-220 [.workspace-popup-body_&]:mb-3.5 ${dragOverOut ? "over" : ""}`}
                   onDragOver={(event) => {
                     event.preventDefault();
                     event.dataTransfer.dropEffect = "move";
@@ -1604,7 +1607,7 @@ export function HomeScreen({
                   {openWorkspaceProjects.map(renderProjectCard)}
                 </div>
               ) : (
-                <div className="grid [min-height:88px] [place-items:center] [border-radius:var(--ui-radius)] p-5.5 text-center [font-size:12px] [color:#5f737a] [background:#fbfdfd] [border:1px_dashed_#c9d9dd] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)">
+                <div className="grid [min-height:88px] [place-items:center] [border-radius:var(--ui-radius)] p-5.5 text-center text-ui-12 text-ui-slate-250 [background:var(--color-ui-teal-10)] [border:1px_dashed_var(--color-ui-teal-490)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)">
                   This workspace is empty. Select projects on the home screen and use Move to add them.
                 </div>
               )}
@@ -1614,7 +1617,7 @@ export function HomeScreen({
       )}
       {homeMenu && (
         <div
-          className="shape-context-menu home-context-menu fixed [z-index:100] grid [min-width:190px] [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_10px_28px_rgb(37_73_82_/_18%)] [background:#fff] [border:1px_solid_#d7e4e6] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_button]:w-full [.canvas-stage.exporting_&]:hidden [.shape-context-menu&]:fixed [.shape-context-menu&]:z-[300] [.shape-context-menu&]:min-w-52.5"
+          className="shape-context-menu home-context-menu fixed [z-index:100] grid [min-width:190px] [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_10px_28px_rgb(37_73_82_/_18%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-350)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_button]:w-full [.canvas-stage.exporting_&]:hidden [.shape-context-menu&]:fixed [.shape-context-menu&]:z-[300] [.shape-context-menu&]:min-w-52.5"
           style={{ left: homeMenu.x, top: homeMenu.y }}
         >
           {homeMenu.projectId ? (
@@ -1777,7 +1780,7 @@ export function HomeScreen({
           </Heading>
           <div className="[margin:12px_0_18px] grid [max-height:260px] gap-1.5 [overflow-y:auto]">
             <label
-              className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] [font-size:12px] [color:#314e58] [background:#fff] [border:1px_solid_#dce5e7] hover:[background:#f5f9f9] [&_svg]:flex-none [&_svg]:text-[#176b7d] [&.selected]:border-[#b9dce1] [&.selected]:bg-[#edf7f8] [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:#176b7d] ${moveTarget === "" ? "selected" : ""}`}
+              className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] text-ui-12 text-ui-blue-140 [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] hover:[background:var(--color-ui-teal-40)] [&_svg]:flex-none [&_svg]:text-ui-teal-840 [&.selected]:border-ui-teal-520 [&.selected]:bg-ui-teal-120 [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:var(--color-ui-teal-840)] ${moveTarget === "" ? "selected" : ""}`}
             >
               <Radio name="move-target" checked={moveTarget === ""} onChange={() => setMoveTarget("")} />
               <span>No workspace (root)</span>
@@ -1785,7 +1788,7 @@ export function HomeScreen({
             {workspaceState.workspaces.map((workspace) => (
               <label
                 key={workspace.id}
-                className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] [font-size:12px] [color:#314e58] [background:#fff] [border:1px_solid_#dce5e7] hover:[background:#f5f9f9] [&_svg]:flex-none [&_svg]:text-[#176b7d] [&.selected]:border-[#b9dce1] [&.selected]:bg-[#edf7f8] [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:#176b7d] ${moveTarget === workspace.id ? "selected" : ""}`}
+                className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] text-ui-12 text-ui-blue-140 [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] hover:[background:var(--color-ui-teal-40)] [&_svg]:flex-none [&_svg]:text-ui-teal-840 [&.selected]:border-ui-teal-520 [&.selected]:bg-ui-teal-120 [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:var(--color-ui-teal-840)] ${moveTarget === workspace.id ? "selected" : ""}`}
               >
                 <Radio
                   name="move-target"
@@ -1797,7 +1800,7 @@ export function HomeScreen({
               </label>
             ))}
             <label
-              className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] [font-size:12px] [color:#314e58] [background:#fff] [border:1px_solid_#dce5e7] hover:[background:#f5f9f9] [&_svg]:flex-none [&_svg]:text-[#176b7d] [&.selected]:border-[#b9dce1] [&.selected]:bg-[#edf7f8] [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:#176b7d] ${moveTarget === "__new__" ? "selected" : ""}`}
+              className={`flex cursor-pointer items-center gap-2 [border-radius:var(--ui-radius)] [padding:9px_10px] text-ui-12 text-ui-blue-140 [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] hover:[background:var(--color-ui-teal-40)] [&_svg]:flex-none [&_svg]:text-ui-teal-840 [&.selected]:border-ui-teal-520 [&.selected]:bg-ui-teal-120 [.project-dialog_&_input]:m-0 [.project-dialog_&_input]:w-auto [.project-dialog_&_input]:p-0 [.project-dialog_&_input]:[accent-color:var(--color-ui-teal-840)] ${moveTarget === "__new__" ? "selected" : ""}`}
             >
               <Radio name="move-target" checked={moveTarget === "__new__"} onChange={() => setMoveTarget("__new__")} />
               <FolderPlus size={14} />
@@ -1873,7 +1876,7 @@ function ProjectDialog({ children }: { children: ReactNode }) {
   return (
     <div className="project-dialog-backdrop fixed [inset:0] [z-index:200] grid [place-items:center] p-6 [background:rgb(18_39_46_/_36%)]">
       <div
-        className="project-dialog [width:min(390px,_100%)] [border-radius:var(--ui-radius)] p-6 [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#fff] [border:1px_solid_#d7e3e5] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[7px_0_8px] [&_h2]:text-[20px] [&_h2]:tracking-[-0.5px] [&_h2]:[overflow-wrap:anywhere] [&_h2]:text-(--text-primary) [&_p]:m-[0_0_18px] [&_p]:text-[12px] [&_p]:leading-[1.5] [&_p]:text-[#5f737a]"
+        className="project-dialog [width:min(390px,_100%)] [border-radius:var(--ui-radius)] p-6 [box-shadow:0_20px_60px_rgb(15_48_58_/_22%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-360)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[7px_0_8px] [&_h2]:text-ui-20 [&_h2]:tracking-[-0.5px] [&_h2]:[overflow-wrap:anywhere] [&_h2]:text-(--text-primary) [&_p]:m-[0_0_18px] [&_p]:text-ui-12 [&_p]:leading-[1.5] [&_p]:text-ui-slate-250"
         role="dialog"
         aria-modal="true"
       >
@@ -1888,7 +1891,7 @@ function SettingsSection({ id, labelledBy, children }: { id: string; labelledBy:
     <section
       id={id}
       aria-labelledby={labelledBy}
-      className="m-[0_0_14px] [scroll-margin-top:20px] rounded-(--ui-radius) bg-(--surface-panel) p-[18px_20px] [border:1px_solid_var(--border-subtle)] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:[scroll-margin-top:18px] max-[760px]:overflow-hidden max-[760px]:p-[16px_14px] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&>header]:flex [&>header]:items-start [&>header]:justify-between [&>header]:gap-4 [&>header]:pb-[13px] [&>header]:[border-bottom:1px_solid_var(--border-subtle)] max-[760px]:[&>header]:gap-2.5 dark:[&>header]:border-(--border-subtle) [&>header_h2]:m-[0_0_4px] [&>header_h2]:text-[14px] [&>header_h2]:tracking-[0] [&>header_h2]:text-(--text-primary) [&>header_p]:m-0 [&>header_p]:text-[12px] [&>header_p]:leading-[1.5] [&>header_p]:text-(--text-secondary) max-[760px]:[&>header_p]:[overflow-wrap:anywhere]"
+      className="m-[0_0_14px] [scroll-margin-top:20px] rounded-(--ui-radius) bg-(--surface-panel) p-[18px_20px] [border:1px_solid_var(--border-subtle)] max-[760px]:max-w-full max-[760px]:min-w-0 max-[760px]:[scroll-margin-top:18px] max-[760px]:overflow-hidden max-[760px]:p-[16px_14px] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&>header]:flex [&>header]:items-start [&>header]:justify-between [&>header]:gap-4 [&>header]:pb-[13px] [&>header]:[border-bottom:1px_solid_var(--border-subtle)] max-[760px]:[&>header]:gap-2.5 dark:[&>header]:border-(--border-subtle) [&>header_h2]:m-[0_0_4px] [&>header_h2]:text-ui-14 [&>header_h2]:tracking-[0] [&>header_h2]:text-(--text-primary) [&>header_p]:m-0 [&>header_p]:text-ui-12 [&>header_p]:leading-[1.5] [&>header_p]:text-(--text-secondary) max-[760px]:[&>header_p]:[overflow-wrap:anywhere]"
     >
       {children}
     </section>
