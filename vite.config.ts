@@ -211,6 +211,9 @@ export default defineConfig(() => {
     define["import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID"] = JSON.stringify(workosClientId);
   }
   return {
+    staged: {
+      "*": "vp check --fix",
+    },
     fmt: {
       printWidth: 120,
       tabWidth: 2,

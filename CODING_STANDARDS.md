@@ -61,6 +61,10 @@ _Avoid_.
 
 ## Checks
 
+Dependency installation sets up Vite+ Git hooks. Before each commit, `vp staged` runs
+`vp check --fix` on staged files to fix formatting and lint issues, and blocks remaining errors.
+Run `pnpm exec vp hooks enable` to enable hooks in an existing clone.
+
 Run `pnpm verify` before you call work done. It runs:
 
 - `pnpm check`: `vp check` (lint and format, with the Cloudflare oxlint preset and the Tailwind class rules,
