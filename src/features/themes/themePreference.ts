@@ -1,14 +1,14 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const themePreferenceSchema = z.enum(["system", "light", "dark"]);
-export type ThemePreference = z.infer<typeof themePreferenceSchema>;
+const themePreferenceSchema = Schema.Literals(["system", "light", "dark"]);
+export type ThemePreference = typeof themePreferenceSchema.Type;
 
 const THEME_STORAGE_KEY = "archboard-theme-preference";
 
 export function readThemePreference(): ThemePreference {
   try {
     const storedValue: unknown = localStorage.getItem(THEME_STORAGE_KEY);
-    return themePreferenceSchema.catch("system").parse(storedValue);
+    return Schema.is(themePreferenceSchema)(storedValue) ? storedValue : "system";
   } catch {
     return "system";
   }
