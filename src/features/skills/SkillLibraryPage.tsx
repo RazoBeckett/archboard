@@ -8,7 +8,7 @@ import {
   deleteRemoteSkill,
   getPublishedSkills,
   getSavedSkills,
-  getSourceSkill,
+  getSkillMarkdown,
   SkillError,
   saveRemoteSkill,
   updateRemotePublication,
@@ -99,7 +99,7 @@ export function SkillLibraryPage({ isDev, user, getAccessToken, onSignIn }: Skil
     );
     Effect.runFork(
       Effect.gen(function* () {
-        const markdown = yield* getSourceSkill();
+        const markdown = yield* getSkillMarkdown("/SKILL.md").pipe(Effect.catch(() => Effect.succeed("")));
         if (active) {
           setSourceSkill(markdown);
         }

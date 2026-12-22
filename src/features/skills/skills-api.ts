@@ -42,14 +42,14 @@ export function getPublishedSkills() {
   }).pipe(Effect.withSpan("skills.published"));
 }
 
-export function getSourceSkill() {
+export function getSkillMarkdown(url: string) {
   return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
-      try: (signal) => fetch("/SKILL.md", { signal }),
+      try: (signal) => fetch(url, { signal }),
       catch: (cause) => new SkillError({ message: "Could not load skill source.", cause }),
     }).pipe(Effect.withSpan("skills.fetchSource"));
     if (!response.ok) {
-      return "";
+      return yield* new SkillError({ message: `Skill preview request failed (${response.status}).` });
     }
     return yield* Effect.tryPromise({
       try: () => response.text(),
