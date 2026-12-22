@@ -11,12 +11,13 @@ export const BUILT_IN_FONTS = [
   { family: "Verdana", category: "sans-serif" },
   { family: "Courier New", category: "monospace" },
   { family: "Google Sans", category: "sans-serif" },
+  { family: "Manrope", category: "sans-serif" },
   { family: "DM Mono", category: "monospace" },
 ] as const;
 
 const GOOGLE_FONTS_LIMIT = 80;
 
-const loadedStylesheets = new Set<string>();
+const requestedFamilies = new Set<string>();
 
 export function filterGoogleFonts(fonts: ReadonlyArray<GoogleFont>, query: string, category = "all") {
   const normalizedQuery = query.trim().toLowerCase();
@@ -53,18 +54,22 @@ export function loadGoogleFontStylesheets(families: ReadonlyArray<string>) {
   if (typeof document === "undefined") {
     return;
   }
-  const uniqueFamilies = customGoogleFontFamilies(families);
+  const uniqueFamilies = customGoogleFontFamilies(families).filter((family) => !requestedFamilies.has(family));
   if (!uniqueFamilies.length) {
     return;
   }
-  const stylesheetUrl = googleFontsStylesheetUrl(uniqueFamilies);
-  if (loadedStylesheets.has(stylesheetUrl)) {
-    return;
+  for (const family of uniqueFamilies) {
+    requestedFamilies.add(family);
   }
-  loadedStylesheets.add(stylesheetUrl);
   const link = document.createElement("link");
   link.rel = "stylesheet";
-  link.href = stylesheetUrl;
+  link.href = googleFontsStylesheetUrl(uniqueFamilies);
+  link.onerror = () => {
+    link.remove();
+    for (const family of uniqueFamilies) {
+      requestedFamilies.delete(family);
+    }
+  };
   link.dataset.archboardFonts = "google";
   document.head.append(link);
 }

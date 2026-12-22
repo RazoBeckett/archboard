@@ -42,6 +42,7 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<FontCategory>("all");
   const [fonts, setFonts] = useState<Array<GoogleFont>>([]);
+  const [attempt, retry] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [popoverPosition, setPopoverPosition] = useState({ left: 12, top: 12 });
@@ -101,7 +102,7 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
     return () => {
       Effect.runFork(Fiber.interrupt(loading));
     };
-  }, [open, fonts.length]);
+  }, [open, fonts.length, attempt]);
 
   const matchingFonts = useMemo(() => visibleGoogleFonts(fonts, query, category), [category, fonts, query]);
   const matchingBuiltIns = useMemo(() => {
@@ -112,17 +113,31 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
         (category === "all" || font.category === category),
     );
   }, [category, query]);
-  const previewFamilies = useMemo(() => matchingFonts.slice(0, 24).map((font) => font.family), [matchingFonts]);
-  const selectedGoogleFamily = BUILT_IN_FONTS.some((font) => font.family === value) ? "" : value;
-
+  useEffect(() => loadGoogleFontStylesheets([value]), [value]);
   useEffect(() => {
-    loadGoogleFontStylesheets([selectedGoogleFamily]);
-  }, [selectedGoogleFamily]);
-  useEffect(() => {
-    if (open) {
-      loadGoogleFontStylesheets(previewFamilies);
+    if (!open || !popover.current || !matchingFonts.length) {
+      return;
     }
-  }, [open, previewFamilies]);
+    if (typeof IntersectionObserver === "undefined") {
+      loadGoogleFontStylesheets(matchingFonts.map((font) => font.family));
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      const families = entries.flatMap(({ target, isIntersecting }) => {
+        const family = target.getAttribute("data-preview-family");
+        if (!isIntersecting || !family) {
+          return [];
+        }
+        observer.unobserve(target);
+        return [family];
+      });
+      loadGoogleFontStylesheets(families);
+    });
+    for (const option of popover.current.querySelectorAll("[data-preview-family]")) {
+      observer.observe(option);
+    }
+    return () => observer.disconnect();
+  }, [open, matchingFonts]);
 
   const openPicker = () => {
     if (!root.current) {
@@ -137,10 +152,8 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
     window.setTimeout(() => searchInput.current?.focus(), 0);
   };
 
-  const selectFont = (family: string, isGoogleFont: boolean) => {
-    if (isGoogleFont) {
-      loadGoogleFontStylesheets([family]);
-    }
+  const selectFont = (family: string) => {
+    loadGoogleFontStylesheets([family]);
     onChange(family);
     setOpen(false);
     setQuery("");
@@ -215,7 +228,11 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
               <button
                 type="button"
                 className="[margin:0_12px_8px] [border-radius:var(--ui-radius)] [padding:8px_9px] text-left text-ui-10 text-ui-rose-90 [background:var(--color-ui-rose-10)] [border:1px_solid_var(--color-ui-rose-60)]"
-                onClick={() => setFonts([])}
+                onClick={() => {
+                  setLoadError("");
+                  setLoading(true);
+                  retry((value) => value + 1);
+                }}
               >
                 {loadError}
               </button>
@@ -225,48 +242,34 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
               role="listbox"
               aria-label="Font families"
             >
-              {matchingBuiltIns.length > 0 && (
-                <div className="font-picker-section grid gap-0.5 [.font-picker-section_+_&]:mt-2.5">
-                  <span className="flex items-baseline justify-between gap-2 [padding:4px_7px_5px] text-ui-10 font-bold [letter-spacing:0.7px] text-ui-slate-140 uppercase dark:text-(--text-secondary) [&_small]:text-ui-9 [&_small]:font-medium [&_small]:tracking-[0] [&_small]:text-ui-slate-50 [&_small]:[text-transform:none]">
-                    Built-in fonts
-                  </span>
-                  {matchingBuiltIns.map((font) => (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={font.family === value}
-                      className={`flex min-h-[35px] min-w-0 items-center justify-between gap-3 rounded-(--ui-radius) bg-transparent p-[6px_8px] text-left text-ui-14 font-normal text-ui-blue-150 [border:1px_solid_transparent] hover:border-ui-teal-460 hover:bg-ui-teal-120 hover:text-ui-teal-920 dark:[border-color:transparent] dark:bg-transparent dark:text-(--text-secondary) dark:hover:border-(--control-border-hover) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&.selected]:border-ui-teal-460 [&.selected]:bg-ui-teal-120 [&.selected]:font-semibold [&.selected]:text-ui-teal-920 dark:[&.selected]:border-(--control-border-hover) dark:[&.selected]:bg-(--surface-hover) dark:[&.selected]:text-ui-teal-510 [&>span]:min-w-0 [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap ${font.family === value ? "selected" : ""}`}
-                      key={font.family}
-                      onClick={() => selectFont(font.family, false)}
-                      style={{ fontFamily: `"${font.family}", sans-serif` }}
-                    >
-                      <span>{font.family}</span>
-                      {font.family === value && <Check size={16} aria-hidden="true" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {matchingFonts.length > 0 && (
-                <div className="font-picker-section grid gap-0.5 [.font-picker-section_+_&]:mt-2.5">
-                  <span className="flex items-baseline justify-between gap-2 [padding:4px_7px_5px] text-ui-10 font-bold [letter-spacing:0.7px] text-ui-slate-140 uppercase dark:text-(--text-secondary) [&_small]:text-ui-9 [&_small]:font-medium [&_small]:tracking-[0] [&_small]:text-ui-slate-50 [&_small]:[text-transform:none]">
-                    Google fonts{!query && <small>Search to browse all</small>}
-                  </span>
-                  {matchingFonts.map((font) => (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={font.family === value}
-                      className={`flex min-h-[35px] min-w-0 items-center justify-between gap-3 rounded-(--ui-radius) bg-transparent p-[6px_8px] text-left text-ui-14 font-normal text-ui-blue-150 [border:1px_solid_transparent] hover:border-ui-teal-460 hover:bg-ui-teal-120 hover:text-ui-teal-920 dark:[border-color:transparent] dark:bg-transparent dark:text-(--text-secondary) dark:hover:border-(--control-border-hover) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&.selected]:border-ui-teal-460 [&.selected]:bg-ui-teal-120 [&.selected]:font-semibold [&.selected]:text-ui-teal-920 dark:[&.selected]:border-(--control-border-hover) dark:[&.selected]:bg-(--surface-hover) dark:[&.selected]:text-ui-teal-510 [&>span]:min-w-0 [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap ${font.family === value ? "selected" : ""}`}
-                      key={font.family}
-                      onMouseEnter={() => loadGoogleFontStylesheets([font.family])}
-                      onClick={() => selectFont(font.family, true)}
-                      style={{ fontFamily: `"${font.family}", sans-serif` }}
-                    >
-                      <span>{font.family}</span>
-                      {font.family === value && <Check size={16} aria-hidden="true" />}
-                    </button>
-                  ))}
-                </div>
+              {[
+                { title: "Built-in fonts", items: matchingBuiltIns, remote: false },
+                { title: "Google fonts", items: matchingFonts, remote: true },
+              ].map(
+                ({ title, items, remote }) =>
+                  items.length > 0 && (
+                    <div key={title} className="font-picker-section grid gap-0.5 [.font-picker-section_+_&]:mt-2.5">
+                      <span className="flex items-baseline justify-between gap-2 [padding:4px_7px_5px] text-ui-10 font-bold [letter-spacing:0.7px] text-ui-slate-140 uppercase dark:text-(--text-secondary) [&_small]:text-ui-9 [&_small]:font-medium [&_small]:tracking-[0] [&_small]:text-ui-slate-50 [&_small]:[text-transform:none]">
+                        {title}
+                        {remote && !query && <small>Search to browse all</small>}
+                      </span>
+                      {items.map((font) => (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={font.family === value}
+                          className={`flex min-h-[35px] min-w-0 items-center justify-between gap-3 rounded-(--ui-radius) bg-transparent p-[6px_8px] text-left text-ui-14 font-normal text-ui-blue-150 [border:1px_solid_transparent] hover:border-ui-teal-460 hover:bg-ui-teal-120 hover:text-ui-teal-920 dark:[border-color:transparent] dark:bg-transparent dark:text-(--text-secondary) dark:hover:border-(--control-border-hover) dark:hover:bg-(--surface-hover) dark:hover:text-ui-teal-510 [&.selected]:border-ui-teal-460 [&.selected]:bg-ui-teal-120 [&.selected]:font-semibold [&.selected]:text-ui-teal-920 dark:[&.selected]:border-(--control-border-hover) dark:[&.selected]:bg-(--surface-hover) dark:[&.selected]:text-ui-teal-510 [&>span]:min-w-0 [&>span]:overflow-hidden [&>span]:text-ellipsis [&>span]:whitespace-nowrap ${font.family === value ? "selected" : ""}`}
+                          key={font.family}
+                          data-preview-family={remote ? font.family : undefined}
+                          onClick={() => selectFont(font.family)}
+                          style={{ fontFamily: `"${font.family}", sans-serif` }}
+                        >
+                          <span>{font.family}</span>
+                          {font.family === value && <Check size={16} aria-hidden="true" />}
+                        </button>
+                      ))}
+                    </div>
+                  ),
               )}
               {!loading && !matchingBuiltIns.length && !matchingFonts.length && (
                 <div className="grid [min-height:150px] [place-items:center] p-5 text-center text-ui-12 text-ui-slate-110 dark:text-(--text-secondary)">
