@@ -1,7 +1,7 @@
+import { Effect, Fiber, Schema } from "effect";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Select } from "../../components/ui/Select";
@@ -21,7 +21,8 @@ type FontPickerProps = {
   "aria-labelledby"?: string;
 };
 
-type FontCategory = "all" | "sans-serif" | "serif" | "monospace" | "display" | "handwriting";
+const fontCategory = Schema.Literals(["all", "sans-serif", "serif", "monospace", "display", "handwriting"]);
+type FontCategory = typeof fontCategory.Type;
 
 const POPOVER_WIDTH = 360;
 const POPOVER_HEIGHT = 540;
@@ -87,25 +88,18 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
     if (!open || fonts.length) {
       return;
     }
-    let active = true;
-    void loadGoogleFontCatalog()
-      .then((catalog) => {
-        if (active) {
-          setFonts(catalog);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setLoadError("Google Fonts could not be loaded. Try again.");
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+    const load = Effect.gen(function* () {
+      const result = yield* Effect.result(loadGoogleFontCatalog);
+      if (result._tag === "Success") {
+        setFonts(result.success);
+      } else {
+        setLoadError("Google Fonts could not be loaded. Try again.");
+      }
+      setLoading(false);
+    });
+    const loading = Effect.runFork(load);
     return () => {
-      active = false;
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [open, fonts.length]);
 
@@ -202,13 +196,7 @@ export function FontPicker({ value, onChange, "aria-labelledby": labelledBy }: F
                 <span className="sr-only">Font source</span>
                 <Select
                   value={category}
-                  onChange={(event) =>
-                    setCategory(
-                      z
-                        .enum(["all", "sans-serif", "serif", "monospace", "display", "handwriting"])
-                        .parse(event.target.value),
-                    )
-                  }
+                  onChange={(event) => setCategory(Schema.decodeUnknownSync(fontCategory)(event.target.value))}
                 >
                   <option value="all">Google fonts</option>
                   <option value="sans-serif">Sans serif</option>

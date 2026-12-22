@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import DOMPurify from "dompurify";
+import { Effect, Fiber, Schema } from "effect";
 import {
   AlignCenter,
   AlignLeft,
@@ -20,7 +21,6 @@ import {
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Checkbox } from "../../components/ui/Checkbox";
@@ -32,7 +32,7 @@ import { Select } from "../../components/ui/Select";
 import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { Textarea } from "../../components/ui/Textarea";
-import { isError } from "../../lib/validation";
+import { fetchCatalogJson, CatalogError } from "../../lib/assetCatalog";
 import { connectionPointCount, connectionPointOptions } from "../diagram/dataSchemas";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field, SectionLabel } from "./InspectorField";
@@ -582,54 +582,45 @@ export function IconStoreModal({
     if (term.length < 2) {
       return;
     }
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
+    const search = Effect.gen(function* () {
+      yield* Effect.sleep(260);
       setRemoteLoading(true);
       setRemoteError("");
-      fetch(`https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`, {
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) {
-            throw new Error("Icon search failed");
-          }
-          return z.object({ icons: z.array(z.string()).optional() }).parse(await response.json());
-        })
-        .then((result) =>
-          setRemoteIcons(
-            (result.icons ?? []).map((id) => {
-              const separator = id.indexOf(":");
-              const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
-              const name = separator > 0 ? id.slice(separator + 1) : id;
-              return {
-                id: `iconify:${id}`,
-                name: name
-                  .split("-")
-                  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-                  .join(" "),
-                category: inferIconCategory(id),
-                aliases: [term],
-                source: "iconify" as const,
-                url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
-              };
-            }),
-          ),
-        )
-        .catch((error: unknown) => {
-          if (!isError(error) || error.name !== "AbortError") {
-            setRemoteIcons([]);
-            setRemoteError("Store search is unavailable. Try again or use the curated results.");
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setRemoteLoading(false);
-          }
-        });
-    }, 260);
+      const result = yield* fetchCatalogJson(
+        `https://api.iconify.design/search?query=${encodeURIComponent(term)}&limit=64`,
+        Schema.Struct({ icons: Schema.optional(Schema.Array(Schema.String)) }),
+      );
+      setRemoteIcons(
+        (result.icons ?? []).map((id) => {
+          const separator = id.indexOf(":");
+          const prefix = separator > 0 ? id.slice(0, separator) : "iconify";
+          const name = separator > 0 ? id.slice(separator + 1) : id;
+          return {
+            id: `iconify:${id}`,
+            name: name
+              .split("-")
+              .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+              .join(" "),
+            category: inferIconCategory(id),
+            aliases: [term],
+            source: "iconify" as const,
+            url: `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg?height=64`,
+          };
+        }),
+      );
+      setRemoteLoading(false);
+    }).pipe(
+      Effect.catch(() =>
+        Effect.sync(() => {
+          setRemoteIcons([]);
+          setRemoteError("Store search is unavailable. Try again or use the curated results.");
+          setRemoteLoading(false);
+        }),
+      ),
+    );
+    const loading = Effect.runFork(search);
     return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [query]);
   const filtered = useMemo(() => {
@@ -645,7 +636,7 @@ export function IconStoreModal({
       (icon, index, all) => all.findIndex((candidate) => candidate.id === icon.id) === index,
     );
   }, [category, query, remoteIcons]);
-  const visible = filtered.slice(0, visibleCount);
+  const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
   useEffect(() => {
     const iconifyIcons = visible.filter((icon) => icon.source === "iconify" && !assetSvgs[icon.id]);
     const groups = new Map<string, Array<StoreIcon>>();
@@ -659,65 +650,49 @@ export function IconStoreModal({
     if (!groups.size) {
       return;
     }
-    let cancelled = false;
-    Promise.all(
-      [...groups.entries()].map(async ([prefix, icons]) => {
-        const names = icons.map((icon) => icon.id.slice("iconify:".length).split(":").slice(1).join(":"));
-        const response = await fetch(
-          `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${names.sort().map(encodeURIComponent).join(",")}`,
-        );
-        if (!response.ok) {
-          throw new Error("Icon collection failed");
-        }
-        const data = z
-          .object({
-            prefix: z.string().optional(),
-            width: z.number().optional(),
-            height: z.number().optional(),
-            icons: z
-              .record(
-                z.string(),
-                z.object({
-                  body: z.string(),
-                  width: z.number().optional(),
-                  height: z.number().optional(),
-                  left: z.number().optional(),
-                  top: z.number().optional(),
-                }),
-              )
-              .optional(),
-          })
-          .parse(await response.json());
-        return icons.map((icon) => {
-          const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
-          const item = data.icons?.[name];
-          if (!item) {
-            throw new Error(`Missing icon ${name}`);
-          }
-          const width = item.width ?? data.width ?? 24;
-          const height = item.height ?? data.height ?? 24;
-          const left = item.left ?? 0;
-          const top = item.top ?? 0;
-          const safeSvg = DOMPurify.sanitize(
-            `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}">${item.body}</svg>`,
-            { USE_PROFILES: { svg: true, svgFilters: true } },
+    const load = Effect.forEach(
+      groups,
+      ([prefix, icons]) =>
+        Effect.gen(function* () {
+          const names = icons.map((icon) => icon.id.slice("iconify:".length).split(":").slice(1).join(":"));
+          const data = yield* fetchCatalogJson(
+            `https://api.iconify.design/${encodeURIComponent(prefix)}.json?icons=${names.sort().map(encodeURIComponent).join(",")}`,
+            iconCollection,
           );
-          return [icon.id, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}`] as const;
-        });
-      }),
-    )
-      .then((collections) => {
-        if (!cancelled) {
-          setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) }));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAssetFailures((current) => [...new Set([...current, ...iconifyIcons.map((icon) => icon.id)])]);
-        }
-      });
+          return yield* Effect.forEach(icons, (icon) => {
+            const name = icon.id.slice("iconify:".length).split(":").slice(1).join(":");
+            const item = data.icons?.[name];
+            if (!item) {
+              return Effect.fail(new CatalogError({ cause: `Missing icon ${name}` }));
+            }
+            const width = item.width ?? data.width ?? 24;
+            const height = item.height ?? data.height ?? 24;
+            const left = item.left ?? 0;
+            const top = item.top ?? 0;
+            const safeSvg = DOMPurify.sanitize(
+              `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${left} ${top} ${width} ${height}">${item.body}</svg>`,
+              { USE_PROFILES: { svg: true, svgFilters: true } },
+            );
+            return Effect.succeed([
+              icon.id,
+              `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}`,
+            ] as const);
+          });
+        }),
+      { concurrency: "unbounded" },
+    );
+    const loading = Effect.runFork(
+      load.pipe(
+        Effect.match({
+          onSuccess: (collections) =>
+            setAssetSvgs((current) => ({ ...current, ...Object.fromEntries(collections.flat()) })),
+          onFailure: () =>
+            setAssetFailures((current) => [...new Set([...current, ...iconifyIcons.map((icon) => icon.id)])]),
+        }),
+      ),
+    );
     return () => {
-      cancelled = true;
+      Effect.runFork(Fiber.interrupt(loading));
     };
   }, [visible, assetSvgs]);
   return createPortal(
@@ -945,7 +920,9 @@ export const AppearancePanel = memo(function AppearancePanel({
         <Field label="Border style">
           <Select
             value={data.borderStyle}
-            onChange={(e) => update({ borderStyle: z.enum(["solid", "dashed"]).parse(e.target.value) })}
+            onChange={(e) =>
+              update({ borderStyle: Schema.decodeUnknownSync(Schema.Literals(["solid", "dashed"]))(e.target.value) })
+            }
           >
             <option>solid</option>
             <option>dashed</option>
@@ -1604,4 +1581,16 @@ export const Layers = memo(function Layers({
       )}
     </div>
   );
+});
+
+const dimension = Schema.optional(Schema.Finite);
+const iconCollection = Schema.Struct({
+  width: dimension,
+  height: dimension,
+  icons: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({ body: Schema.String, width: dimension, height: dimension, left: dimension, top: dimension }),
+    ),
+  ),
 });

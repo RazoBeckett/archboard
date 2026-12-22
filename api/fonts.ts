@@ -1,36 +1,16 @@
-import { Data, Effect, Schema, Semaphore } from "effect";
+import { Effect, Schema } from "effect";
 
+import { cacheCatalog, fetchCatalogJson, CatalogError } from "../src/lib/assetCatalog.js";
+import type { GoogleFont as FontCatalogItem, GoogleFontAxis as FontAxis } from "../src/lib/fontContract.js";
 import type { Metadata } from "../src/lib/validation.js";
 import { isRecord } from "../src/lib/validation.js";
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
-
-type FontAxis = {
-  tag: string;
-  start: number;
-  end: number;
-};
-
-export type FontCatalogItem = {
-  family: string;
-  category: string;
-  variants: Array<string>;
-  subsets: Array<string>;
-  popularity: number | null;
-  axes: Array<FontAxis>;
-};
 
 type RecordValue = Metadata;
 
 const GOOGLE_FONTS_API = "https://www.googleapis.com/webfonts/v1/webfonts";
 const GOOGLE_FONTS_METADATA = "https://fonts.google.com/metadata/fonts";
 const CACHE_MAX_AGE = 60 * 60;
-
-let catalog: Array<FontCatalogItem> | undefined;
-const catalogLock = Semaphore.makeUnsafe(1);
-class FontCatalogError extends Data.TaggedError("FontCatalogError")<{ message: string; cause?: unknown }> {}
-function unavailable(cause: unknown) {
-  return new FontCatalogError({ message: "Google Fonts catalog is temporarily unavailable.", cause });
-}
 
 function asRecord(value: unknown): RecordValue | null {
   return isRecord(value) ? value : null;
@@ -108,40 +88,22 @@ function fetchCatalog(apiKey?: string) {
       url.searchParams.set("capability", "WOFF2");
       url.searchParams.set("sort", "popularity");
     }
-    const response = yield* Effect.tryPromise({ try: (signal) => fetch(url, { signal }), catch: unavailable }).pipe(
-      Effect.withSpan("fonts.fetch"),
-    );
-    if (!response.ok) {
-      return yield* unavailable(response.status);
-    }
-    const json: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: unavailable }).pipe(
-      Effect.withSpan("fonts.readResponse"),
-    );
-    const payload = yield* Schema.decodeUnknownEffect(Schema.Record(Schema.String, Schema.Unknown))(json).pipe(
-      Effect.mapError(unavailable),
-    );
+    const payload = yield* fetchCatalogJson(url, Schema.Record(Schema.String, Schema.Unknown));
     const entries = apiKey ? payload.items : payload.familyMetadataList;
     const normalize = apiKey ? normalizeDeveloperFont : normalizeMetadataFont;
     const items = Array.isArray(entries) ? entries.map(normalize).filter((font) => font !== null) : [];
     if (!items.length) {
-      return yield* unavailable("Empty catalog");
+      return yield* new CatalogError({ cause: "Empty catalog" });
     }
     return items;
   }).pipe(Effect.withSpan("fonts.catalog"));
 }
-const loadCatalog = catalogLock
-  .withPermits(1)(
-    Effect.gen(function* () {
-      if (catalog) {
-        return catalog;
-      }
-      const apiKey = process.env.GOOGLE_FONTS_API_KEY?.trim();
-      catalog = yield* apiKey ? fetchCatalog(apiKey).pipe(Effect.catch(() => fetchCatalog())) : fetchCatalog();
-      return catalog;
-    }),
-  )
-  .pipe(Effect.withSpan("fonts.load"));
-
+const loadCatalog = cacheCatalog(
+  Effect.suspend(() => {
+    const apiKey = process.env.GOOGLE_FONTS_API_KEY?.trim();
+    return apiKey ? fetchCatalog(apiKey).pipe(Effect.catch(() => fetchCatalog())) : fetchCatalog();
+  }),
+);
 function sendJson(res: ApiResponse, status: number, payload: unknown) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -159,7 +121,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
     loadCatalog.pipe(
       Effect.match({
         onSuccess: (fonts) => sendJson(res, 200, { ok: true, fonts }),
-        onFailure: (error) => sendJson(res, 502, { ok: false, error: error.message }),
+        onFailure: () => sendJson(res, 502, { ok: false, error: "Google Fonts catalog is temporarily unavailable." }),
       }),
     ),
   );

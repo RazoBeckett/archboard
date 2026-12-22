@@ -1,19 +1,9 @@
-import { z } from "zod";
-export type GoogleFontAxis = {
-  tag: string;
-  start: number;
-  end: number;
-};
+import { Effect, Schema } from "effect";
 
-export type GoogleFont = {
-  family: string;
-  category: string;
-  variants: Array<string>;
-  subsets: Array<string>;
-  popularity: number | null;
-  axes: Array<GoogleFontAxis>;
-};
-
+import { cacheCatalog, fetchCatalogJson } from "./assetCatalog";
+import { font } from "./fontContract";
+import type { GoogleFont } from "./fontContract";
+export type { GoogleFont } from "./fontContract";
 export const BUILT_IN_FONTS = [
   { family: "Arial", category: "sans-serif" },
   { family: "Georgia", category: "serif" },
@@ -25,7 +15,7 @@ export const BUILT_IN_FONTS = [
 ] as const;
 
 const GOOGLE_FONTS_LIMIT = 80;
-let catalogPromise: Promise<Array<GoogleFont>> | null = null;
+
 const loadedStylesheets = new Set<string>();
 
 export function filterGoogleFonts(fonts: ReadonlyArray<GoogleFont>, query: string, category = "all") {
@@ -79,39 +69,12 @@ export function loadGoogleFontStylesheets(families: ReadonlyArray<string>) {
   document.head.append(link);
 }
 
-export function loadGoogleFontCatalog() {
-  if (!catalogPromise) {
-    catalogPromise = fetch("/api/fonts")
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error("Google Fonts catalog is unavailable.");
-        }
-        const payload = z
-          .object({
-            ok: z.boolean().optional(),
-            fonts: z
-              .array(
-                z.object({
-                  family: z.string(),
-                  category: z.string(),
-                  variants: z.array(z.string()),
-                  subsets: z.array(z.string()),
-                  popularity: z.number().nullable(),
-                  axes: z.array(z.object({ tag: z.string(), start: z.number(), end: z.number() })),
-                }),
-              )
-              .optional(),
-          })
-          .parse(await response.json());
-        if (!payload.ok || !Array.isArray(payload.fonts)) {
-          throw new Error("Google Fonts catalog is unavailable.");
-        }
-        return payload.fonts;
-      })
-      .catch((error: unknown) => {
-        catalogPromise = null;
-        throw error;
-      });
-  }
-  return catalogPromise;
-}
+export const loadGoogleFontCatalog = cacheCatalog(
+  fetchCatalogJson(
+    "/api/fonts",
+    Schema.Struct({
+      ok: Schema.Literal(true),
+      fonts: Schema.mutable(Schema.Array(font)),
+    }),
+  ).pipe(Effect.map(({ fonts }) => fonts)),
+);
