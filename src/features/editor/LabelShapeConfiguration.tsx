@@ -14,6 +14,7 @@ import type { EdgeData, LabelShape, Theme } from "../diagram/types";
 import { ColorGradientPicker } from "./ColorGradientPicker";
 import { FontPicker } from "./FontPicker";
 import { Field, InspectorTabButton, SectionLabel } from "./InspectorField";
+import { InspectorContent, InspectorColumns, EditorHint } from "./InspectorLayout";
 import { ThemePanel } from "./ThemePanel";
 
 type LabelShapeConfigurationProps = {
@@ -53,7 +54,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
   };
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <button
         type="button"
         className="inline-flex w-fit items-center gap-1.5 text-ui-11 font-semibold text-ui-teal-840"
@@ -72,7 +73,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
       {activeTab === "appearance" ? (
         <>
           <SectionLabel>Colors</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <div className="[grid-column:1/-1]">
               <Field label="Fill">
                 <ColorGradientPicker
@@ -96,9 +97,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 onChange={(labelColor, labelTextOpacity) => update({ labelColor, labelTextOpacity })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Border and stroke</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Border width">
               <Slider
                 min="0"
@@ -123,9 +124,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 <option value="dashed">Dashed</option>
               </Select>
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Dimensions</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Width (0 = auto)">
               <Text
                 type="number"
@@ -142,9 +143,9 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 onChange={(event) => update({ labelHeight: Math.max(0, +event.target.value) })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <SectionLabel>Padding and radius</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Padding">
               <Text
                 type="number"
@@ -165,7 +166,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 />
               </Field>
             )}
-          </div>
+          </InspectorColumns>
           <SectionLabel>Typography</SectionLabel>
           <Field label="Font family">
             <FontPicker
@@ -173,7 +174,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
               onChange={(labelFontFamily) => update({ labelFontFamily })}
             />
           </Field>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Font size">
               <Text
                 type="number"
@@ -194,7 +195,7 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
                 <option value="700">Bold</option>
               </Select>
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Alignment">
             <Segmented label="Label alignment">
               {(["left", "center", "right"] as const).map((labelAlign) => (
@@ -268,13 +269,11 @@ export function LabelShapeConfiguration({ data, update, onBack }: LabelShapeConf
               )}
             </>
           )}
-          <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
-            Label shapes fit their content. Adjust padding to change their size.
-          </p>
+          <EditorHint>Label shapes fit their content. Adjust padding to change their size.</EditorHint>
         </>
       ) : (
         <ThemePanel apply={applyTheme} />
       )}
-    </div>
+    </InspectorContent>
   );
 }

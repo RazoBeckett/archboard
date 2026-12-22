@@ -36,6 +36,7 @@ import { isError } from "../../lib/validation";
 import { connectionPointCount, connectionPointOptions } from "../diagram/dataSchemas";
 import { ColorGradientPicker, gradientValues } from "./ColorGradientPicker";
 import { Field, SectionLabel } from "./InspectorField";
+import { InspectorColumns, InspectorContent, EditorHint } from "./InspectorLayout";
 export { ColorGradientPicker } from "./ColorGradientPicker";
 export { Field } from "./InspectorField";
 export { ThemePanel } from "./ThemePanel";
@@ -88,7 +89,7 @@ function TypographyPicker({
       <Field label="Font family">
         <FontPicker value={fontFamily} onChange={onFontFamilyChange} />
       </Field>
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+      <InspectorColumns>
         <Field label={sizeLabel}>
           <Text
             type="number"
@@ -107,7 +108,7 @@ function TypographyPicker({
             ))}
           </Select>
         </Field>
-      </div>
+      </InspectorColumns>
     </div>
   );
 }
@@ -276,7 +277,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
     update(result.image, ["imageAssetSource"]);
   };
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       {data.kind !== "image" && contentFormatControl}
       {data.kind === "image" && (
         <>
@@ -347,7 +348,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
               }}
             />
           )}
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Image position">
               <Select
                 value={data.imagePosition ?? "center"}
@@ -380,8 +381,8 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
                 <option value="fill">Stretch</option>
               </Select>
             </Field>
-          </div>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          </InspectorColumns>
+          <InspectorColumns>
             <Field label="Image size">
               <Slider
                 min="15"
@@ -400,7 +401,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
               />
               <b>{data.imageOpacity ?? 100}%</b>
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Image corner radius">
             <Text
               type="number"
@@ -430,10 +431,10 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
           <Maximize2 size={14} /> Expand editor
         </Button>
       </div>
-      <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+      <EditorHint>
         HTML is sanitized with DOMPurify. Use &lt;strong&gt;, &lt;em&gt;, &lt;u&gt;, &lt;p&gt;, lists, links and line
         breaks.
-      </p>
+      </EditorHint>
       {expandedOpen && (
         <ExpandedContentModal
           value={expandedDraft}
@@ -513,7 +514,7 @@ export const TextPanel = memo(function TextPanel({ data, update }: { data: NodeD
           <AlignVerticalJustifyEnd size={16} />
         </button>
       </Segmented>
-    </div>
+    </InspectorContent>
   );
 });
 export function IconStoreCard({
@@ -825,7 +826,7 @@ export const AppearancePanel = memo(function AppearancePanel({
   const hasFillGradient = data.kind !== "text" && gradientValues(data.fill) !== null;
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <SectionLabel>Colors</SectionLabel>
       <div
         className={`grid min-w-0 grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-ui-9${hasFillGradient ? " color-row-gradient" : " color-row-solid"}`}
@@ -860,7 +861,7 @@ export const AppearancePanel = memo(function AppearancePanel({
         )}
       </div>
       <SectionLabel>Dimensions</SectionLabel>
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+      <InspectorColumns>
         <Field label="Width">
           <Text
             type="number"
@@ -885,7 +886,7 @@ export const AppearancePanel = memo(function AppearancePanel({
             }
           />
         </Field>
-      </div>
+      </InspectorColumns>
       <SectionLabel>Border and stroke</SectionLabel>
       <Field label="Border width">
         <Slider
@@ -921,7 +922,7 @@ export const AppearancePanel = memo(function AppearancePanel({
         </Field>
       )}
       {data.kind === "line" && data.lineDashed && (
-        <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+        <InspectorColumns>
           <Field label="Dash length">
             <Text
               type="number"
@@ -938,9 +939,9 @@ export const AppearancePanel = memo(function AppearancePanel({
               onChange={(event) => update({ lineGap: Math.max(1, +event.target.value) })}
             />
           </Field>
-        </div>
+        </InspectorColumns>
       )}
-      <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+      <InspectorColumns>
         <Field label="Border style">
           <Select
             value={data.borderStyle}
@@ -970,7 +971,7 @@ export const AppearancePanel = memo(function AppearancePanel({
             </Field>
           </>
         )}
-      </div>
+      </InspectorColumns>
       <SectionLabel>Padding and radius</SectionLabel>
       <Field label="Radius">
         <Text type="number" value={data.radius} onChange={(e) => update({ radius: +e.target.value })} />
@@ -995,9 +996,9 @@ export const AppearancePanel = memo(function AppearancePanel({
               </button>
             ))}
           </Segmented>
-          <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+          <EditorHint>
             Connection dots are spaced evenly around the shape. Existing connectors snap to the nearest dot.
-          </p>
+          </EditorHint>
         </>
       )}
       {data.kind === "container" && (
@@ -1092,7 +1093,7 @@ export const AppearancePanel = memo(function AppearancePanel({
           </Field>
         </>
       )}
-    </div>
+    </InspectorContent>
   );
 });
 export const ConnectorPanel = memo(function ConnectorPanel({
@@ -1120,7 +1121,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
   }
 
   return (
-    <div className="inspector-content grid [min-width:0] [scrollbar-width:none] gap-3.5 [overflow-x:hidden] [overflow-y:auto] pb-2.5 [&::-webkit-scrollbar]:hidden [&>*]:min-w-0 [.inspector-scroll_&]:overflow-visible [.inspector-scroll_&]:pb-0">
+    <InspectorContent>
       <SectionLabel>Content format</SectionLabel>
       <Segmented label="Connector label format">
         <button type="button" className={!data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: false })}>
@@ -1173,9 +1174,9 @@ export const ConnectorPanel = memo(function ConnectorPanel({
           </Button>
         </div>
       )}
-      <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+      <EditorHint>
         Supports line breaks and sanitized HTML such as &lt;strong&gt;, &lt;em&gt;, lists, links and inline formatting.
-      </p>
+      </EditorHint>
       <SectionLabel>Typography</SectionLabel>
       <TypographyPicker
         fontFamily={data.labelFontFamily ?? "Google Sans"}
@@ -1235,7 +1236,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </div>
           )}
           <SectionLabel>Border and stroke</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Connector color">
               <ColorPicker value={data.stroke} onChange={(color) => update({ stroke: color })} />
             </Field>
@@ -1249,7 +1250,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
                 onChange={(event) => update({ width: +event.target.value })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
           <Field label="Stroke style">
             <Select
               value={data.dashed ? "dashed" : "solid"}
@@ -1260,14 +1261,14 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </Select>
           </Field>
           {data.dashed && (
-            <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+            <InspectorColumns>
               <Field label="Dash length">
                 <Text type="number" value={data.dash} onChange={(event) => update({ dash: +event.target.value })} />
               </Field>
               <Field label="Gap">
                 <Text type="number" value={data.gap} onChange={(event) => update({ gap: +event.target.value })} />
               </Field>
-            </div>
+            </InspectorColumns>
           )}
           {includeLabelColors && (
             <Field label="Border width">
@@ -1282,7 +1283,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
             </Field>
           )}
           <SectionLabel>Padding and radius</SectionLabel>
-          <div className="grid [min-width:0] [grid-template-columns:1fr_1fr] gap-ui-9">
+          <InspectorColumns>
             <Field label="Padding">
               <Text
                 type="number"
@@ -1301,7 +1302,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
                 onChange={(event) => update({ labelRadius: Math.max(0, +event.target.value) })}
               />
             </Field>
-          </div>
+          </InspectorColumns>
         </>
       )}
       {includeRouting && <SectionLabel>Line behavior</SectionLabel>}
@@ -1382,7 +1383,7 @@ export const ConnectorPanel = memo(function ConnectorPanel({
           </button>
         </Segmented>
       )}
-    </div>
+    </InspectorContent>
   );
 });
 

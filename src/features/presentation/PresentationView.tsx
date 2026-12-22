@@ -14,6 +14,7 @@ import {
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { ScreenMessage, ScreenStatus } from "../../components/ScreenState";
 import { Button } from "../../components/ui/Button";
 import { ColorPicker } from "../../components/ui/ColorPicker";
 import { Slider } from "../../components/ui/Slider";
@@ -29,7 +30,13 @@ type LivePresentationProps = {
   projectFromViewPayload: (payload: unknown, id: string) => Project | null;
 };
 
-type PresentationTool = "laser" | "pencil" | "highlighter" | "eraser";
+const presentationTools = [
+  { id: "laser", label: "Laser pointer", shortcut: "L", Icon: MousePointer2 },
+  { id: "pencil", label: "Pencil", shortcut: "P", Icon: PenLine },
+  { id: "highlighter", label: "Highlighter", shortcut: "H", Icon: Highlighter },
+  { id: "eraser", label: "Eraser", shortcut: "E", Icon: Eraser },
+] as const;
+type PresentationTool = (typeof presentationTools)[number]["id"];
 export function PresentationView({
   project,
   showExit = true,
@@ -199,14 +206,9 @@ export function PresentationView({
       ) {
         return;
       }
-      if (event.key.toLowerCase() === "l") {
-        setTool("laser");
-      } else if (event.key.toLowerCase() === "p") {
-        setTool("pencil");
-      } else if (event.key.toLowerCase() === "h") {
-        setTool("highlighter");
-      } else if (event.key.toLowerCase() === "e") {
-        setTool("eraser");
+      const selected = presentationTools.find(({ shortcut }) => shortcut === event.key.toUpperCase());
+      if (selected) {
+        setTool(selected.id);
       } else if (event.key.toLowerCase() === "c") {
         clearAnnotations();
       } else if (event.key === "[") {
@@ -484,70 +486,25 @@ export function PresentationView({
               className="presentation-tools flex min-w-[max-content] items-center gap-1 [opacity:1] [transition:opacity_160ms_ease,_transform_180ms_ease,_visibility_0s] motion-reduce:[transition:none] max-[700px]:gap-0.5 [&_button_svg]:h-[19px] [&_button_svg]:w-[19px] [&_button_svg]:[flex-shrink:0] [&>button]:inline-flex [&>button]:min-h-9.5 [&>button]:cursor-pointer [&>button]:items-center [&>button]:justify-center [&>button]:gap-1 [&>button]:rounded-(--ui-radius) [&>button]:bg-transparent [&>button]:p-[0_8px] [&>button]:whitespace-nowrap [&>button]:text-(--text-secondary) [&>button]:[border:1px_solid_transparent] [&>button]:[transition:var(--control-transition)] [.presentation-toolbar.collapsed_&]:pointer-events-none [.presentation-toolbar.collapsed_&]:[visibility:hidden] [.presentation-toolbar.collapsed_&]:absolute [.presentation-toolbar.collapsed_&]:top-[50%] [.presentation-toolbar.collapsed_&]:left-[50%] [.presentation-toolbar.collapsed_&]:[transform:translate(-50%,_8px)] [.presentation-toolbar.collapsed_&]:[opacity:0] [.presentation-toolbar.collapsed_&]:[transition:opacity_140ms_ease,_transform_180ms_ease,_visibility_0s_linear_180ms] motion-reduce:[.presentation-toolbar.collapsed_&]:[transition:none]"
               id="presentation-tool-content"
             >
-              <button
-                type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "laser" ? " active" : ""}`}
-                onClick={() => setTool("laser")}
-                title="Laser pointer (L)"
-                aria-label="Laser pointer"
-                aria-pressed={tool === "laser"}
-              >
-                <MousePointer2 size={19} aria-hidden="true" />
-                <span
-                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
-                  aria-hidden="true"
+              {presentationTools.map(({ id, label, shortcut, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === id ? " active" : ""}`}
+                  onClick={() => setTool(id)}
+                  title={`${label} (${shortcut})`}
+                  aria-label={label}
+                  aria-pressed={tool === id}
                 >
-                  L
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "pencil" ? " active" : ""}`}
-                onClick={() => setTool("pencil")}
-                title="Pencil (P)"
-                aria-label="Pencil"
-                aria-pressed={tool === "pencil"}
-              >
-                <PenLine size={19} aria-hidden="true" />
-                <span
-                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
-                  aria-hidden="true"
-                >
-                  P
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "highlighter" ? " active" : ""}`}
-                onClick={() => setTool("highlighter")}
-                title="Highlighter (H)"
-                aria-label="Highlighter"
-                aria-pressed={tool === "highlighter"}
-              >
-                <Highlighter size={19} aria-hidden="true" />
-                <span
-                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
-                  aria-hidden="true"
-                >
-                  H
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`[.presentation-toolbar_.presentation-tools>&.active:hover]:border-(--control-border-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:bg-(--surface-hover) [.presentation-toolbar_.presentation-tools>&.active:hover]:text-(--button-hover-color) [.presentation-tools>&]:grid [.presentation-tools>&]:h-11.5 [.presentation-tools>&]:min-h-11.5 [.presentation-tools>&]:w-10.5 [.presentation-tools>&]:min-w-10.5 [.presentation-tools>&]:grid-rows-[23px_10px] [.presentation-tools>&]:[align-content:center] [.presentation-tools>&]:[justify-items:center] [.presentation-tools>&]:gap-px [.presentation-tools>&]:rounded-(--ui-radius) [.presentation-tools>&]:bg-transparent [.presentation-tools>&]:p-[4px_6px] [.presentation-tools>&]:text-(--text-secondary) [.presentation-tools>&]:[border:1px_solid_transparent] max-[700px]:[.presentation-tools>&]:h-10.5 max-[700px]:[.presentation-tools>&]:min-h-10.5 max-[700px]:[.presentation-tools>&]:w-9.5 max-[700px]:[.presentation-tools>&]:min-w-9.5 [.presentation-tools>&.active]:border-(--control-border-hover) [.presentation-tools>&.active]:bg-(--surface-hover) [.presentation-tools>&.active]:text-(--button-hover-color) [.presentation-tools>&:focus-visible]:[box-shadow:none] [.presentation-tools>&:focus-visible]:[outline:2px_solid_var(--control-border-hover)] [.presentation-tools>&:focus-visible]:[outline-offset:2px] [.presentation-tools>&:hover]:border-(--button-hover-border) [.presentation-tools>&:hover]:bg-(--button-hover-background) [.presentation-tools>&:hover]:text-(--button-hover-color) [.presentation-tools>&>svg]:h-[19px] [.presentation-tools>&>svg]:w-[19px] presentation-tool-button${tool === "eraser" ? " active" : ""}`}
-                onClick={() => setTool("eraser")}
-                title="Eraser (E)"
-                aria-label="Eraser"
-                aria-pressed={tool === "eraser"}
-              >
-                <Eraser size={19} aria-hidden="true" />
-                <span
-                  className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
-                  aria-hidden="true"
-                >
-                  E
-                </span>
-              </button>
+                  <Icon size={19} aria-hidden="true" />
+                  <span
+                    className="text-ui-9 leading-[1] font-semibold text-(--text-secondary) [.presentation-tools>button.presentation-tool-button.active_&]:text-(--button-hover-color)"
+                    aria-hidden="true"
+                  >
+                    {shortcut}
+                  </span>
+                </button>
+              ))}
               <Button
                 variant="secondary"
                 type="button"
@@ -742,17 +699,13 @@ export function LivePresentationView({ shareId, projectFromViewPayload }: LivePr
   }, [shareId, projectFromViewPayload]);
   if (status === "loading") {
     return (
-      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+      <ScreenMessage>
         <span>Loading presentation…</span>
-      </div>
+      </ScreenMessage>
     );
   }
   if (status === "missing" || !project) {
-    return (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
-        This presentation link is not available.
-      </div>
-    );
+    return <ScreenStatus>This presentation link is not available.</ScreenStatus>;
   }
   return (
     <ReactFlowProvider>

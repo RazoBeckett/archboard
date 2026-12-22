@@ -12,6 +12,7 @@ import { isError, isRecord } from "../../lib/validation";
 import type { AssistantProvider } from "../projects/projectStorage";
 import { ASSISTANT_OPERATIONS_ENABLED } from "./assistant.constants";
 import type { AssistantApiConfigurationSummary, AssistantApiFormat } from "./assistantAgent";
+import { ProviderField } from "./AssistantFields";
 import { loadAssistantModule } from "./assistantLoader";
 import { AssistantUnavailableNotice } from "./AssistantUnavailableNotice";
 
@@ -895,7 +896,7 @@ function AssistantSettingsContent({
               </div>
             </div>
             <div className="assistant-custom-api-fields grid grid-cols-[repeat(2,_minmax(0,_1fr))] items-start gap-3 max-[700px]:grid-cols-[minmax(0,_1fr)]">
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              <ProviderField>
                 Provider name *
                 <Text
                   required
@@ -904,8 +905,8 @@ function AssistantSettingsContent({
                   placeholder="e.g. My company gateway"
                   autoComplete="off"
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 API format
                 <Select
                   value={apiConfigurationDraft.apiFormat}
@@ -930,7 +931,7 @@ function AssistantSettingsContent({
                   <option value="openai-completions">OpenAI-compatible Chat Completions</option>
                   <option value="anthropic-messages">Anthropic Messages</option>
                 </Select>
-              </label>
+              </ProviderField>
               <label className="[grid-column:1_/_-1] max-[700px]:[grid-column:auto] [.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
                 API endpoint / base URL *
                 <Text
@@ -942,7 +943,7 @@ function AssistantSettingsContent({
                   autoComplete="url"
                 />
               </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              <ProviderField>
                 Provider API key {editingApiConfiguration ? "(optional to replace)" : "*"}
                 <Text
                   required={!editingApiConfiguration}
@@ -952,8 +953,8 @@ function AssistantSettingsContent({
                   onChange={(event) => setApiConfigurationDraft((draft) => ({ ...draft, apiKey: event.target.value }))}
                   placeholder={editingApiConfiguration ? "Leave blank to keep the saved key" : "Paste API key"}
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Model ID *
                 <Text
                   required
@@ -962,8 +963,8 @@ function AssistantSettingsContent({
                   placeholder="e.g. gpt-4o-mini"
                   autoComplete="off"
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Context window (tokens) *
                 <Text
                   type="number"
@@ -975,8 +976,8 @@ function AssistantSettingsContent({
                     setApiConfigurationDraft((draft) => ({ ...draft, contextWindow: event.target.value }))
                   }
                 />
-              </label>
-              <label className="[.assistant-custom-api-fields_&]:grid [.assistant-custom-api-fields_&]:min-w-0 [.assistant-custom-api-fields_&]:gap-1.5 [.assistant-custom-api-fields_&]:text-ui-10 [.assistant-custom-api-fields_&]:[font-weight:650] [.assistant-custom-api-fields_&]:text-(--text-secondary)">
+              </ProviderField>
+              <ProviderField>
                 Max output tokens *
                 <Text
                   type="number"
@@ -988,7 +989,7 @@ function AssistantSettingsContent({
                     setApiConfigurationDraft((draft) => ({ ...draft, maxTokens: event.target.value }))
                   }
                 />
-              </label>
+              </ProviderField>
               <label className="[.assistant-settings_&]:flex [.assistant-settings_&]:min-h-9.5 [.assistant-settings_&]:items-center [.assistant-settings_&]:gap-2 [.assistant-settings_&]:text-ui-10 [.assistant-settings_&]:text-(--text-secondary)">
                 <Checkbox
                   checked={apiConfigurationDraft.supportsImages}

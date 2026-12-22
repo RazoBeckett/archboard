@@ -22,6 +22,7 @@ import { RichMarkdown } from "../../components/richText";
 import { Button } from "../../components/ui/Button";
 import { Heading } from "../../components/ui/Heading";
 import { useLatestValue } from "../../components/useLatestValue";
+import { ConfigurationIcon } from "./AssistantFields";
 import { ChatContainerContent } from "./ChatContainerContent";
 import { ChatContainerRoot } from "./ChatContainerRoot";
 import { ChatContainerScrollAnchor } from "./ChatContainerScrollAnchor";
@@ -725,9 +726,9 @@ export function AssistantChat({
                             setConfigOpen(false);
                           }}
                         >
-                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
+                          <ConfigurationIcon>
                             <Paperclip size={16} />
-                          </span>
+                          </ConfigurationIcon>
                           <span>Attach image or file</span>
                         </button>
                         <button
@@ -738,9 +739,9 @@ export function AssistantChat({
                             setConfigOpen(false);
                           }}
                         >
-                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
+                          <ConfigurationIcon>
                             <span className="block h-[19px] w-[19px] [flex:0_0_19px] [background-color:currentColor] [-webkit-mask:url('/icons/assistant-shape-picker.svg')_center_/_contain_no-repeat] [mask:url('/icons/assistant-shape-picker.svg')_center_/_contain_no-repeat] [.assistant-config-icon_&]:block" />
-                          </span>
+                          </ConfigurationIcon>
                           <span>Pick canvas shape</span>
                         </button>
                         <div className="m-[7px_4px] h-[1px] bg-ui-teal-210" />
@@ -749,9 +750,9 @@ export function AssistantChat({
                           className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => setSkillStep("system")}
                         >
-                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
+                          <ConfigurationIcon>
                             <FileText size={16} />
-                          </span>
+                          </ConfigurationIcon>
                           <span>Skill</span>
                           <ChevronDown
                             className="assistant-config-chevron ml-auto [flex:0_0_16px] [transform:rotate(-90deg)] [.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:[transform:rotate(-90deg)] [.assistant-config-item_&]:[justify-self:end]"
@@ -763,9 +764,9 @@ export function AssistantChat({
                           className="assistant-config-item grid min-h-12 w-full cursor-pointer grid-cols-[22px_minmax(0,_1fr)_18px] items-center [justify-content:stretch] gap-ui-9 [column-gap:12px] rounded-(--ui-radius) bg-transparent p-[9px_12px] text-left text-ui-14 leading-[1.35] whitespace-nowrap text-inherit [border:0] [font:inherit] hover:bg-ui-teal-130 hover:text-ui-teal-840 [&_svg:last-child]:ml-auto [&_svg:last-child]:[transform:rotate(-90deg)] [&.selected]:bg-ui-teal-170 [&.selected]:font-bold [&.selected]:text-ui-teal-840 [&>span:nth-child(2)]:[justify-self:start] [&>span:nth-child(2)]:text-left [&>span:nth-child(2)]:whitespace-nowrap [&>svg:not(.assistant-config-chevron)]:[flex:0_0_18px]"
                           onClick={() => setSkillStep("models")}
                         >
-                          <span className="assistant-config-icon grid h-5.5 w-5.5 place-items-center [&>svg]:block">
+                          <ConfigurationIcon>
                             <Settings2 size={16} />
-                          </span>
+                          </ConfigurationIcon>
                           <span>Model · {modelId}</span>
                           <ChevronDown
                             className="assistant-config-chevron ml-auto [flex:0_0_16px] [transform:rotate(-90deg)] [.assistant-config-item_&]:[grid-column:3] [.assistant-config-item_&]:[transform:rotate(-90deg)] [.assistant-config-item_&]:[justify-self:end]"

@@ -78,6 +78,7 @@ import { connectionPointCount } from "../diagram/dataSchemas";
 import { ProjectRequestError } from "../projects/projectRequest";
 import { copyText, copyPng } from "./clipboard";
 import { InspectorTabButton } from "./InspectorField";
+import { EditorError, EditorHint } from "./InspectorLayout";
 const AssistantPanel = lazy(() => import("../assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
 import { useAssistantChat } from "../assistant/useAssistantChat";
 import { useAssistantPopupControls } from "../assistant/useAssistantPopupControls";
@@ -2884,11 +2885,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                     />
                   </Suspense>
                 )}
-                {codeError && (
-                  <p className="m-0 rounded-(--ui-radius) bg-ui-rose-40 p-[8px_9px] text-ui-rose-110 [border:1px_solid_var(--color-ui-rose-50)] [font:var(--text-ui-10)_/_1.4_'Google_Sans',_monospace]">
-                    {codeError}
-                  </p>
-                )}
+                {codeError && <EditorError>{codeError}</EditorError>}
               </div>
             )}
             {leftPanelOpen && leftTab === "layers" && (
@@ -3870,9 +3867,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                         <option value="svg">SVG</option>
                       </Select>
                     </Field>
-                    <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
-                      Create a public, read-only image URL for this project.
-                    </p>
+                    <EditorHint>Create a public, read-only image URL for this project.</EditorHint>
                     {sharedImageStale && (
                       <div
                         className="[margin:14px_0_0] mt-4 grid gap-ui-7 [border-radius:var(--ui-radius)] [padding:10px_11px] text-ui-10 [line-height:1.45] text-ui-amber-100 [background:var(--color-ui-amber-30)] [border:1px_solid_var(--color-ui-amber-40)] [&_button]:[justify-self:start] [&_span]:text-ui-amber-80 [&_strong]:text-ui-10"
@@ -3915,11 +3910,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                         </div>
                       </div>
                     )}
-                    {shareError && (
-                      <p className="m-0 rounded-(--ui-radius) bg-ui-rose-40 p-[8px_9px] text-ui-rose-110 [border:1px_solid_var(--color-ui-rose-50)] [font:var(--text-ui-10)_/_1.4_'Google_Sans',_monospace]">
-                        {shareError}
-                      </p>
-                    )}
+                    {shareError && <EditorError>{shareError}</EditorError>}
                     <div className="flex justify-end gap-2 [padding-top:15px] [border-top:1px_solid_var(--color-ui-slate-40)] dark:border-(--border-subtle)!">
                       <Button variant="secondary" type="button" onClick={() => setExportOpen(false)}>
                         Cancel
@@ -3966,10 +3957,10 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 <TrialFeaturePrompt feature="Share" onSignIn={onSignIn} />
               ) : (
                 <div className="live-share-panel pt-4.5">
-                  <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+                  <EditorHint>
                     Embed this diagram in presentation mode anywhere with an iframe. The link always shows the latest
                     saved version and needs no account.
-                  </p>
+                  </EditorHint>
                   <SharingToggle
                     label="Public sharing"
                     description="Anyone with the link can open this diagram."
@@ -3986,11 +3977,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                     disabled={liveShareLoading || liveShareBusy}
                     onToggle={() => void updateLiveShare(liveShareEnabled, !liveShareTools)}
                   />
-                  {liveShareError && (
-                    <p className="m-0 rounded-(--ui-radius) bg-ui-rose-40 p-[8px_9px] text-ui-rose-110 [border:1px_solid_var(--color-ui-rose-50)] [font:var(--text-ui-10)_/_1.4_'Google_Sans',_monospace]">
-                      {liveShareError}
-                    </p>
-                  )}
+                  {liveShareError && <EditorError>{liveShareError}</EditorError>}
                   {liveShareEnabled && liveShareUrl ? (
                     <>
                       <div className="mt-3.5 grid gap-ui-9 [border-radius:var(--ui-radius)] [padding:11px] [background:var(--color-ui-teal-100)] [border:1px_solid_var(--color-ui-teal-370)] [&_code]:block [&_code]:max-h-18 [&_code]:overflow-auto [&_code]:[overflow-wrap:anywhere] [&_code]:text-ui-teal-900 [&_code]:[font:var(--text-ui-10)_/_1.5_'Google_Sans',_monospace]">
@@ -4030,10 +4017,10 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                           <code>{liveShareIframe}</code>
                         </pre>
                       </div>
-                      <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+                      <EditorHint>
                         Paste the snippet into any page.{" "}
                         {liveShareTools ? "Presentation tools are on." : "Presentation tools are hidden."}
-                      </p>
+                      </EditorHint>
                     </>
                   ) : (
                     <div className="mt-3.5 flex items-center gap-ui-9 [border-radius:var(--ui-radius)] p-3.5 text-ui-10 [line-height:1.45] text-ui-slate-160 [background:var(--color-ui-blue-30)] [border:1px_dashed_#cfdee0] [&_svg]:[flex:0_0_auto] [&_svg]:text-[#8fb2b8]">
@@ -4146,9 +4133,9 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 <X size={17} />
               </Button>
             </div>
-            <p className="helper [margin:-5px_0_0] text-ui-10 [line-height:1.55] text-ui-slate-90 dark:text-(--text-secondary) [.import-dialog>&]:m-[14px_0] [.live-share-panel>&]:m-[0_0_13px] [.share-panel>&]:m-[5px_0_0]">
+            <EditorHint>
               Paste an Archboard diagram object or choose a `.json` file. It must contain `nodes` and `edges` arrays.
-            </p>
+            </EditorHint>
             <label
               className={`mb-2.5 grid [justify-items:center] gap-ui-5 [border-radius:var(--ui-radius)] p-4.5 text-center [color:#6c858b] [background:var(--color-ui-teal-30)] [border:1px_dashed_#a9cbd0] [transition:border-color_0.15s,_background_0.15s,_color_0.15s] [&_span]:[font:var(--text-ui-10)_'Google_Sans',_monospace] [&_strong]:text-ui-12 [&_strong]:text-ui-teal-850 [&_svg]:text-ui-teal-730 [&.is-dragging]:border-ui-teal-730 [&.is-dragging]:bg-[#e8f5f7] [&.is-dragging]:text-[#075d73] cursor-pointer${importDragActive ? " is-dragging" : ""}`}
               onDragOver={(event) => {
@@ -4182,11 +4169,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
               spellCheck={false}
               aria-label="Import diagram JSON"
             />
-            {importError && (
-              <p className="m-0 rounded-(--ui-radius) bg-ui-rose-40 p-[8px_9px] text-ui-rose-110 [border:1px_solid_var(--color-ui-rose-50)] [font:var(--text-ui-10)_/_1.4_'Google_Sans',_monospace]">
-                {importError}
-              </p>
-            )}
+            {importError && <EditorError>{importError}</EditorError>}
             <div className="flex items-center justify-end gap-2 pt-3.5">
               <Button variant="secondary" type="button" onClick={() => setImportOpen(false)}>
                 Cancel
@@ -4298,11 +4281,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 />
               </Suspense>
             </div>
-            {codeError && (
-              <p className="m-0 rounded-(--ui-radius) bg-ui-rose-40 p-[8px_9px] text-ui-rose-110 [border:1px_solid_var(--color-ui-rose-50)] [font:var(--text-ui-10)_/_1.4_'Google_Sans',_monospace]">
-                {codeError}
-              </p>
-            )}
+            {codeError && <EditorError>{codeError}</EditorError>}
           </section>
         </div>
       )}

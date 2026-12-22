@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ComponentProps } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
+import { ScreenMessage, ScreenStatus } from "../components/ScreenState";
 import { Button } from "../components/ui/Button";
 import { useAppAuth } from "../features/auth/useAppAuth";
 import type { Project } from "../features/diagram/types";
@@ -69,9 +70,9 @@ const SkillLibraryPage = lazy(() =>
 );
 
 const routeLoadingFallback = (
-  <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+  <ScreenMessage>
     <span>Loading…</span>
-  </div>
+  </ScreenMessage>
 );
 const trialProjectReturnTo = `/project/${TRIAL_PROJECT_ID}?trial=1`;
 function App() {
@@ -487,10 +488,10 @@ function App() {
         <PresentationRoute project={viewProject} showExit={false} showToolbar={viewProject.presentation === true} />
       </Suspense>
     ) : (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
+      <ScreenStatus>
         No uploaded diagram found. Send a PUT request to <code>/view-archboard-dig</code> with a JSON file and
         auth_token.
-      </div>
+      </ScreenStatus>
     );
   }
   if (presentationId) {
@@ -505,9 +506,9 @@ function App() {
       hasPresentationAuth && !scopedLocalPresentation && remotePresentation?.id !== presentationId;
     if (presentationAuthChecking || remotePresentationLoading) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <ScreenMessage>
           <span>Loading presentation…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     if (!hasPresentationAuth) {
@@ -524,13 +525,9 @@ function App() {
         <PresentationRoute project={project} />
       </Suspense>
     ) : remotePresentationError?.id === presentationId ? (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
-        {remotePresentationError.message}
-      </div>
+      <ScreenStatus>{remotePresentationError.message}</ScreenStatus>
     ) : (
-      <div className="grid h-[100vh] w-[100vw] place-items-center text-ui-slate-230 [font:var(--text-ui-14)_'Google_Sans',_sans-serif] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_code]:border-(--border-subtle) dark:[&_code]:bg-(--surface-control) dark:[&_code]:text-ui-teal-510">
-        Project not found.
-      </div>
+      <ScreenStatus>Project not found.</ScreenStatus>
     );
   }
   if (isSkillPage) {
@@ -569,9 +566,9 @@ function App() {
       );
     }
     return (
-      <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+      <ScreenMessage>
         <span>Checking Your Workspace...</span>
-      </div>
+      </ScreenMessage>
     );
   }
   if (!user && !isDev && !isRoot) {
@@ -657,16 +654,16 @@ function App() {
   if (!loadedProject || loadedProject.id !== projectId) {
     if (isDev && projectId) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <ScreenMessage>
           <span>Loading local project…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     if (!isDev && !user && isRoot) {
       return (
-        <div className="grid [height:100vh] [width:100%] [place-items:center] text-center text-ui-16 text-ui-teal-710 [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) [&_span]:block">
+        <ScreenMessage>
           <span>Preparing your trial workspace…</span>
-        </div>
+        </ScreenMessage>
       );
     }
     return null;
