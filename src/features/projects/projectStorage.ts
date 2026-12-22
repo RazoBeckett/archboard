@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import md5 from "md5";
 import { create } from "zustand";
 
+import type { RemoteProject } from "../../lib/projectContract";
 import { isRecord } from "../../lib/validation";
 import type { ChatPart } from "../assistant/AssistantChat";
 import { deflateCompress, deflateDecompress } from "../diagram/compression";
@@ -17,7 +18,6 @@ import {
 } from "../diagram/editorModel";
 import { huffmanDecompress } from "../diagram/huffman";
 import type { EdgeData, NodeData, Project } from "../diagram/types";
-import type { RemoteProject } from "./project-api";
 import type { ActiveProjectRecord, LegacyProjectSummary, ProjectSummary, Workspace, WorkspaceState } from "./types";
 
 const storedMetadata = Schema.Record(Schema.String, Schema.Unknown);

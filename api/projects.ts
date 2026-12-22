@@ -2,41 +2,30 @@ import { createHash } from "node:crypto";
 
 import { Effect, Schema } from "effect";
 
-import { isRecord } from "../src/lib/validation.js";
+import { remoteProjectSchema } from "../src/lib/projectContract.js";
+import type { RemoteProject } from "../src/lib/projectContract.js";
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { RequestError, readBody, runHandler, sendJson, decodeMetadata, badRequest } from "./_request-stream.js";
 import { authenticate } from "./workos-user.js";
 export type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { handleSkills } from "./_skills.js";
-import { execute, row, rows } from "./db.js";
+import { execute, projectCount, rows } from "./db.js";
 import { devUserEmail, devUserId, isDev } from "./env.js";
-type ProjectRow = {
-  id: string;
-  name: string;
-  created_at: number;
-  updated_at: number;
-  presentation: number;
-  node_count: number;
-  compression_data: string;
-  compression_original_size: number;
-  workspace_id: string | null;
-};
-
-type ProjectRecord = {
-  id: string;
-  name: string;
-  createdAt: number;
-  updatedAt: number;
-  presentation?: boolean;
-  nodeCount: number;
-  compression: { codec: "deflate"; data: string; originalSize: number };
-  workspaceId?: string | null;
-};
-
+const projectRowSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  created_at: Schema.Finite,
+  updated_at: Schema.Finite,
+  presentation: Schema.Finite,
+  node_count: Schema.Finite,
+  compression_data: Schema.String,
+  compression_original_size: Schema.Finite,
+  workspace_id: Schema.NullOr(Schema.String),
+});
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 const PROJECT_NOT_FOUND = { ok: false, error: "Project not found." };
-function rowToProject(row: ProjectRow): ProjectRecord {
+function rowToProject(row: typeof projectRowSchema.Type): RemoteProject {
   return {
     id: row.id,
     name: row.name,
@@ -52,61 +41,11 @@ function rowToProject(row: ProjectRow): ProjectRecord {
 function listProjects(userId: string) {
   return Effect.gen(function* () {
     const result = yield* execute(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC`, [userId]);
-    return (yield* rows(
-      Schema.Struct({
-        id: Schema.String,
-        name: Schema.String,
-        created_at: Schema.Finite,
-        updated_at: Schema.Finite,
-        presentation: Schema.Finite,
-        node_count: Schema.Finite,
-        compression_data: Schema.String,
-        compression_original_size: Schema.Finite,
-        workspace_id: Schema.NullOr(Schema.String),
-      }),
-      result.rows,
-    )).map(rowToProject);
+    return (yield* rows(projectRowSchema, result.rows)).map(rowToProject);
   }).pipe(Effect.withSpan("projects.list"));
 }
 
-function validateProject(value: unknown): ProjectRecord {
-  if (!isRecord(value)) {
-    throw new RequestError({ status: 400, message: "Project body is required." });
-  }
-  const source = value;
-  const compression = source.compression;
-  if (
-    typeof source.id !== "string" ||
-    !source.id ||
-    typeof source.name !== "string" ||
-    typeof source.createdAt !== "number" ||
-    typeof source.updatedAt !== "number"
-  ) {
-    throw new RequestError({ status: 400, message: "Invalid project metadata." });
-  }
-  if (
-    typeof source.nodeCount !== "number" ||
-    !isRecord(compression) ||
-    compression.codec !== "deflate" ||
-    typeof compression.data !== "string" ||
-    typeof compression.originalSize !== "number"
-  ) {
-    throw new RequestError({ status: 400, message: "Project compression data is invalid." });
-  }
-  if (Buffer.byteLength(compression.data, "utf8") > 5 * 1024 * 1024) {
-    throw new RequestError({ status: 400, message: "Compressed project exceeds 5 MB." });
-  }
-  return {
-    id: source.id,
-    name: source.name.slice(0, 160),
-    createdAt: source.createdAt,
-    updatedAt: source.updatedAt,
-    presentation: typeof source.presentation === "boolean" ? source.presentation : false,
-    nodeCount: source.nodeCount,
-    compression: { codec: "deflate", data: compression.data, originalSize: compression.originalSize },
-    workspaceId: typeof source.workspaceId === "string" ? source.workspaceId : null,
-  };
-}
+const decodeProject = Schema.decodeUnknownSync(remoteProjectSchema);
 
 export default function handler(req: ApiRequest, res: ApiResponse) {
   return runHandler(
@@ -136,17 +75,14 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         if (!email || createHash("md5").update(email).digest("hex") !== hash) {
           return sendJson(res, 403, { ok: false, error: "Profile hash does not belong to the authenticated user." });
         }
-        const countRow = (yield* row(
-          Schema.Struct({ count: Schema.Finite }),
-          (yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-        )) ?? { count: 0 };
+        const count = yield* projectCount(auth.userId);
         return sendJson(res, 200, {
           ok: true,
           profile: {
             id: auth.userId,
             name: email.split("@")[0],
             email,
-            projectCount: countRow.count,
+            projectCount: count,
             projectLimit,
             profileUrl: `/${hash}`,
             profileApiUrl: `/${hash}/profile`,
@@ -154,14 +90,11 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         });
       }
       if (req.method === "GET") {
-        const countRow = (yield* row(
-          Schema.Struct({ count: Schema.Finite }),
-          (yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-        )) ?? { count: 0 };
+        const count = yield* projectCount(auth.userId);
         return sendJson(res, 200, {
           ok: true,
           limit: projectLimit,
-          count: countRow.count,
+          count,
           projects: yield* listProjects(auth.userId),
         });
       }
@@ -171,19 +104,25 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         if (raw.length > 6 * 1024 * 1024) {
           return sendJson(res, 413, { ok: false, error: "Project payload is too large." });
         }
-        const project = yield* Effect.try({
-          try: () => validateProject(JSON.parse(raw.toString("utf8"))),
+        const source = yield* Effect.try({
+          try: () => decodeProject(JSON.parse(raw.toString("utf8"))),
           catch: badRequest,
         });
+        if (Buffer.byteLength(source.compression.data, "utf8") > 5 * 1024 * 1024) {
+          return yield* new RequestError({ status: 400, message: "Compressed project exceeds 5 MB." });
+        }
+        const project = {
+          ...source,
+          name: source.name.slice(0, 160),
+          presentation: source.presentation ?? false,
+          workspaceId: source.workspaceId ?? null,
+        };
         const existing = (yield* execute("SELECT user_id FROM projects WHERE id = ?", [project.id])).rows[0];
         if (existing && existing.user_id !== auth.userId) {
           return sendJson(res, 404, PROJECT_NOT_FOUND);
         }
-        const countRow = (yield* row(
-          Schema.Struct({ count: Schema.Finite }),
-          (yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [auth.userId])).rows[0],
-        )) ?? { count: 0 };
-        const count = countRow.count;
+        const count = yield* projectCount(auth.userId);
+
         if (!existing && count >= projectLimit) {
           return sendJson(res, 403, {
             ok: false,

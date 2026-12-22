@@ -57,11 +57,14 @@ async function post(body: ReturnType<typeof project>) {
 }
 
 function insertOtherOwnerProject(id: string, execute = db.execute) {
-  return execute(
-    `INSERT INTO projects(id,user_id,name,created_at,updated_at,node_count,compression_codec,compression_data,compression_original_size)
+  return Effect.gen(function* () {
+    yield* execute("INSERT OR IGNORE INTO users(id,created_at,updated_at) VALUES('other-account',1,1)");
+    yield* execute(
+      `INSERT INTO projects(id,user_id,name,created_at,updated_at,node_count,compression_codec,compression_data,compression_original_size)
      VALUES(?, ?, ?, 1, 1, 0, 'deflate', '', 0)`,
-    [id, "other-account", "Original"],
-  );
+      [id, "other-account", "Original"],
+    );
+  });
 }
 
 async function projectOwnerAndName(id: string) {

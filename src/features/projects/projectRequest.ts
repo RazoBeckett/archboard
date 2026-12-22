@@ -1,6 +1,6 @@
 import { Data, Effect, Schema } from "effect";
 
-export const responseMetadata = Schema.Record(Schema.String, Schema.Unknown);
+const responseMetadata = Schema.Record(Schema.String, Schema.Unknown);
 
 export const PROJECT_REQUEST_TIMEOUT_MS = 12_000;
 export type GetAccessToken = (options?: { forceRefresh?: boolean }) => Promise<string | null>;

@@ -7,7 +7,7 @@ import { handleSkills } from "../../api/_skills.js";
 import { execute } from "../../api/db.js";
 import { skillVersionSchema } from "../../src/features/skills/skills.model";
 
-vi.mock("../../api/env.js", () => ({ isDev: true }));
+vi.mock("../../api/env.js", () => ({ isDev: true, devUserId: "dev", devUserEmail: "dev@example.test" }));
 vi.mock("node:sqlite", async (importOriginal) => {
   const { DatabaseSync } = await importOriginal<{ DatabaseSync: typeof NodeDatabaseSync }>();
   return {

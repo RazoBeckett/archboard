@@ -8,9 +8,10 @@ import { initialNodes } from "../../../src/features/diagram/editorModel";
 import type { Project } from "../../../src/features/diagram/types";
 import { createLatestProjectSave } from "../../../src/features/projects/latestProjectSave";
 import type { ProjectSaveOptions } from "../../../src/features/projects/latestProjectSave";
-import { remoteProjectSchema, saveRemoteProject } from "../../../src/features/projects/project-api";
+import { saveRemoteProject } from "../../../src/features/projects/project-api";
 import { createProjectSaveSchedule, PROJECT_SAVE_IDLE_MS } from "../../../src/features/projects/projectSaveSchedule";
 import { compressProject } from "../../../src/features/projects/projectStorage";
+import { remoteProjectSchema } from "../../../src/lib/projectContract";
 
 const EDITS = 20;
 const NODES = 500;

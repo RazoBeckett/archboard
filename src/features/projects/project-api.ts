@@ -1,28 +1,12 @@
 import { Effect, Schema } from "effect";
 
-import { projectRequest, ProjectRequestError, readResponseMetadata, responseMetadata } from "./projectRequest";
-
-function looseStruct<Fields extends Schema.Struct.Fields>(fields: Fields) {
-  return Schema.StructWithRest(Schema.Struct(fields), [responseMetadata]);
-}
-
-export const remoteProjectSchema = looseStruct({
-  id: Schema.String,
-  name: Schema.String,
-  createdAt: Schema.Finite,
-  updatedAt: Schema.Finite,
-  presentation: Schema.optional(Schema.Boolean),
-  nodeCount: Schema.Finite,
-  compression: Schema.Struct({ codec: Schema.Literal("deflate"), data: Schema.String, originalSize: Schema.Finite }),
-  workspaceId: Schema.optional(Schema.NullOr(Schema.String)),
-});
-export type RemoteProject = typeof remoteProjectSchema.Type;
-
-export type ProjectLimitError = Error & { status: number; limit?: number; count?: number };
+import { remoteProjectSchema } from "../../lib/projectContract";
+import type { RemoteProject } from "../../lib/projectContract";
+import { projectRequest, ProjectRequestError, readResponseMetadata } from "./projectRequest";
 
 export const listRemoteProjects = (getAccessToken: () => Promise<string | null>) =>
   projectRequest(
-    looseStruct({
+    Schema.Struct({
       ok: Schema.Literal(true),
       limit: Schema.NullOr(Schema.Finite),
       count: Schema.Finite,
@@ -38,7 +22,7 @@ export const saveRemoteProject = (
   options: Pick<RequestInit, "keepalive"> = {},
 ) =>
   projectRequest(
-    looseStruct({ ok: Schema.Literal(true), project: remoteProjectSchema }),
+    Schema.Struct({ ok: Schema.Literal(true), project: remoteProjectSchema }),
     getAccessToken,
     "/api/projects",
     {
@@ -49,24 +33,23 @@ export const saveRemoteProject = (
   );
 
 export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null>, ids: Array<string>) =>
-  projectRequest(looseStruct({ ok: Schema.Literal(true), deleted: Schema.Finite }), getAccessToken, "/api/projects", {
+  projectRequest(Schema.Struct({ ok: Schema.Literal(true), deleted: Schema.Finite }), getAccessToken, "/api/projects", {
     method: "DELETE",
     body: JSON.stringify({ ids }),
   });
 
 export const shareFormatSchema = Schema.Literals(["png", "svg"]);
 export type ShareFormat = typeof shareFormatSchema.Type;
-const projectShareSchema = looseStruct({
+const projectShareSchema = Schema.Struct({
   format: shareFormatSchema,
   url: Schema.String,
   revision: Schema.String,
   publishedAt: Schema.Finite,
 });
-export type ProjectShare = typeof projectShareSchema.Type;
 
 export const getProjectShares = (getAccessToken: () => Promise<string | null>, projectId: string) =>
   projectRequest(
-    looseStruct({
+    Schema.Struct({
       ok: Schema.Literal(true),
       shares: Schema.mutable(Schema.Array(projectShareSchema)),
     }),
@@ -79,7 +62,7 @@ export const saveProjectShare = (
   payload: { projectId: string; format: ShareFormat; data: string; revision: string; sourceUpdatedAt: number },
 ) =>
   projectRequest(
-    looseStruct({
+    Schema.Struct({
       ok: Schema.Literal(true),
       share: projectShareSchema,
     }),
@@ -97,7 +80,7 @@ export const deleteProjectShare = (
   format: ShareFormat,
 ) =>
   projectRequest(
-    looseStruct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
+    Schema.Struct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
     getAccessToken,
     "/api/project-share",
     {
@@ -106,8 +89,7 @@ export const deleteProjectShare = (
     },
   );
 
-const liveSettingsSchema = looseStruct({ enabled: Schema.Boolean, tools: Schema.Boolean, sharePath: Schema.String });
-export type LiveShareSettings = typeof liveSettingsSchema.Type;
+const liveSettingsSchema = Schema.Struct({ enabled: Schema.Boolean, tools: Schema.Boolean, sharePath: Schema.String });
 
 export const getLiveShareSettings = (getAccessToken: () => Promise<string | null>, projectId: string) =>
   projectRequest(
@@ -134,7 +116,6 @@ const livePresentationSchema = Schema.Struct({
   nodes: Schema.Array(Schema.Unknown),
   edges: Schema.Array(Schema.Unknown),
 });
-export type LivePresentationPayload = typeof livePresentationSchema.Type;
 
 export function fetchLivePresentation(shareId: string) {
   return Effect.gen(function* () {

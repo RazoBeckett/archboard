@@ -5,26 +5,11 @@ import { Effect, Schema } from "effect";
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { runHandler, sendJson, header } from "./_request-stream.js";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
-import { execute, row } from "./db.js";
+import { execute, row, projectCount } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl } from "./env.js";
 import { verifyUser, resolveWorkOSUserEmail } from "./workos-user.js";
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
-function resolveEmail(userId: string, baseUrl: string) {
-  return Effect.gen(function* () {
-    const stored = yield* row(
-      Schema.Struct({ email: Schema.optional(Schema.Unknown) }),
-      (yield* execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0],
-    );
-    const storedEmail = normalizedEmail(stored?.email);
-    if (storedEmail) {
-      return storedEmail;
-    }
-
-    return (yield* resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
-  }).pipe(Effect.withSpan("profile.resolveEmail"));
-}
-
 function normalizedEmail(value: unknown) {
   if (typeof value !== "string") {
     return "";
@@ -54,16 +39,8 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       if (isDev) {
-        const now = Date.now();
-        yield* execute(
-          `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
-          [devUserId, devUserEmail, now, now],
-        );
         const authToken = yield* getOrCreateAuthToken(devUserId, devUserEmail);
-        const countRow = (yield* row(
-          Schema.Struct({ count: Schema.Finite }),
-          (yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [devUserId])).rows[0],
-        )) ?? { count: 0 };
+        const count = yield* projectCount(devUserId);
 
         if (req.method === "POST") {
           return sendJson(res, 200, { ok: true, authToken });
@@ -79,7 +56,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
             name: "dev",
             email: devUserEmail,
             authToken,
-            projectCount: countRow.count,
+            projectCount: count,
             projectLimit,
             profileUrl: `/${devProfileHash}`,
             profileApiUrl: `/${devProfileHash}/profile`,
@@ -121,7 +98,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         let email = storedEmail;
         let workosEmail = "";
         if (!email) {
-          workosEmail = yield* resolveEmail(userId, baseUrl);
+          workosEmail = (yield* resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
           if (workosEmail && profileHashFor(workosEmail) === routeHash) {
             email = workosEmail;
           }
@@ -147,21 +124,15 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
       }
 
-      const countRow = (yield* row(
-        Schema.Struct({ count: Schema.Finite }),
-        (yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId])).rows[0],
-      )) ?? { count: 0 };
+      const count = yield* projectCount(userId);
       let workosEmail = "";
       if (!storedEmail) {
-        workosEmail = yield* resolveEmail(userId, baseUrl);
+        workosEmail = (yield* resolveWorkOSUserEmail(baseUrl, userId)) ?? "";
         if (workosEmail && profileHashFor(workosEmail) !== routeHash) {
           return sendJson(res, 403, { ok: false, error: "Profile hash does not belong to the authenticated user." });
         }
       }
-      let profileEmail = storedEmail;
-      if (workosEmail) {
-        profileEmail = workosEmail;
-      }
+      const profileEmail = workosEmail || storedEmail;
       if (workosEmail) {
         yield* execute(
           `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
@@ -175,7 +146,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           name: profileEmail ? profileEmail.split("@")[0] : "",
           email: profileEmail,
           authToken,
-          projectCount: countRow.count,
+          projectCount: count,
           projectLimit,
           profileUrl: `/${routeHash}`,
           profileApiUrl: `/${routeHash}/profile`,
