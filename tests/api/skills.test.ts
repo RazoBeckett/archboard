@@ -1,6 +1,6 @@
 import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
 
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { handleSkills } from "../../api/_skills.js";
@@ -19,28 +19,32 @@ vi.mock("node:sqlite", async (importOriginal) => {
   };
 });
 
-beforeEach(async () => {
-  await execute("DELETE FROM user_skills");
-  await execute("DELETE FROM users");
-  await execute(
-    "INSERT INTO users(id,email,created_at,updated_at) VALUES('alice','alice@example.test',1,1),('anonymous',NULL,1,1)",
-  );
-  for (const [id, owner, published] of [
-    ["public", "alice", 2],
-    ["draft", "alice", null],
-    ["unnamed", "anonymous", 1],
-  ] as const) {
-    await execute(
-      "INSERT INTO user_skills(skill_id,version,user_id,name,description,content,created_at,updated_at,published_at) VALUES(?,'1',?,?,'','Guidance',1,1,?)",
-      [id, owner, id, published],
-    );
-  }
-});
+beforeEach(() =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      yield* execute("DELETE FROM user_skills");
+      yield* execute("DELETE FROM users");
+      yield* execute(
+        "INSERT INTO users(id,email,created_at,updated_at) VALUES('alice','alice@example.test',1,1),('anonymous',NULL,1,1)",
+      );
+      for (const [id, owner, published] of [
+        ["public", "alice", 2],
+        ["draft", "alice", null],
+        ["unnamed", "anonymous", 1],
+      ] as const) {
+        yield* execute(
+          "INSERT INTO user_skills(skill_id,version,user_id,name,description,content,created_at,updated_at,published_at) VALUES(?,'1',?,?,'','Guidance',1,1,?)",
+          [id, owner, id, published],
+        );
+      }
+    }),
+  ),
+);
 
 async function list(url: string) {
-  const auth = vi.fn(async () => ({ userId: "alice", email: "alice@example.test" }));
+  const auth = vi.fn(() => Effect.succeed({ userId: "alice", email: "alice@example.test" }));
   const response = { statusCode: 0, setHeader: vi.fn(), end: vi.fn<(body?: string | Buffer) => void>() };
-  await handleSkills({ method: "GET", url, headers: {} }, response, auth);
+  await Effect.runPromise(handleSkills({ method: "GET", url, headers: {} }, response, auth));
   const payload: unknown = JSON.parse(response.end.mock.calls[0]?.[0]?.toString() ?? "null");
   return {
     response,
