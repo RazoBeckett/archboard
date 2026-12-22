@@ -124,7 +124,11 @@ function imageUploadFromFile(file: File): Effect.Effect<ImageUploadResult> {
     .pipe(Effect.catch(() => Effect.succeed<ImageUploadResult>({ ok: false, error: "The image could not be read." })));
 }
 
-export function readImageUpload(file: File, onSuccess: (image: UploadedImage) => void, onError: (error: string) => void) {
+export function readImageUpload(
+  file: File,
+  onSuccess: (image: UploadedImage) => void,
+  onError: (error: string) => void,
+) {
   Effect.runFork(
     Effect.gen(function* () {
       const result = yield* imageUploadFromFile(file);
