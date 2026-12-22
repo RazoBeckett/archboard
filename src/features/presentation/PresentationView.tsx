@@ -1,5 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import { Background, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
+import { Effect } from "effect";
 import {
   ChevronDown,
   Eraser,
@@ -712,8 +713,9 @@ export function LivePresentationView({ shareId, projectFromViewPayload }: LivePr
   }
   useEffect(() => {
     let active = true;
-    void fetchLivePresentation(shareId)
-      .then((payload) => {
+    Effect.runFork(
+      Effect.gen(function* () {
+        const payload = yield* fetchLivePresentation(shareId);
         if (!active) {
           return;
         }
@@ -724,12 +726,16 @@ export function LivePresentationView({ shareId, projectFromViewPayload }: LivePr
         }
         setProject(next);
         setStatus("ready");
-      })
-      .catch(() => {
-        if (active) {
-          setStatus("missing");
-        }
-      });
+      }).pipe(
+        Effect.catchCause(() =>
+          Effect.sync(() => {
+            if (active) {
+              setStatus("missing");
+            }
+          }),
+        ),
+      ),
+    );
     return () => {
       active = false;
     };

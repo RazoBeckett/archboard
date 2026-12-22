@@ -1,31 +1,38 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
-import { metadataSchema } from "../../lib/validation";
+import type { ProjectRequestOptions } from "./projectRequest";
+import {
+  authenticatedProjectRequest,
+  ProjectRequestError,
+  readResponseMetadata,
+  responseMetadata,
+} from "./projectRequest";
 
-export const remoteProjectSchema = z.looseObject({
-  id: z.string(),
-  name: z.string(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  presentation: z.boolean().optional(),
-  nodeCount: z.number(),
-  compression: z.object({ codec: z.literal("deflate"), data: z.string(), originalSize: z.number() }),
-  workspaceId: z.string().nullable().optional(),
+function looseStruct<Fields extends Schema.Struct.Fields>(fields: Fields) {
+  return Schema.StructWithRest(Schema.Struct(fields), [responseMetadata]);
+}
+
+export const remoteProjectSchema = looseStruct({
+  id: Schema.String,
+  name: Schema.String,
+  createdAt: Schema.Finite,
+  updatedAt: Schema.Finite,
+  presentation: Schema.optional(Schema.Boolean),
+  nodeCount: Schema.Finite,
+  compression: Schema.Struct({ codec: Schema.Literal("deflate"), data: Schema.String, originalSize: Schema.Finite }),
+  workspaceId: Schema.optional(Schema.NullOr(Schema.String)),
 });
-export type RemoteProject = z.infer<typeof remoteProjectSchema>;
+export type RemoteProject = typeof remoteProjectSchema.Type;
 
 export type ProjectLimitError = Error & { status: number; limit?: number; count?: number };
-import { authenticatedProjectRequest } from "./projectRequest";
-import type { ProjectRequestOptions } from "./projectRequest";
-export { authenticatedProjectRequest } from "./projectRequest";
 
 export const listRemoteProjects = (getAccessToken: () => Promise<string | null>, options: ProjectRequestOptions = {}) =>
   authenticatedProjectRequest(
-    z.looseObject({
-      ok: z.literal(true),
-      limit: z.number().nullable(),
-      count: z.number(),
-      projects: z.array(remoteProjectSchema),
+    looseStruct({
+      ok: Schema.Literal(true),
+      limit: Schema.NullOr(Schema.Finite),
+      count: Schema.Finite,
+      projects: Schema.mutable(Schema.Array(remoteProjectSchema)),
     }),
     getAccessToken,
     "/api/projects",
@@ -38,7 +45,7 @@ export const saveRemoteProject = (
   options: ProjectRequestOptions = {},
 ) =>
   authenticatedProjectRequest(
-    z.looseObject({ ok: z.literal(true), project: remoteProjectSchema }),
+    looseStruct({ ok: Schema.Literal(true), project: remoteProjectSchema }),
     getAccessToken,
     "/api/projects",
     {
@@ -50,7 +57,7 @@ export const saveRemoteProject = (
 
 export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null>, ids: Array<string>) =>
   authenticatedProjectRequest(
-    z.looseObject({ ok: z.literal(true), deleted: z.number() }),
+    looseStruct({ ok: Schema.Literal(true), deleted: Schema.Finite }),
     getAccessToken,
     "/api/projects",
     {
@@ -60,20 +67,19 @@ export const deleteRemoteProjects = (getAccessToken: () => Promise<string | null
   );
 
 export type ShareFormat = "png" | "svg";
-export type ProjectShare = { format: ShareFormat; url: string; revision: string; publishedAt: number };
+const projectShareSchema = looseStruct({
+  format: Schema.Literals(["png", "svg"]),
+  url: Schema.String,
+  revision: Schema.String,
+  publishedAt: Schema.Finite,
+});
+export type ProjectShare = typeof projectShareSchema.Type;
 
 export const getProjectShares = (getAccessToken: () => Promise<string | null>, projectId: string) =>
   authenticatedProjectRequest(
-    z.looseObject({
-      ok: z.literal(true),
-      shares: z.array(
-        z.looseObject({
-          format: z.union([z.literal("png"), z.literal("svg")]),
-          url: z.string(),
-          revision: z.string(),
-          publishedAt: z.number(),
-        }),
-      ),
+    looseStruct({
+      ok: Schema.Literal(true),
+      shares: Schema.mutable(Schema.Array(projectShareSchema)),
     }),
     getAccessToken,
     `/api/project-share?projectId=${encodeURIComponent(projectId)}`,
@@ -84,14 +90,9 @@ export const publishProjectShare = (
   payload: { projectId: string; format: ShareFormat; data: string; revision: string; sourceUpdatedAt: number },
 ) =>
   authenticatedProjectRequest(
-    z.looseObject({
-      ok: z.literal(true),
-      share: z.looseObject({
-        format: z.union([z.literal("png"), z.literal("svg")]),
-        url: z.string(),
-        revision: z.string(),
-        publishedAt: z.number(),
-      }),
+    looseStruct({
+      ok: Schema.Literal(true),
+      share: projectShareSchema,
     }),
     getAccessToken,
     "/api/project-share",
@@ -107,7 +108,7 @@ export const deleteProjectShare = (
   format: ShareFormat,
 ) =>
   authenticatedProjectRequest(
-    z.looseObject({ ok: z.literal(true), deleted: z.boolean() }),
+    looseStruct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
     getAccessToken,
     "/api/project-share",
     {
@@ -116,11 +117,12 @@ export const deleteProjectShare = (
     },
   );
 
-export type LiveShareSettings = { enabled: boolean; tools: boolean; sharePath: string };
+const liveSettingsSchema = looseStruct({ enabled: Schema.Boolean, tools: Schema.Boolean, sharePath: Schema.String });
+export type LiveShareSettings = typeof liveSettingsSchema.Type;
 
 export const getLiveShareSettings = (getAccessToken: () => Promise<string | null>, projectId: string) =>
   authenticatedProjectRequest(
-    z.looseObject({ enabled: z.boolean(), tools: z.boolean(), sharePath: z.string() }),
+    liveSettingsSchema,
     getAccessToken,
     `/api/live-presentation?projectId=${encodeURIComponent(projectId)}`,
   );
@@ -131,45 +133,43 @@ export const setLiveShareSettings = (
   enabled: boolean,
   tools: boolean,
 ) =>
-  authenticatedProjectRequest(
-    z.looseObject({ enabled: z.boolean(), tools: z.boolean(), sharePath: z.string() }),
-    getAccessToken,
-    "/api/live-presentation",
-    {
-      method: "POST",
-      body: JSON.stringify({ projectId, enabled, tools }),
-    },
-  );
-
-export type LivePresentationPayload = {
-  ok: true;
-  name: string;
-  presentation: boolean;
-  nodes: Array<unknown>;
-  edges: Array<unknown>;
-};
-
-export async function fetchLivePresentation(shareId: string): Promise<LivePresentationPayload> {
-  const response = await fetch(`/live/presentation/${encodeURIComponent(shareId)}?response=json`, {
-    headers: { Accept: "application/json" },
+  authenticatedProjectRequest(liveSettingsSchema, getAccessToken, "/api/live-presentation", {
+    method: "POST",
+    body: JSON.stringify({ projectId, enabled, tools }),
   });
-  const payload = metadataSchema.parse(
-    await response.json().catch(() => ({ ok: false, error: "Presentation server returned invalid data." })),
-  );
-  if (!response.ok || !payload.ok) {
-    throw new Error(
-      typeof payload.error === "string" && payload.error
-        ? payload.error
-        : `Presentation request failed (${response.status}).`,
+
+const livePresentationSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  name: Schema.String,
+  presentation: Schema.Boolean,
+  nodes: Schema.Array(Schema.Unknown),
+  edges: Schema.Array(Schema.Unknown),
+});
+export type LivePresentationPayload = typeof livePresentationSchema.Type;
+
+export function fetchLivePresentation(shareId: string) {
+  return Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: (signal) =>
+        fetch(`/live/presentation/${encodeURIComponent(shareId)}?response=json`, {
+          headers: { Accept: "application/json" },
+          signal,
+        }),
+      catch: (cause) => new ProjectRequestError({ message: "Presentation request failed.", cause }),
+    }).pipe(Effect.withSpan("presentation.fetch"));
+    const payload = yield* readResponseMetadata(response);
+    if (!response.ok || !payload.ok) {
+      return yield* new ProjectRequestError({
+        message:
+          typeof payload.error === "string" && payload.error
+            ? payload.error
+            : `Presentation request failed (${response.status}).`,
+      });
+    }
+    return yield* Schema.decodeUnknownEffect(livePresentationSchema)(payload).pipe(
+      Effect.mapError(
+        (cause) => new ProjectRequestError({ message: "Presentation server returned invalid data.", cause }),
+      ),
     );
-  }
-  return z
-    .object({
-      ok: z.literal(true),
-      name: z.string(),
-      presentation: z.boolean(),
-      nodes: z.array(z.unknown()),
-      edges: z.array(z.unknown()),
-    })
-    .parse(payload);
+  }).pipe(Effect.withSpan("presentation.load"));
 }

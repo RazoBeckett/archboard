@@ -1,6 +1,8 @@
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { Schema } from "effect";
+
 import { logger } from "../../../scripts/logger.mjs";
 import { initialNodes } from "../../../src/features/diagram/editorModel";
 import type { Project } from "../../../src/features/diagram/types";
@@ -60,7 +62,7 @@ async function measure(workload: Workload) {
   const pending: Array<Promise<void>> = [];
   globalThis.fetch = async (_path, init) => {
     const body = typeof init?.body === "string" ? init.body : "";
-    const snapshot = remoteProjectSchema.parse(JSON.parse(body));
+    const snapshot = Schema.decodeUnknownSync(remoteProjectSchema)(JSON.parse(body));
     requests += 1;
     bytes += Buffer.byteLength(body);
     active += 1;

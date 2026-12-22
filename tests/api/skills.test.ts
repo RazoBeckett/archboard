@@ -1,7 +1,7 @@
 import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
 
+import { Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { z } from "zod";
 
 import { handleSkills } from "../../api/_skills.js";
 import { execute } from "../../api/db.js";
@@ -45,7 +45,9 @@ async function list(url: string) {
   return {
     response,
     auth,
-    body: z.object({ ok: z.literal(true), skills: z.array(skillVersionSchema) }).parse(payload),
+    body: Schema.decodeUnknownSync(
+      Schema.Struct({ ok: Schema.Literal(true), skills: Schema.mutable(Schema.Array(skillVersionSchema)) }),
+    )(payload),
   };
 }
 

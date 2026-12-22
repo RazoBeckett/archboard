@@ -1,9 +1,9 @@
+import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { z } from "zod";
 
 import { authenticatedProjectRequest } from "../../../../src/features/projects/projectRequest";
 
-const responseSchema = z.object({ ok: z.literal(true) });
+const responseSchema = Schema.Struct({ ok: Schema.Literal(true) });
 const getToken = async () => "test-token";
 
 afterEach(() => {

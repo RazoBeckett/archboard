@@ -1,18 +1,17 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
 import { skillVersionSchema } from "./skills.model";
 import type { SkillDraft, SkillVersion } from "./skills.model";
 
 export const LOCAL_SKILLS_STORAGE_KEY = "archboard-user-skills-v1";
 
-const localSkillSchema = skillVersionSchema.extend({ publishedAt: z.null() });
-const localSkillsSchema = z.array(localSkillSchema);
+const localSkillSchema = Schema.Struct({ ...skillVersionSchema.fields, publishedAt: Schema.Null });
+const localSkillsSchema = Schema.mutable(Schema.Array(localSkillSchema));
 
 export function readLocalSkills(): Array<SkillVersion> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(LOCAL_SKILLS_STORAGE_KEY) ?? "null");
-    const parsed = localSkillsSchema.safeParse(value);
-    return parsed.success ? parsed.data : [];
+    return Schema.decodeUnknownSync(localSkillsSchema)(value);
   } catch {
     return [];
   }
@@ -23,7 +22,7 @@ export function saveLocalSkill(draft: SkillDraft, skills: Array<SkillVersion>): 
   const existing = draft.id
     ? skills.find((skill) => skill.id === draft.id && skill.version === draft.version)
     : undefined;
-  const skill = skillVersionSchema.parse({
+  const skill = Schema.decodeUnknownSync(skillVersionSchema)({
     ...draft,
     id: draft.id ?? crypto.randomUUID(),
     createdAt: existing?.createdAt ?? now,

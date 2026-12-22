@@ -1,3 +1,4 @@
+import { Effect, Schema } from "effect";
 import {
   Check,
   Code2,
@@ -26,7 +27,6 @@ import {
 import md5 from "md5";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
 
 import { Button } from "../../components/ui/Button";
 import { Eyebrow } from "../../components/ui/Eyebrow";
@@ -47,7 +47,8 @@ const AssistantSettings = lazy(() =>
 import { normalizeDiagramEdges, normalizeDiagramNodes, useInitialFocus } from "../diagram/editorModel";
 import type { Project } from "../diagram/types";
 import type { ThemePreference } from "../themes/themePreference";
-import { authenticatedProjectRequest, deleteRemoteProjects, saveRemoteProject } from "./project-api";
+import { deleteRemoteProjects, saveRemoteProject } from "./project-api";
+import { timedProjectRequest, ProjectRequestError } from "./projectRequest";
 import {
   compressProject,
   createProjectRecord,
@@ -264,83 +265,89 @@ export function ProfileScreen({
       return;
     }
     let cancelled = false;
-    void authenticatedProjectRequest(
-      z.looseObject({ ok: z.literal(true), profile: z.looseObject({ authToken: z.union([z.string(), z.null()]) }) }),
-      getAccessToken,
-      `/${profileHash}/profile`,
-      { headers: { "X-Archboard-Email": userEmail } },
-    )
-      .then((response) => {
-        if (!cancelled) {
-          setAuthToken(response.profile.authToken ?? "");
-        }
-      })
-      .catch((error_: unknown) => {
-        if (!cancelled) {
-          setError(error_ instanceof Error ? error_.message : "Could not load your profile.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+    const load = Effect.gen(function* () {
+      const response = yield* timedProjectRequest(
+        Schema.Struct({
+          ok: Schema.Literal(true),
+          profile: Schema.Struct({ authToken: Schema.NullOr(Schema.String) }),
+        }),
+        getAccessToken,
+        `/${profileHash}/profile`,
+        { headers: { "X-Archboard-Email": userEmail } },
+      );
+      if (!cancelled) {
+        setAuthToken(response.profile.authToken ?? "");
+      }
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!cancelled) {
+            setError(error.message);
+          }
+        }),
+      ),
+    );
+    Effect.runFork(
+      load.pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!cancelled) {
+              setLoading(false);
+            }
+          }),
+        ),
+      ),
+    );
     return () => {
       cancelled = true;
     };
   }, [getAccessToken, profileHash, userEmail, isDev]);
-  const createToken = async () => {
+
+  const createToken = () => {
     setCreating(true);
     setError("");
-    try {
-      const response = await authenticatedProjectRequest(
-        z.looseObject({ ok: z.literal(true), authToken: z.string() }),
+    const create = Effect.gen(function* () {
+      const response = yield* timedProjectRequest(
+        Schema.Struct({ ok: Schema.Literal(true), authToken: Schema.String }),
         getAccessToken,
         `/${profileHash}/profile`,
         { method: "POST", headers: { "X-Archboard-Email": userEmail } },
       );
       setAuthToken(response.authToken);
-    } catch (error_: unknown) {
-      setError(error_ instanceof Error ? error_.message : "Could not create your auth token.");
-    } finally {
-      setCreating(false);
-    }
+    }).pipe(Effect.catch((error) => Effect.sync(() => setError(error.message))));
+    Effect.runFork(create.pipe(Effect.ensuring(Effect.sync(() => setCreating(false)))));
   };
-  const copyToken = async () => {
+  const copyToken = () => {
     if (!authToken) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(authToken);
+    const copy = Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: () => navigator.clipboard.writeText(authToken),
+        catch: (cause) => new ProjectRequestError({ message: "Could not copy the auth token.", cause }),
+      }).pipe(Effect.withSpan("profile.copyToken"));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      setError("Could not copy the auth token.");
-    }
+    });
+    Effect.runFork(copy.pipe(Effect.catch((error) => Effect.sync(() => setError(error.message)))));
   };
-  const deleteToken = async () => {
+  const deleteToken = () => {
     if (!authToken || !window.confirm("Revoke your auth token? Integrations using it will stop working.")) {
       return;
     }
     setDeleting(true);
     setError("");
-    try {
-      await authenticatedProjectRequest(
-        z.looseObject({ ok: z.literal(true), deleted: z.boolean() }),
+    const revoke = Effect.gen(function* () {
+      yield* timedProjectRequest(
+        Schema.Struct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
         getAccessToken,
         `/${profileHash}/profile`,
-        {
-          method: "DELETE",
-          headers: { "X-Archboard-Email": userEmail },
-        },
+        { method: "DELETE", headers: { "X-Archboard-Email": userEmail } },
       );
       setAuthToken("");
       setCopied(false);
-    } catch (error_: unknown) {
-      setError(error_ instanceof Error ? error_.message : "Could not revoke your auth token.");
-    } finally {
-      setDeleting(false);
-    }
+    }).pipe(Effect.catch((error) => Effect.sync(() => setError(error.message))));
+    Effect.runFork(revoke.pipe(Effect.ensuring(Effect.sync(() => setDeleting(false)))));
   };
   useEffect(() => {
     const scrollToAssistantSettings = () => {
