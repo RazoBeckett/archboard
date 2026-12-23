@@ -426,7 +426,7 @@ export const ShapeNode = memo(function ShapeNode({
         };
   return (
     <div
-      className={`diagram-node relative flex [height:100%] [width:100%] items-center justify-center overflow-visible [line-height:1.35] [transition:box-shadow_0.12s] [&.diamond]:bg-transparent [&.diamond]:[border:0] [&.diamond]:[clip-path:none] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,_0_3px_10px_rgba(27,_89,_103,_0.14)] [&.line]:min-h-6 [&.line]:min-w-15 [&.line]:overflow-visible [&.line.is-selected]:[box-shadow:none] [&.text]:overflow-visible [.canvas-stage.exporting_&.is-selected]:[box-shadow:none] ${data.kind} ${data.kind === "image" ? "image-node gap-2.5" : ""} ${selected ? "is-selected" : ""}`}
+      className={String.raw`diagram-node relative flex [height:100%] [width:100%] items-center justify-center overflow-visible [line-height:1.35] [transition:box-shadow_0.12s] [&.diamond]:bg-transparent [&.diamond]:[border:0] [&.diamond]:[clip-path:none] [&.diamond_.react-flow\_\_handle]:[z-index:2] [&.is-selected]:shadow-[0_0_0_2px_#1c8da5,_0_3px_10px_rgba(27,_89,_103,_0.14)] [&.is-selected_.react-flow\_\_handle]:opacity-100 [&.line]:min-h-6 [&.line]:min-w-15 [&.line]:overflow-visible [&.line.is-selected]:[box-shadow:none] [&.text]:overflow-visible [&:hover_.react-flow\_\_handle]:opacity-100 [.canvas-stage.exporting_&.is-selected]:[box-shadow:none] ${data.kind} ${data.kind === "image" ? "image-node gap-2.5" : ""} ${selected ? "is-selected" : ""}`}
       style={{
         background:
           data.kind === "text" || data.kind === "line" || data.kind === "diamond" || data.kind === "freehand"
@@ -498,7 +498,7 @@ export const ShapeNode = memo(function ShapeNode({
       )}
       {data.kind === "line" && (
         <div
-          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-ui-teal-730 [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-ui-teal-640 dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0"
+          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-ui-teal-730 [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-ui-teal-640 dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0 [&_.react-flow\_\_handle]:pointer-events-auto"
           style={{ transform: `rotate(${data.lineAngle ?? 0}deg)` }}
         >
           <span

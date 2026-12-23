@@ -22,6 +22,7 @@ import { isHtmlElement } from "../../lib/dom";
 import { loadGoogleFontStylesheets } from "../../lib/googleFonts";
 import { edgeTypes, nodeTypes } from "../diagram/diagramNodeTypes";
 import { connectionPointsFor, useCanvasWheelNavigation } from "../diagram/editorModel";
+import { flowClassName } from "../diagram/flowStyles";
 import type { EdgeData, NodeData, Project } from "../diagram/types";
 import { fetchLivePresentation } from "../projects/project-api";
 
@@ -576,7 +577,7 @@ export function PresentationView({
         }}
       >
         <ReactFlow
-          className="presentation-flow [height:100%] [width:100%]"
+          className={`${flowClassName} presentation-flow h-full w-full`}
           nodes={presentationNodes}
           edges={edges}
           nodeTypes={nodeTypes}

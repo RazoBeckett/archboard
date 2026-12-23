@@ -74,6 +74,7 @@ import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
 import { connectionPointCount } from "../diagram/dataSchemas";
+import { flowClassName } from "../diagram/flowStyles";
 import { ProjectRequestError } from "../projects/projectRequest";
 import { copyText, copyPng } from "./clipboard";
 import { InspectorTabButton } from "./InspectorField";
@@ -2914,7 +2915,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
         <section className="relative flex [min-width:0] flex-1 flex-col [background:var(--color-ui-blue-20)] dark:bg-(--surface-page) dark:text-(--text-primary)">
           {activeTool === "select" && !assistantShapePicking && <InvertedCanvasCursor />}
           <div
-            className={`canvas-stage relative flex-1 dark:bg-ui-slate-310 [&.export-transparent]:[background-color:transparent]! dark:[&.exporting]:bg-[#f8fafc] [&.exporting_.panel-reopen]:hidden [min-height:0]${activeTool === "hand" ? " tool-hand" : activeTool === "select" ? "" : " tool-draw"}${assistantShapePicking ? " assistant-shape-picking" : ""}`}
+            className={String.raw`canvas-stage relative flex-1 dark:bg-ui-slate-310 [&.assistant-shape-picking_.react-flow\_\_node]:cursor-crosshair! [&.assistant-shape-picking_.react-flow\_\_pane]:cursor-crosshair! [&.export-transparent]:[background-color:transparent]! dark:[&.exporting]:bg-[#f8fafc] [&.exporting_.panel-reopen]:hidden [&.exporting_.react-flow]:h-full [&.exporting_.react-flow]:w-full [&.exporting_.react-flow\_\_node_.react-flow\_\_handle]:opacity-0 [&.tool-draw_.react-flow\_\_pane]:cursor-crosshair [&.tool-hand_.react-flow\_\_pane]:cursor-grab [&.tool-hand_.react-flow\_\_pane:active]:cursor-grabbing [&:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)_.react-flow\_\_node]:cursor-default! [&:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)_.react-flow\_\_pane]:cursor-default! [@media(hover:hover)_and_(pointer:fine)]:supports-[mix-blend-mode:difference]:[.inverted-canvas-cursor-ready_&:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)_.react-flow\_\_node]:cursor-none! [@media(hover:hover)_and_(pointer:fine)]:supports-[mix-blend-mode:difference]:[.inverted-canvas-cursor-ready_&:not(.tool-draw):not(.tool-hand):not(.assistant-shape-picking)_.react-flow\_\_pane]:cursor-none! [min-height:0]${activeTool === "hand" ? " tool-hand" : activeTool === "select" ? "" : " tool-draw"}${assistantShapePicking ? " assistant-shape-picking" : ""}`}
             style={canvasBackgroundColor ? { backgroundColor: canvasBackgroundColor } : undefined}
             ref={canvas}
             onPointerDownCapture={onDrawingPointerDown}
@@ -2985,7 +2986,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 aria-label="Canvas preview"
               >
                 <MiniMap
-                  className="canvas-mini-map-content"
+                  className="[&_.react-flow\_\_minimap-mask]:pointer-events-auto [&_.react-flow\_\_minimap-mask]:cursor-grab [&.react-flow\_\_minimap]:relative! [&.react-flow\_\_minimap]:inset-auto! [&.react-flow\_\_minimap]:m-auto [&.react-flow\_\_minimap]:block [&.react-flow\_\_minimap]:h-full! [&.react-flow\_\_minimap]:max-h-full [&.react-flow\_\_minimap]:w-full! [&.react-flow\_\_minimap]:max-w-full [&.react-flow\_\_minimap]:self-center [&.react-flow\_\_minimap]:justify-self-center [&.react-flow\_\_minimap]:rounded-lg [&.react-flow\_\_minimap]:border-0 [&.react-flow\_\_minimap]:shadow-none"
                   pannable
                   zoomable
                   offsetScale={0}
@@ -3072,6 +3073,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
               </div>
             )}
             <ReactFlow
+              className={flowClassName}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
