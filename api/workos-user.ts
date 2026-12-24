@@ -5,8 +5,9 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { header, RequestError } from "./_request-stream.js";
 import type { ApiRequest } from "./_request-stream.js";
-import { execute } from "./db.js";
+import { query } from "./db.js";
 import { workosApiBaseUrl, workosApiKey, workosClientId } from "./env.js";
+import { users } from "./schema.js";
 
 function authError(cause: unknown) {
   return new RequestError({
@@ -96,9 +97,16 @@ export function authenticate(req: ApiRequest) {
     const user = yield* verifyUser(req);
     const email = user.email?.trim().toLowerCase() || (yield* resolveWorkOSUserEmail(workosApiBaseUrl, user.userId));
     const now = Date.now();
-    yield* execute(
-      "INSERT INTO users(id,email,created_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET email=COALESCE(excluded.email,users.email),updated_at=excluded.updated_at",
-      [user.userId, email, now, now],
+    yield* query(
+      (db) =>
+        db
+          .insert(users)
+          .values({ id: user.userId, email, createdAt: now, updatedAt: now })
+          .onConflictDoUpdate({
+            target: users.id,
+            set: email === null ? { updatedAt: now } : { email, updatedAt: now },
+          }),
+      "auth.saveUser",
     );
     return {
       userId: user.userId,

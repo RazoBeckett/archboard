@@ -1,12 +1,12 @@
-import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
-
+import { eq } from "drizzle-orm";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import presentation from "../../api/live-presentation.js";
 import profile from "../../api/profile.js";
 import share from "../../api/project-share.js";
 import handler from "../../api/projects.js";
+import { projects, users, userAuthTokens } from "../../api/schema.js";
 
 const db = await import("../../api/db.js");
 
@@ -19,19 +19,14 @@ vi.mock("../../api/env.js", () => ({
   workosApiBaseUrl: "https://example.test",
 }));
 
-vi.mock("node:sqlite", async (importOriginal) => {
-  const { DatabaseSync } = await importOriginal<{ DatabaseSync: typeof NodeDatabaseSync }>();
-  return {
-    DatabaseSync: class extends DatabaseSync {
-      constructor() {
-        super(":memory:");
-      }
-    },
-  };
-});
+vi.stubEnv("ARCHBOARD_DEV_DB_PATH", ":memory:");
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+afterAll(() => {
+  vi.unstubAllEnvs();
 });
 
 function project(id: string, name = "Updated") {
@@ -56,20 +51,46 @@ async function post(body: ReturnType<typeof project>) {
   return { status: response.statusCode, body: JSON.parse(payload?.toString() ?? "null") };
 }
 
-function insertOtherOwnerProject(id: string, execute = db.execute) {
+function insertOtherOwnerProject(id: string, runQuery = db.query) {
   return Effect.gen(function* () {
-    yield* execute("INSERT OR IGNORE INTO users(id,created_at,updated_at) VALUES('other-account',1,1)");
-    yield* execute(
-      `INSERT INTO projects(id,user_id,name,created_at,updated_at,node_count,compression_codec,compression_data,compression_original_size)
-     VALUES(?, ?, ?, 1, 1, 0, 'deflate', '', 0)`,
-      [id, "other-account", "Original"],
+    yield* runQuery(
+      (db) =>
+        db.insert(users).values({ id: "other-account", email: null, createdAt: 1, updatedAt: 1 }).onConflictDoNothing(),
+      "tests.insertOwner",
+    );
+    yield* runQuery(
+      (db) =>
+        db.insert(projects).values({
+          id,
+          userId: "other-account",
+          name: "Original",
+          createdAt: 1,
+          updatedAt: 1,
+          presentation: false,
+          nodeCount: 0,
+          compressionCodec: "deflate",
+          compressionData: "",
+          compressionOriginalSize: 0,
+          workspaceId: null,
+        }),
+      "tests.insertProject",
     );
   });
 }
 
 async function projectOwnerAndName(id: string) {
-  const result = await Effect.runPromise(db.execute("SELECT user_id, name FROM projects WHERE id = ?", [id]));
-  return result.rows[0];
+  const result = await Effect.runPromise(
+    db.query(
+      (database) =>
+        database
+          .select({ userId: projects.userId, name: projects.name })
+          .from(projects)
+          .where(eq(projects.id, id))
+          .limit(1),
+      "tests.findProject",
+    ),
+  );
+  return result[0];
 }
 
 describe("POST project ownership", () => {
@@ -99,7 +120,7 @@ describe("POST project ownership", () => {
       body: { ok: true, project: { name: "Updated" } },
     });
     expect(await projectOwnerAndName("owned")).toEqual({
-      user_id: "current-account",
+      userId: "current-account",
       name: "Updated",
     });
   });
@@ -111,17 +132,17 @@ describe("POST project ownership", () => {
       body: { ok: false, error: "Project not found." },
     });
     expect(await projectOwnerAndName("foreign")).toEqual({
-      user_id: "other-account",
+      userId: "other-account",
       name: "Original",
     });
   });
 
   it("cannot overwrite a different owner inserted after the ownership lookup", async () => {
-    const execute = db.execute;
-    vi.spyOn(db, "execute").mockImplementationOnce((sql, args) =>
+    const query = db.query;
+    vi.spyOn(db, "query").mockImplementationOnce((operation, span) =>
       Effect.gen(function* () {
-        const result = yield* execute(sql, args);
-        yield* insertOtherOwnerProject("race", execute);
+        const result = yield* query(operation, span);
+        yield* insertOtherOwnerProject("race", query);
         return result;
       }),
     );
@@ -131,7 +152,7 @@ describe("POST project ownership", () => {
       body: { ok: false, error: "Project not found." },
     });
     expect(await projectOwnerAndName("race")).toEqual({
-      user_id: "other-account",
+      userId: "other-account",
       name: "Original",
     });
   });
@@ -179,5 +200,12 @@ describe("project routes", () => {
   });
 });
 async function dbTokenCount() {
-  return (await Effect.runPromise(db.execute("SELECT token FROM user_auth_tokens"))).rows.length;
+  return (
+    await Effect.runPromise(
+      db.query(
+        (database) => database.select({ token: userAuthTokens.token }).from(userAuthTokens),
+        "tests.countTokens",
+      ),
+    )
+  ).length;
 }

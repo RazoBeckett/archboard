@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
 import { remoteProjectSchema } from "../src/lib/projectContract.js";
@@ -9,39 +10,32 @@ import { RequestError, readBody, runHandler, sendJson, decodeMetadata, badReques
 import { authenticate } from "./workos-user.js";
 export type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { handleSkills } from "./_skills.js";
-import { execute, projectCount, rows } from "./db.js";
+import { projectCount, query } from "./db.js";
 import { devUserEmail, devUserId, isDev } from "./env.js";
-const projectRowSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  created_at: Schema.Finite,
-  updated_at: Schema.Finite,
-  presentation: Schema.Finite,
-  node_count: Schema.Finite,
-  compression_data: Schema.String,
-  compression_original_size: Schema.Finite,
-  workspace_id: Schema.NullOr(Schema.String),
-});
+import { projects } from "./schema.js";
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 const PROJECT_NOT_FOUND = { ok: false, error: "Project not found." };
-function rowToProject(row: typeof projectRowSchema.Type): RemoteProject {
+function rowToProject(row: typeof projects.$inferSelect): RemoteProject {
   return {
     id: row.id,
     name: row.name,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    presentation: row.presentation === 1,
-    nodeCount: row.node_count,
-    compression: { codec: "deflate", data: row.compression_data, originalSize: row.compression_original_size },
-    workspaceId: row.workspace_id ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    presentation: row.presentation,
+    nodeCount: row.nodeCount,
+    compression: { codec: "deflate", data: row.compressionData, originalSize: row.compressionOriginalSize },
+    workspaceId: row.workspaceId,
   };
 }
 
 function listProjects(userId: string) {
   return Effect.gen(function* () {
-    const result = yield* execute(`SELECT * FROM projects WHERE user_id = ? ORDER BY updated_at DESC`, [userId]);
-    return (yield* rows(projectRowSchema, result.rows)).map(rowToProject);
+    const result = yield* query(
+      (db) => db.select().from(projects).where(eq(projects.userId, userId)).orderBy(desc(projects.updatedAt)),
+      "projects.listQuery",
+    );
+    return result.map(rowToProject);
   }).pipe(Effect.withSpan("projects.list"));
 }
 
@@ -117,8 +111,11 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           presentation: source.presentation ?? false,
           workspaceId: source.workspaceId ?? null,
         };
-        const existing = (yield* execute("SELECT user_id FROM projects WHERE id = ?", [project.id])).rows[0];
-        if (existing && existing.user_id !== auth.userId) {
+        const existing = (yield* query(
+          (db) => db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, project.id)).limit(1),
+          "projects.findExisting",
+        ))[0];
+        if (existing && existing.userId !== auth.userId) {
           return sendJson(res, 404, PROJECT_NOT_FOUND);
         }
         const count = yield* projectCount(auth.userId);
@@ -131,28 +128,46 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
             count,
           });
         }
-        const saved = yield* execute(
-          `INSERT INTO projects(id,user_id,name,created_at,updated_at,presentation,node_count,compression_codec,compression_data,compression_original_size,workspace_id)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,updated_at=excluded.updated_at,presentation=excluded.presentation,node_count=excluded.node_count,
-         compression_codec=excluded.compression_codec,compression_data=excluded.compression_data,compression_original_size=excluded.compression_original_size,workspace_id=excluded.workspace_id
-        WHERE projects.user_id = excluded.user_id AND projects.updated_at <= excluded.updated_at`,
-          [
-            project.id,
-            auth.userId,
-            project.name,
-            project.createdAt,
-            project.updatedAt,
-            project.presentation ? 1 : 0,
-            project.nodeCount,
-            project.compression.codec,
-            project.compression.data,
-            project.compression.originalSize,
-            project.workspaceId ?? null,
-          ],
+        const saved = yield* query(
+          (db) =>
+            db
+              .insert(projects)
+              .values({
+                id: project.id,
+                userId: auth.userId,
+                name: project.name,
+                createdAt: project.createdAt,
+                updatedAt: project.updatedAt,
+                presentation: project.presentation,
+                nodeCount: project.nodeCount,
+                compressionCodec: project.compression.codec,
+                compressionData: project.compression.data,
+                compressionOriginalSize: project.compression.originalSize,
+                workspaceId: project.workspaceId,
+              })
+              .onConflictDoUpdate({
+                target: projects.id,
+                set: {
+                  name: project.name,
+                  updatedAt: project.updatedAt,
+                  presentation: project.presentation,
+                  nodeCount: project.nodeCount,
+                  compressionCodec: project.compression.codec,
+                  compressionData: project.compression.data,
+                  compressionOriginalSize: project.compression.originalSize,
+                  workspaceId: project.workspaceId,
+                },
+                setWhere: sql`${projects.userId} = ${auth.userId} AND ${projects.updatedAt} <= ${project.updatedAt}`,
+              })
+              .returning({ id: projects.id }),
+          "projects.save",
         );
-        if (saved.rowsAffected === 0) {
-          const current = (yield* execute("SELECT user_id FROM projects WHERE id = ?", [project.id])).rows[0];
-          if (current?.user_id === auth.userId) {
+        if (saved.length === 0) {
+          const current = (yield* query(
+            (db) => db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, project.id)).limit(1),
+            "projects.findAfterSave",
+          ))[0];
+          if (current?.userId === auth.userId) {
             return sendJson(res, 409, {
               ok: false,
               error: "A newer project revision is already saved. Reload before saving.",
@@ -171,7 +186,10 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           return sendJson(res, 400, { ok: false, error: "Project ids are required." });
         }
         for (const id of ids) {
-          yield* execute("DELETE FROM projects WHERE id = ? AND user_id = ?", [id, auth.userId]);
+          yield* query(
+            (db) => db.delete(projects).where(and(eq(projects.id, id), eq(projects.userId, auth.userId))),
+            "projects.delete",
+          );
         }
         return sendJson(res, 200, { ok: true, deleted: ids.length });
       }

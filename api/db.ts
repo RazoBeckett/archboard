@@ -1,59 +1,26 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
 
-import { connect } from "@tursodatabase/serverless";
-import type { Connection } from "@tursodatabase/serverless";
-import { Data, Effect, Schema, Semaphore } from "effect";
+import { createClient } from "@libsql/client";
+import { count, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { Data, Effect, Semaphore } from "effect";
 
-import { isDev, devUserId, devUserEmail } from "./env.js";
-import { schemaStatements } from "./schema.js";
+import { isDev, devUserEmail, devUserId } from "./env.js";
+import { projects, schema, users } from "./schema.js";
 
 class DatabaseError extends Data.TaggedError("DatabaseError")<{ message: string; cause?: unknown }> {}
+
 function databaseError(cause: unknown) {
   return new DatabaseError({ message: cause instanceof Error ? cause.message : "Database operation failed.", cause });
 }
 
-const sqlArgs = Schema.Array(
-  Schema.Union([Schema.String, Schema.Finite, Schema.BigInt, Schema.instanceOf(Uint8Array), Schema.Null]),
-);
-const queryResult = Schema.Struct({
-  rows: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
-  rowsAffected: Schema.Finite,
-});
-type Row = (typeof queryResult.Type)["rows"][number];
+type Database = LibSQLDatabase<typeof schema>;
 const initialization = Semaphore.makeUnsafe(1);
-let tursoClient: Connection | undefined;
-let sqliteDb: DatabaseSync | undefined;
-let localEnvLoaded = false;
-
-function loadLocalEnvFallback() {
-  if (localEnvLoaded) {
-    return;
-  }
-  localEnvLoaded = true;
-
-  try {
-    const envFile = readFileSync(resolve(process.cwd(), ".env"), "utf8");
-    for (const line of envFile.split(/\r?\n/)) {
-      const match = line.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-      const key = match?.[1];
-      let value = match?.[2];
-      if (!key || value === undefined || process.env[key]) {
-        continue;
-      }
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-      process.env[key] = value;
-    }
-  } catch {
-    // Local dotenv files are optional; hosting platforms provide process.env.
-  }
-}
+let database: Database | undefined;
 
 function requiredEnv(name: string) {
-  loadLocalEnvFallback();
   const value = process.env[name]?.trim();
   if (!value) {
     throw new DatabaseError({ message: `${name} is not configured.` });
@@ -61,110 +28,63 @@ function requiredEnv(name: string) {
   return value;
 }
 
-const getTursoDb = initialization
-  .withPermits(1)(
-    Effect.gen(function* () {
-      if (tursoClient) {
-        return tursoClient;
-      }
-      const client = yield* Effect.try({
-        try: () =>
-          connect({
-            url: requiredEnv("TURSO_DATABASE_URL"),
-            authToken: requiredEnv("TURSO_AUTH_TOKEN"),
-          }),
-        catch: databaseError,
-      });
-      yield* Effect.tryPromise({
-        try: () => client.batch(schemaStatements, { mode: "write" }),
-        catch: databaseError,
-      }).pipe(Effect.withSpan("database.schema"));
-      tursoClient = client;
-      return client;
-    }),
-  )
-  .pipe(Effect.withSpan("database.turso"));
+function createDatabaseClient() {
+  if (!isDev) {
+    return createClient({
+      url: requiredEnv("TURSO_DATABASE_URL"),
+      authToken: requiredEnv("TURSO_AUTH_TOKEN"),
+    });
+  }
 
-const getSqliteDb = initialization
+  const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
+  const url = databasePath === ":memory:" ? "file::memory:" : `file:${resolve(process.cwd(), databasePath)}`;
+  return createClient({ url });
+}
+
+const getDatabase = initialization
   .withPermits(1)(
     Effect.gen(function* () {
-      if (sqliteDb) {
-        return sqliteDb;
+      if (database) {
+        return database;
       }
-      const sqlite = yield* Effect.tryPromise({ try: () => import("node:sqlite"), catch: databaseError }).pipe(
-        Effect.withSpan("database.loadSqlite"),
+
+      const connection = yield* Effect.try({ try: createDatabaseClient, catch: databaseError }).pipe(
+        Effect.withSpan("database.connectClient"),
       );
-      return yield* Effect.try({
-        try: () => {
-          const databasePath = process.env.ARCHBOARD_DEV_DB_PATH?.trim() || "dev.db";
-          const db = new sqlite.DatabaseSync(resolve(process.cwd(), databasePath));
-          try {
-            for (const statement of schemaStatements) {
-              db.exec(statement);
-            }
-            const now = Date.now();
-            db.prepare("INSERT OR IGNORE INTO users(id,email,created_at,updated_at) VALUES(?,?,?,?)").run(
-              devUserId,
-              devUserEmail,
-              now,
-              now,
-            );
-          } catch (error) {
-            db.close();
-            throw databaseError(error);
-          }
-          sqliteDb = db;
-          return db;
-        },
-        catch: databaseError,
-      });
+      const instance = drizzle(connection, { schema });
+
+      if (isDev) {
+        yield* Effect.tryPromise({
+          try: async () => {
+            await migrate(instance, { migrationsFolder: resolve(process.cwd(), "drizzle") });
+            await instance
+              .insert(users)
+              .values({ id: devUserId, email: devUserEmail, createdAt: Date.now(), updatedAt: Date.now() })
+              .onConflictDoNothing();
+          },
+          catch: databaseError,
+        }).pipe(Effect.withSpan("database.migrateLocal"));
+      }
+
+      database = instance;
+      return instance;
     }),
   )
-  .pipe(Effect.withSpan("database.sqlite"));
+  .pipe(Effect.withSpan("database.get"));
 
-export function execute(sql: string, args: Array<unknown> = []) {
+export function query<A>(operation: (db: Database) => Promise<A>, span: string) {
   return Effect.gen(function* () {
-    if (isDev) {
-      const db = yield* getSqliteDb;
-      const values = yield* Schema.decodeUnknownEffect(sqlArgs)(args).pipe(Effect.mapError(databaseError));
-      return yield* Effect.try({
-        try: () => {
-          const stmt = db.prepare(sql);
-          if (/^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER)/i.test(sql.trim())) {
-            return { rows: [], rowsAffected: Number(stmt.run(...values).changes) };
-          }
-          const rows = stmt.all(...values);
-          return { rows, rowsAffected: rows.length };
-        },
-        catch: databaseError,
-      });
-    }
-    const client = yield* getTursoDb;
-    const results: unknown = yield* Effect.tryPromise({
-      try: () => client.batch([{ sql, args }]),
-      catch: databaseError,
-    }).pipe(Effect.withSpan("database.batch"));
-    const [result] = yield* Schema.decodeUnknownEffect(Schema.NonEmptyArray(queryResult))(results).pipe(
-      Effect.mapError(databaseError),
-    );
-    return result;
-  }).pipe(Effect.withSpan("database.execute"));
-}
-
-export function row<T>(schema: Schema.Decoder<T>, value: Row | undefined) {
-  return value === undefined
-    ? Effect.succeed(undefined)
-    : Schema.decodeUnknownEffect(schema)(value).pipe(Effect.mapError(databaseError));
-}
-
-export function rows<T>(schema: Schema.Decoder<T>, values: ReadonlyArray<Row>) {
-  return Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(values).pipe(Effect.mapError(databaseError));
+    const db = yield* getDatabase;
+    return yield* Effect.tryPromise({ try: () => operation(db), catch: databaseError });
+  }).pipe(Effect.withSpan(span));
 }
 
 export function projectCount(userId: string) {
   return Effect.gen(function* () {
-    const result = yield* execute("SELECT COUNT(*) AS count FROM projects WHERE user_id = ?", [userId]);
-    const count = yield* row(Schema.Struct({ count: Schema.Finite }), result.rows[0]);
-    return count?.count ?? 0;
+    const result = yield* query(
+      (db) => db.select({ count: count() }).from(projects).where(eq(projects.userId, userId)),
+      "projects.countQuery",
+    );
+    return result[0]?.count ?? 0;
   }).pipe(Effect.withSpan("projects.count"));
 }

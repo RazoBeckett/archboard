@@ -1,17 +1,26 @@
 import { createHash } from "node:crypto";
 
-import { Data, Effect, Schedule, Schema } from "effect";
+import { eq } from "drizzle-orm";
+import { Data, Effect, Schedule } from "effect";
 
-import { execute, row } from "./db.js";
+import { query } from "./db.js";
+import { userAuthTokens } from "./schema.js";
 
 class TokenError extends Data.TaggedError("TokenError")<{ message: string }> {}
 
 function readToken(userId: string) {
-  return Effect.gen(function* () {
-    const result = yield* execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId]);
-    const stored = yield* row(Schema.Struct({ token: Schema.String }), result.rows[0]);
-    return stored?.token;
-  }).pipe(Effect.withSpan("auth.readToken"));
+  return Effect.map(
+    query(
+      (db) =>
+        db
+          .select({ token: userAuthTokens.token })
+          .from(userAuthTokens)
+          .where(eq(userAuthTokens.userId, userId))
+          .limit(1),
+      "auth.findToken",
+    ),
+    ([stored]) => stored?.token,
+  ).pipe(Effect.withSpan("auth.readToken"));
 }
 
 export function getOrCreateAuthToken(userId: string, email: string) {
@@ -24,11 +33,14 @@ export function getOrCreateAuthToken(userId: string, email: string) {
     const create = Effect.gen(function* () {
       const timestamp = Date.now() + attempt++;
       const digest = createHash("md5").update(`${email}${timestamp}`).digest("hex");
-      yield* execute("INSERT OR IGNORE INTO user_auth_tokens(user_id, token, created_at) VALUES (?, ?, ?)", [
-        userId,
-        `sk_${digest}`,
-        timestamp,
-      ]);
+      yield* query(
+        (db) =>
+          db
+            .insert(userAuthTokens)
+            .values({ userId, token: `sk_${digest}`, createdAt: timestamp })
+            .onConflictDoNothing(),
+        "auth.insertToken",
+      );
       const token = yield* readToken(userId);
       if (!token) {
         return yield* new TokenError({ message: "Could not create an authentication token." });
@@ -40,8 +52,16 @@ export function getOrCreateAuthToken(userId: string, email: string) {
 }
 
 export function isValidAuthToken(token: string) {
-  return Effect.gen(function* () {
-    const result = yield* execute("SELECT 1 AS valid FROM user_auth_tokens WHERE token = ? LIMIT 1", [token.trim()]);
-    return result.rows[0]?.valid === 1;
-  }).pipe(Effect.withSpan("auth.validateToken"));
+  return Effect.map(
+    query(
+      (db) =>
+        db
+          .select({ token: userAuthTokens.token })
+          .from(userAuthTokens)
+          .where(eq(userAuthTokens.token, token.trim()))
+          .limit(1),
+      "auth.findTokenByValue",
+    ),
+    (result) => result.length > 0,
+  ).pipe(Effect.withSpan("auth.validateToken"));
 }
