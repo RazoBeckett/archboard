@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 
-import { Effect, Schema } from "effect";
+import { eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { runHandler, sendJson, header } from "./_request-stream.js";
 import { getOrCreateAuthToken } from "./auth-tokens.js";
-import { execute, row, projectCount } from "./db.js";
+import { projectCount, query } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev, workosApiBaseUrl } from "./env.js";
+import { userAuthTokens, users } from "./schema.js";
 import { verifyUser, resolveWorkOSUserEmail } from "./workos-user.js";
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
@@ -46,8 +48,15 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           return sendJson(res, 200, { ok: true, authToken });
         }
         if (req.method === "DELETE") {
-          const result = yield* execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [devUserId]);
-          return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
+          const deleted = yield* query(
+            (db) =>
+              db
+                .delete(userAuthTokens)
+                .where(eq(userAuthTokens.userId, devUserId))
+                .returning({ userId: userAuthTokens.userId }),
+            "profile.deleteDevToken",
+          );
+          return sendJson(res, 200, { ok: true, deleted: deleted.length > 0 });
         }
         return sendJson(res, 200, {
           ok: true,
@@ -74,16 +83,21 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         return sendJson(res, 403, { ok: false, error: "A valid profile hash is required." });
       }
 
-      const existingToken = yield* row(
-        Schema.Struct({ token: Schema.optional(Schema.Unknown) }),
-        (yield* execute("SELECT token FROM user_auth_tokens WHERE user_id = ?", [userId])).rows[0],
-      );
-      const authToken = typeof existingToken?.token === "string" && existingToken.token ? existingToken.token : null;
+      const existingToken = (yield* query(
+        (db) =>
+          db
+            .select({ token: userAuthTokens.token })
+            .from(userAuthTokens)
+            .where(eq(userAuthTokens.userId, userId))
+            .limit(1),
+        "profile.findToken",
+      ))[0];
+      const authToken = existingToken?.token || null;
 
-      const storedRow = yield* row(
-        Schema.Struct({ email: Schema.optional(Schema.Unknown) }),
-        (yield* execute("SELECT email FROM users WHERE id = ?", [userId])).rows[0],
-      );
+      const storedRow = (yield* query(
+        (db) => db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1),
+        "profile.findUser",
+      ))[0];
       const storedEmail = normalizedEmail(storedRow?.email);
       const sessionEmail = normalizedEmail(header(req, "x-archboard-email"));
       const sessionEmailMatchesRoute = sessionEmail !== "" && profileHashFor(sessionEmail) === routeHash;
@@ -110,9 +124,14 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           });
         }
         if (!storedEmail && workosEmail === email) {
-          yield* execute(
-            `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
-            [userId, email, Date.now(), Date.now()],
+          const now = Date.now();
+          yield* query(
+            (db) =>
+              db
+                .insert(users)
+                .values({ id: userId, email, createdAt: now, updatedAt: now })
+                .onConflictDoUpdate({ target: users.id, set: { email, updatedAt: now } }),
+            "profile.saveUserEmail",
           );
         }
         const createdToken = yield* getOrCreateAuthToken(userId, email);
@@ -120,8 +139,15 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       if (req.method === "DELETE") {
-        const result = yield* execute("DELETE FROM user_auth_tokens WHERE user_id = ?", [userId]);
-        return sendJson(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
+        const deleted = yield* query(
+          (db) =>
+            db
+              .delete(userAuthTokens)
+              .where(eq(userAuthTokens.userId, userId))
+              .returning({ userId: userAuthTokens.userId }),
+          "profile.deleteToken",
+        );
+        return sendJson(res, 200, { ok: true, deleted: deleted.length > 0 });
       }
 
       const count = yield* projectCount(userId);
@@ -134,9 +160,14 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       }
       const profileEmail = workosEmail || storedEmail;
       if (workosEmail) {
-        yield* execute(
-          `INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, updated_at=excluded.updated_at`,
-          [userId, profileEmail, Date.now(), Date.now()],
+        const now = Date.now();
+        yield* query(
+          (db) =>
+            db
+              .insert(users)
+              .values({ id: userId, email: profileEmail, createdAt: now, updatedAt: now })
+              .onConflictDoUpdate({ target: users.id, set: { email: profileEmail, updatedAt: now } }),
+          "profile.saveUserEmail",
         );
       }
       return sendJson(res, 200, {

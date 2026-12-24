@@ -1,40 +1,46 @@
-import type { DatabaseSync as NodeDatabaseSync } from "node:sqlite";
-
 import { Effect, Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { handleSkills } from "../../api/_skills.js";
-import { execute } from "../../api/db.js";
+import { query } from "../../api/db.js";
+import { userSkills, users } from "../../api/schema.js";
 import { skillVersionSchema } from "../../src/features/skills/skills.model";
 
 vi.mock("../../api/env.js", () => ({ isDev: true, devUserId: "dev", devUserEmail: "dev@example.test" }));
-vi.mock("node:sqlite", async (importOriginal) => {
-  const { DatabaseSync } = await importOriginal<{ DatabaseSync: typeof NodeDatabaseSync }>();
-  return {
-    DatabaseSync: class extends DatabaseSync {
-      constructor() {
-        super(":memory:");
-      }
-    },
-  };
-});
+vi.stubEnv("ARCHBOARD_DEV_DB_PATH", ":memory:");
 
 beforeEach(() =>
   Effect.runPromise(
     Effect.gen(function* () {
-      yield* execute("DELETE FROM user_skills");
-      yield* execute("DELETE FROM users");
-      yield* execute(
-        "INSERT INTO users(id,email,created_at,updated_at) VALUES('alice','alice@example.test',1,1),('anonymous',NULL,1,1)",
+      yield* query((db) => db.delete(userSkills), "tests.deleteSkills");
+      yield* query((db) => db.delete(users), "tests.deleteUsers");
+      yield* query(
+        (db) =>
+          db.insert(users).values([
+            { id: "alice", email: "alice@example.test", createdAt: 1, updatedAt: 1 },
+            { id: "anonymous", email: null, createdAt: 1, updatedAt: 1 },
+          ]),
+        "tests.insertUsers",
       );
       for (const [id, owner, published] of [
         ["public", "alice", 2],
         ["draft", "alice", null],
         ["unnamed", "anonymous", 1],
       ] as const) {
-        yield* execute(
-          "INSERT INTO user_skills(skill_id,version,user_id,name,description,content,created_at,updated_at,published_at) VALUES(?,'1',?,?,'','Guidance',1,1,?)",
-          [id, owner, id, published],
+        yield* query(
+          (db) =>
+            db.insert(userSkills).values({
+              skillId: id,
+              version: "1",
+              userId: owner,
+              name: id,
+              description: "",
+              content: "Guidance",
+              createdAt: 1,
+              updatedAt: 1,
+              publishedAt: published,
+            }),
+          "tests.insertSkill",
         );
       }
     }),

@@ -1,9 +1,11 @@
-import { Effect, Schema } from "effect";
+import { and, eq } from "drizzle-orm";
+import { Effect } from "effect";
 
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { RequestError, readBody, runHandler, sendJson as json, decodeMetadata } from "./_request-stream.js";
-import { execute, row, rows } from "./db.js";
+import { query } from "./db.js";
 import { devProfileHash, devUserEmail, devUserId, isDev } from "./env.js";
+import { projectShares, projects } from "./schema.js";
 import { authenticate } from "./workos-user.js";
 type ShareFormat = "png" | "svg";
 function normalizeSvgArtifact(value: string) {
@@ -99,7 +101,9 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       const rewrittenFormat = requestUrl.searchParams.get("format");
       const rewrittenFilename = requestUrl.searchParams.get("filename");
       const [, rewrittenName, rewrittenExtension] = rewrittenFilename?.match(/^(.+)\.(svg|png)$/) ?? [];
-      const rewrittenPublicMatch =
+      const originalShareFormat: ShareFormat | null =
+        originalFormat === "png" ? "png" : originalFormat === "svg" ? "svg" : null;
+      const rewrittenPublicMatch: { hash: string; format: ShareFormat; filename: string } | null =
         rewrittenHash &&
         rewrittenName &&
         (rewrittenFormat === "png" || rewrittenFormat === "svg") &&
@@ -107,20 +111,28 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         /^[a-f0-9]{32}$/.test(rewrittenHash)
           ? { hash: rewrittenHash, format: rewrittenFormat, filename: rewrittenName }
           : null;
-      const publicMatch =
-        originalHash && originalFilename && (originalFormat === "png" || originalFormat === "svg")
-          ? { hash: originalHash, format: originalFormat, filename: originalFilename }
+      const publicMatch: { hash: string; format: ShareFormat; filename: string } | null =
+        originalHash && originalFilename && originalShareFormat
+          ? { hash: originalHash, format: originalShareFormat, filename: originalFilename }
           : rewrittenPublicMatch;
       if (publicMatch && req.method === "GET") {
         return yield* Effect.gen(function* () {
           const projectId = decodeURIComponent(publicMatch.filename);
-          const share = yield* row(
-            Schema.Struct({ artifact: Schema.String, format: Schema.Literals(["png", "svg"]) }),
-            (yield* execute(
-              "SELECT artifact, format FROM project_shares WHERE profile_hash=? AND project_id=? AND format=?",
-              [publicMatch.hash, projectId, publicMatch.format],
-            )).rows[0],
-          );
+          const share = (yield* query(
+            (db) =>
+              db
+                .select({ artifact: projectShares.artifact, format: projectShares.format })
+                .from(projectShares)
+                .where(
+                  and(
+                    eq(projectShares.profileHash, publicMatch.hash),
+                    eq(projectShares.projectId, projectId),
+                    eq(projectShares.format, publicMatch.format),
+                  ),
+                )
+                .limit(1),
+            "shares.findPublic",
+          ))[0];
           if (!share) {
             res.statusCode = 404;
             res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -152,23 +164,24 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         : yield* authenticate(req);
       if (req.method === "GET") {
         const projectId = new URL(req.url ?? "", "http://localhost").searchParams.get("projectId") ?? "";
-        const shares = yield* rows(
-          Schema.Struct({
-            format: Schema.Literals(["png", "svg"]),
-            revision: Schema.String,
-            published_at: Schema.Finite,
-          }),
-          (yield* execute("SELECT format,revision,published_at FROM project_shares WHERE project_id=? AND user_id=?", [
-            projectId,
-            auth.userId,
-          ])).rows,
+        const shares = yield* query(
+          (db) =>
+            db
+              .select({
+                format: projectShares.format,
+                revision: projectShares.revision,
+                publishedAt: projectShares.publishedAt,
+              })
+              .from(projectShares)
+              .where(and(eq(projectShares.projectId, projectId), eq(projectShares.userId, auth.userId))),
+          "shares.list",
         );
         return json(res, 200, {
           ok: true,
           shares: shares.map((share) => ({
             format: share.format,
             revision: share.revision,
-            publishedAt: share.published_at,
+            publishedAt: share.publishedAt,
             url: publicUrl(auth.profileHash, share.format, projectId),
           })),
         });
@@ -180,17 +193,33 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         if (!projectId || !format) {
           return json(res, 400, { ok: false, error: "Invalid share payload." });
         }
-        const owned = (yield* execute("SELECT id FROM projects WHERE id=? AND user_id=?", [projectId, auth.userId]))
-          .rows[0];
+        const owned = (yield* query(
+          (db) =>
+            db
+              .select({ id: projects.id })
+              .from(projects)
+              .where(and(eq(projects.id, projectId), eq(projects.userId, auth.userId)))
+              .limit(1),
+          "shares.checkOwner",
+        ))[0];
         if (!owned) {
           return json(res, 404, { ok: false, error: "Project not found." });
         }
-        const result = yield* execute("DELETE FROM project_shares WHERE project_id=? AND user_id=? AND format=?", [
-          projectId,
-          auth.userId,
-          format,
-        ]);
-        return json(res, 200, { ok: true, deleted: result.rowsAffected > 0 });
+        const deleted = yield* query(
+          (db) =>
+            db
+              .delete(projectShares)
+              .where(
+                and(
+                  eq(projectShares.projectId, projectId),
+                  eq(projectShares.userId, auth.userId),
+                  eq(projectShares.format, format),
+                ),
+              )
+              .returning({ projectId: projectShares.projectId }),
+          "shares.delete",
+        );
+        return json(res, 200, { ok: true, deleted: deleted.length > 0 });
       }
       if (req.method !== "POST") {
         return json(res, 405, { ok: false, error: "Method not allowed." });
@@ -207,17 +236,47 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       ) {
         return json(res, 400, { ok: false, error: "Invalid share payload." });
       }
-      const owned = (yield* execute("SELECT id FROM projects WHERE id=? AND user_id=?", [projectId, auth.userId]))
-        .rows[0];
+      const revision = value.revision;
+      const sourceUpdatedAt = value.sourceUpdatedAt;
+      const owned = (yield* query(
+        (db) =>
+          db
+            .select({ id: projects.id })
+            .from(projects)
+            .where(and(eq(projects.id, projectId), eq(projects.userId, auth.userId)))
+            .limit(1),
+        "shares.checkOwner",
+      ))[0];
       if (!owned) {
         return json(res, 404, { ok: false, error: "Project not found." });
       }
       const artifact = parseArtifact(format, value.data),
         now = Date.now();
-      yield* execute(
-        `INSERT INTO project_shares(project_id,user_id,profile_hash,format,artifact,revision,source_updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)
-       ON CONFLICT(project_id,user_id,format) DO UPDATE SET profile_hash=excluded.profile_hash,artifact=excluded.artifact,revision=excluded.revision,source_updated_at=excluded.source_updated_at,published_at=excluded.published_at`,
-        [projectId, auth.userId, auth.profileHash, format, artifact, value.revision, value.sourceUpdatedAt, now],
+      yield* query(
+        (db) =>
+          db
+            .insert(projectShares)
+            .values({
+              projectId,
+              userId: auth.userId,
+              profileHash: auth.profileHash,
+              format,
+              artifact,
+              revision,
+              sourceUpdatedAt,
+              publishedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [projectShares.projectId, projectShares.userId, projectShares.format],
+              set: {
+                profileHash: auth.profileHash,
+                artifact,
+                revision,
+                sourceUpdatedAt,
+                publishedAt: now,
+              },
+            }),
+        "shares.publish",
       );
       return json(res, 200, {
         ok: true,
