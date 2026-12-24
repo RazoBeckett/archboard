@@ -37,7 +37,7 @@ export function CommunitySkillsSection({
       <p className="mt-2 text-sm leading-6 text-ui-slate-280">
         Explore diagram specific skills and other resources published by the community.
       </p>
-      <label className="mt-5 flex max-w-xl items-center gap-3 rounded-xl border border-ui-teal-470 bg-white px-4 py-3 text-ui-slate-160 focus-within:border-ui-teal-840 focus-within:ring-2 focus-within:ring-ui-teal-840/15">
+      <label className="mt-5 flex w-full items-center gap-3 rounded-xl border border-ui-teal-470 bg-white px-4 py-3 text-ui-slate-160 focus-within:border-ui-teal-840 focus-within:ring-2 focus-within:ring-ui-teal-840/15">
         <Search size={18} aria-hidden="true" />
         <span className="sr-only">Search community skills</span>
         <input
@@ -82,12 +82,12 @@ export function CommunitySkillsSection({
             </article>
           ))}
         {!isLoading && published.length === 0 && (
-          <p className="rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
+          <p className="col-span-full rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
             No community skills have been published yet.
           </p>
         )}
         {!isLoading && published.length > 0 && filtered.length === 0 && (
-          <p className="rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
+          <p className="col-span-full rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
             No community skills match “{query}”.
           </p>
         )}
@@ -213,7 +213,7 @@ export function MySkillsSection({
           </article>
         ))}
         {saved.length === 0 && (
-          <p className="rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
+          <p className="col-span-full rounded-xl border border-dashed border-ui-teal-470 p-5 text-sm text-ui-slate-160">
             Your saved skill versions will appear here.
           </p>
         )}
