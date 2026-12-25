@@ -6,14 +6,14 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite-plus";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
-import { environment, workosClientId } from "./api/env.js";
-import fontsApi from "./api/fonts";
-import livePresentationApi from "./api/live-presentation";
-import profileApi from "./api/profile";
-import projectShareApi from "./api/project-share";
-import projectsApi from "./api/projects";
-import viewArchboardDig from "./api/view-archboard-dig";
-import workspacesApi from "./api/workspaces";
+import { environment, workosClientId } from "./api/_env.js";
+import fontsApi from "./api/_fonts";
+import livePresentationApi from "./api/_live-presentation";
+import profileApi from "./api/_profile";
+import projectShareApi from "./api/_project-share";
+import projectsApi from "./api/_projects";
+import viewArchboardDig from "./api/_view-archboard-dig";
+import workspacesApi from "./api/_workspaces";
 import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
 import { logger } from "./scripts/logger.mjs";
 
