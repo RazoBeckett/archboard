@@ -1,6 +1,6 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 
-import type { Metadata } from "../src/lib/validation";
+import type { Metadata } from "../lib/validation";
 
 const app = new App({ name: "Archboard diagram", version: "1.0.0" }, {});
 const root = document.querySelector<HTMLElement>("#app");

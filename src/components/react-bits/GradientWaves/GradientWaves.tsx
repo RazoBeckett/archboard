@@ -3,8 +3,8 @@
 import type { CSSProperties } from "react";
 import { useEffect, useMemo, useRef } from "react";
 
-import { logger } from "../../../../scripts/logger.mjs";
 import { isDomNode, isElement } from "../../../lib/dom";
+import { logger } from "../../../lib/logger";
 import { useLatestValue } from "../../useLatestValue";
 
 export interface GradientWavesProps {

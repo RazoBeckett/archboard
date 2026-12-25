@@ -7,7 +7,6 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import sharp from "sharp";
 import { z } from "zod";
 
-import { ensureBundledFonts } from "../scripts/mcp-fonts.js";
 import {
   diagramSchema,
   diagramNodeSchema,
@@ -21,6 +20,7 @@ import {
 } from "../src/lib/diagramContract.js";
 import type { Metadata } from "../src/lib/validation.js";
 import { isError, isRecord } from "../src/lib/validation.js";
+import { ensureBundledFonts } from "./_mcp-fonts.js";
 
 type DiagramNode = {
   id: string;

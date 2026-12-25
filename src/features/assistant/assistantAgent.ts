@@ -10,8 +10,8 @@ import { createRegistry, defineExtension, defineTool, Harness, section } from "@
 import { JsonlStorage } from "@earendil-works/pi-durable/storage/jsonl";
 import { Effect, Schema, Option } from "effect";
 
-import { logger } from "../../../scripts/logger.mjs";
 import { loadDiagramContract } from "../../lib/diagramContract";
+import { logger } from "../../lib/logger";
 import type { Metadata } from "../../lib/validation";
 import { isRecord, metadataSchema } from "../../lib/validation";
 import type { AssistantProvider } from "../projects/projectStorage";

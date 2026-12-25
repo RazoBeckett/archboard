@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve as resolvePath } from "node:path";
 
 import cloudflare from "@cloudflare/oxlint-config/vite-plus";
@@ -13,8 +14,23 @@ import profileApi from "./api/profile";
 import projectShareApi from "./api/project-share";
 import projectsApi from "./api/projects";
 import viewArchboardDig from "./api/view-archboard-dig";
-import { startChatGPTCallbackServer } from "./scripts/chatgpt-callback-server.mjs";
-import { logger } from "./scripts/logger.mjs";
+import { generatedDiagramSkill } from "./src/lib/diagramContract.ts";
+import { logger } from "./src/lib/logger";
+import { startChatGPTCallbackServer } from "./tools/chatgpt-callback-server";
+
+function syncDiagramSkill(): Plugin {
+  return {
+    name: "archboard-sync-diagram-skill",
+    async buildStart() {
+      await mkdir("public/skills", { recursive: true });
+      const content = generatedDiagramSkill();
+      await Promise.all([
+        writeFile("public/SKILL.md", content),
+        writeFile("public/skills/archboard-diagram-0.0.2v.md", content),
+      ]);
+    },
+  };
+}
 
 function viewArchboardDigDevApi(): Plugin {
   return {
@@ -251,10 +267,25 @@ export default defineConfig(() => {
       overrides: [
         {
           files: ["**/*.{ts,tsx,mts,cts}"],
-          rules: { "typescript/no-explicit-any": "error", "typescript/no-non-null-assertion": "error" },
+          rules: {
+            "typescript/no-explicit-any": "error",
+            "typescript/no-non-null-assertion": "error",
+            "archboard/no-casting-wrappers": "error",
+          },
+        },
+        {
+          files: ["src/**/*.tsx"],
+          rules: {
+            "archboard/no-raw-choice-controls": "error",
+            "archboard/no-static-inline-styles": "error",
+          },
         },
       ],
-      jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }, "oxlint-tailwindcss"],
+      jsPlugins: [
+        { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+        "oxlint-tailwindcss",
+        { name: "archboard", specifier: "./tools/oxlint-archboard-plugin.mjs" },
+      ],
       settings: { tailwindcss: { entryPoint: "src/styles/tailwind.css" } },
       rules: {
         "vite-plus/prefer-vite-plus-imports": "error",
@@ -403,6 +434,7 @@ export default defineConfig(() => {
       },
     },
     plugins: lazyPlugins(() => [
+      syncDiagramSkill(),
       tailwindcss(),
       react(),
       viewArchboardDigDevApi(),

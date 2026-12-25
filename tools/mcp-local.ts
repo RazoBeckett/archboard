@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 
 import { createArchboardMcpHandler } from "../api/mcp";
-import { logger } from "./logger.mjs";
+import { logger } from "../src/lib/logger";
 
 const port = Number(process.env.PORT ?? 3000);
 let scratchDirectory: Promise<string> | undefined;

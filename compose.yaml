@@ -19,22 +19,23 @@ services:
         - action: sync
           path: ./src
           target: /app/src
+          ignore:
+            - mcp/diagram-app.ts
         - action: sync
           path: ./api
           target: /app/api
           ignore:
             - mcp.ts
             - mcp-app.html
+            - _mcp-fonts.ts
         - action: sync
           path: ./public
           target: /app/public
         - action: sync
-          path: ./scripts
-          target: /app/scripts
+          path: ./tools
+          target: /app/tools
           ignore:
-            - mcp-diagram-app.ts
             - mcp-local.ts
-            - mcp-fonts.ts
             - build-mcp-app.mjs
         - action: sync
           path: ./index.html

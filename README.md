@@ -89,8 +89,9 @@ archboard/
 │   ├── projects.ts              # Project persistence
 │   ├── profile.ts               # Profile endpoints
 │   └── view-archboard-dig.ts    # Diagram upload and presentation API
+├── docker/                      # Development container entrypoint
 ├── public/                      # Logos, fonts, and static assets
-├── scripts/                     # Local MCP and ChatGPT callback helpers
+├── tools/                       # Local MCP, ChatGPT callback, oxlint plugin, and MCP app builder
 ├── src/
 │   ├── app/                     # React entry point and route-level application
 │   ├── components/              # Shared UI and rich-content rendering
