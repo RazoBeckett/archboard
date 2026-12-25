@@ -9,7 +9,7 @@
     "mcp:dev": "vpx tools/mcp-local.ts",
     "chatgpt-helper": "vpx tools/chatgpt-helper.ts",
     "build": "pnpm run build:mcp-app && tsc -b && vp build",
-    "build:mcp-app": "node tools/build-mcp-app.mjs",
+    "build:mcp-app": "node tools/build-mcp-app.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",

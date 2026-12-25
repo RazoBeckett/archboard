@@ -1,8 +1,15 @@
+import { dirname, relative, resolve } from "node:path";
+
 import { definePlugin, defineRule } from "vite-plus/lint/plugins";
+import type { ESTree } from "vite-plus/lint/plugins";
 
 const CHOICE_INPUT_TYPES = new Set(["radio", "checkbox", "range"]);
+const STYLESHEET_EXTENSIONS = /\.(?:css|scss|sass|less)(?:$|\?)/;
+const ALLOWED_STYLESHEETS = new Set(["src/styles/tailwind.css", "src/styles/fonts.css"]);
 
-function returnedExpression(node) {
+type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
+
+function returnedExpression(node: FunctionNode): ESTree.Expression | null {
   if (node.type === "ArrowFunctionExpression" && node.body.type !== "BlockStatement") {
     return node.body;
   }
@@ -15,26 +22,42 @@ function returnedExpression(node) {
   return null;
 }
 
-function isConstAssertion(node) {
+function isConstAssertion(node: ESTree.TSAsExpression): boolean {
   return (
-    node.type === "TSAsExpression" &&
     node.typeAnnotation.type === "TSTypeReference" &&
     node.typeAnnotation.typeName.type === "Identifier" &&
     node.typeAnnotation.typeName.name === "const"
   );
 }
 
-function isStaticLiteral(node) {
+function isStaticLiteral(node: ESTree.Expression): boolean {
   return node.type === "Literal" || (node.type === "TemplateLiteral" && node.expressions.length === 0);
 }
 
-function isInUiPrimitives(filename) {
-  const normalized = filename.replaceAll("\\", "/");
+function normalizePath(path: string): string {
+  return path.replaceAll("\\", "/");
+}
+
+function isInUiPrimitives(filename: string): boolean {
+  const normalized = normalizePath(filename);
   return normalized.startsWith("src/components/ui/") || normalized.includes("/src/components/ui/");
 }
 
-function jsxTagName(openingElement) {
+function jsxTagName(openingElement: ESTree.JSXOpeningElement): string | null {
   return openingElement.name.type === "JSXIdentifier" ? openingElement.name.name : null;
+}
+
+function isAllowedStylesheetImport(specifier: string, filename: string, cwd: string): boolean {
+  const cleanSpecifier = specifier.split("?")[0] ?? specifier;
+  const target = cleanSpecifier.startsWith("@/")
+    ? resolve(cwd, "src", cleanSpecifier.slice(2))
+    : cleanSpecifier.startsWith(".")
+      ? resolve(dirname(filename), cleanSpecifier)
+      : null;
+  if (!target) {
+    return false;
+  }
+  return ALLOWED_STYLESHEETS.has(normalizePath(relative(cwd, target)));
 }
 
 const noCastingWrappersRule = defineRule({
@@ -49,7 +72,7 @@ const noCastingWrappersRule = defineRule({
     schema: [],
   },
   create(context) {
-    function check(node) {
+    function check(node: FunctionNode) {
       const expression = returnedExpression(node);
       if (!expression) {
         return;
@@ -57,7 +80,7 @@ const noCastingWrappersRule = defineRule({
       if (expression.type !== "TSAsExpression" && expression.type !== "TSTypeAssertion") {
         return;
       }
-      if (isConstAssertion(expression)) {
+      if (expression.type === "TSAsExpression" && isConstAssertion(expression)) {
         return;
       }
       context.report({ node, messageId: "castingWrapper" });
@@ -96,7 +119,8 @@ const noRawChoiceControlsRule = defineRule({
           return;
         }
         const typeAttr = node.attributes.find(
-          (attr) => attr.type === "JSXAttribute" && attr.name.type === "JSXIdentifier" && attr.name.name === "type",
+          (attr): attr is ESTree.JSXAttribute =>
+            attr.type === "JSXAttribute" && attr.name.type === "JSXIdentifier" && attr.name.name === "type",
         );
         if (
           typeAttr?.value?.type === "Literal" &&
@@ -150,6 +174,44 @@ const noStaticInlineStylesRule = defineRule({
   },
 });
 
+const noComponentStylesheetsRule = defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      description: "Allow stylesheet imports only for src/styles/tailwind.css and src/styles/fonts.css.",
+    },
+    messages: {
+      noComponentStylesheet: "Style the owning component with Tailwind utilities instead of importing '{{specifier}}'.",
+    },
+    schema: [],
+  },
+  create(context) {
+    function checkSpecifier(node: ESTree.ImportDeclaration | ESTree.ImportExpression, specifier: string) {
+      if (!STYLESHEET_EXTENSIONS.test(specifier)) {
+        return;
+      }
+      if (isAllowedStylesheetImport(specifier, context.filename, context.cwd)) {
+        return;
+      }
+      context.report({
+        node,
+        messageId: "noComponentStylesheet",
+        data: { specifier },
+      });
+    }
+    return {
+      ImportDeclaration(node) {
+        checkSpecifier(node, node.source.value);
+      },
+      ImportExpression(node) {
+        if (node.source.type === "Literal" && typeof node.source.value === "string") {
+          checkSpecifier(node, node.source.value);
+        }
+      },
+    };
+  },
+});
+
 export default definePlugin({
   meta: {
     name: "archboard",
@@ -158,5 +220,6 @@ export default definePlugin({
     "no-casting-wrappers": noCastingWrappersRule,
     "no-raw-choice-controls": noRawChoiceControlsRule,
     "no-static-inline-styles": noStaticInlineStylesRule,
+    "no-component-stylesheets": noComponentStylesheetsRule,
   },
 });

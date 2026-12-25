@@ -36,7 +36,7 @@ services:
           target: /app/tools
           ignore:
             - mcp-local.ts
-            - build-mcp-app.mjs
+            - build-mcp-app.ts
         - action: sync
           path: ./index.html
           target: /app/index.html

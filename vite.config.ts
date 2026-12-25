@@ -274,6 +274,12 @@ export default defineConfig(() => {
           },
         },
         {
+          files: ["src/**/*.{ts,tsx}", "api/**/*.ts"],
+          rules: {
+            "archboard/no-component-stylesheets": "error",
+          },
+        },
+        {
           files: ["src/**/*.tsx"],
           rules: {
             "archboard/no-raw-choice-controls": "error",
@@ -284,7 +290,7 @@ export default defineConfig(() => {
       jsPlugins: [
         { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
         "oxlint-tailwindcss",
-        { name: "archboard", specifier: "./tools/oxlint-archboard-plugin.mjs" },
+        { name: "archboard", specifier: "./tools/oxlint-archboard-plugin.ts" },
       ],
       settings: { tailwindcss: { entryPoint: "src/styles/tailwind.css" } },
       rules: {
