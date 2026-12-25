@@ -1,9 +1,9 @@
 import { AuthKitProvider } from "@workos-inc/authkit-react";
 import { createRoot } from "react-dom/client";
 
-import { logger } from "../../scripts/logger.mjs";
 import { ErrorBoundary } from "../components/AppErrorBoundary";
 import { DevAuthProvider, ProdAuthBridge } from "../features/auth/useAppAuth";
+import { logger } from "../lib/logger";
 import { isRecord } from "../lib/validation";
 
 import "../styles/tailwind.css";

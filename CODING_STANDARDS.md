@@ -67,9 +67,9 @@ Run `pnpm exec vp hooks enable` to enable hooks in an existing clone.
 
 Run `pnpm verify` before you call work done. It runs:
 
-- `pnpm check`: `vp check` (lint and format, with the Cloudflare oxlint preset and the Tailwind class rules,
-  and no `any` or non-null `!`), then `check-casting-wrappers`, `check-stylesheets`, and `check-ui-styles`.
-- `pnpm typecheck`, `pnpm test`, and `pnpm build`.
+- `pnpm check`: `vp check` (lint and format, with the Cloudflare oxlint preset, Tailwind class rules,
+  Archboard policy rules, and no `any` or non-null `!`).
+- `pnpm typecheck`, `pnpm test` (including stylesheet ownership policy tests), and `pnpm build`.
 
 ## Handlers in large components
 

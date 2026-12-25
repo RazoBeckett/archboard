@@ -59,7 +59,6 @@ import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
 import type { ProjectSave } from "@/features/projects/latestProjectSave";
 import { useProjectPersistence } from "@/features/projects/useProjectPersistence";
 
-import { logger } from "../../../scripts/logger.mjs";
 import { Button } from "../../components/ui/Button";
 import { Checkbox } from "../../components/ui/Checkbox";
 import { Eyebrow } from "../../components/ui/Eyebrow";
@@ -69,6 +68,7 @@ import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { useLatestValue } from "../../components/useLatestValue";
 import { isDomNode, isElement } from "../../lib/dom";
+import { logger } from "../../lib/logger";
 import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";

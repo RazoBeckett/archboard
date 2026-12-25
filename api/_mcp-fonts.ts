@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const moduleDirectory = import.meta.dirname;
-const bundledFontDirectory = join(moduleDirectory, "../api/fonts");
+const bundledFontDirectory = join(moduleDirectory, "fonts");
 const bundledConfigPath = join(bundledFontDirectory, "fonts.conf");
 let fontConfigPromise: Promise<void> | undefined;
 

@@ -1,5 +1,5 @@
-import { startChatGPTCallbackServer } from "./chatgpt-callback-server.mjs";
-import { logger } from "./logger.mjs";
+import { logger } from "../src/lib/logger.ts";
+import { startChatGPTCallbackServer } from "./chatgpt-callback-server.ts";
 
 const callback = await startChatGPTCallbackServer();
 
@@ -11,7 +11,7 @@ if (!callback) {
 logger.log(`ChatGPT sign-in listener running at ${callback.redirectUri}`);
 logger.log("Keep this process running while you sign in, then press Ctrl+C to stop it.");
 
-for (const signal of ["SIGINT", "SIGTERM"]) {
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     void callback.close().then(() => process.exit(0));
   });

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 
 /**
  * ChatGPT plan sign-in only accepts `http://127.0.0.1:<port>/auth/callback`
@@ -17,7 +18,20 @@ export const CHATGPT_CALLBACK_HOST = "127.0.0.1";
 export const CHATGPT_CALLBACK_PORTS = [1456, 1457, 1458, 1459, 1460];
 export const CHATGPT_STATUS_PATH = "/__archboard/chatgpt-callback";
 
-function callbackPage() {
+export type ChatGPTCallbackStatus = {
+  available: boolean;
+  redirectUri: string | null;
+  callback: { url: string; at: number } | null;
+};
+
+type ChatGPTCallbackServer = {
+  port: number;
+  redirectUri: string;
+  readStatus: () => ChatGPTCallbackStatus;
+  close: () => Promise<void>;
+};
+
+function callbackPage(): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -57,9 +71,9 @@ function callbackPage() {
 </html>`;
 }
 
-function listen(server, port) {
+function listen(server: Server, port: number): Promise<void> {
   return new Promise((resolve, reject) => {
-    const onError = (error) => {
+    const onError = (error: Error) => {
       server.removeListener("listening", onListening);
       reject(error);
     };
@@ -73,7 +87,7 @@ function listen(server, port) {
   });
 }
 
-function json(response, status, body) {
+function json(response: ServerResponse, status: number, body: ChatGPTCallbackStatus | { ok: true }): void {
   response.writeHead(status, {
     "content-type": "application/json",
     "cache-control": "no-store",
@@ -87,12 +101,15 @@ function json(response, status, body) {
  * redirect URI to send to OpenAI plus a status reader, or null when every
  * candidate port is taken.
  */
-export async function startChatGPTCallbackServer({ ports = CHATGPT_CALLBACK_PORTS } = {}) {
+export async function startChatGPTCallbackServer({
+  ports = CHATGPT_CALLBACK_PORTS,
+}: { ports?: Array<number> } = {}): Promise<ChatGPTCallbackServer | null> {
   for (const port of ports) {
-    let callback = null;
+    let callback: { url: string; at: number } | null = null;
     const redirectUri = `http://${CHATGPT_CALLBACK_HOST}:${port}${CHATGPT_CALLBACK_PATH}`;
     const server = createServer((request, response) => {
-      const url = new URL(request.url || "/", `http://${CHATGPT_CALLBACK_HOST}:${port}`);
+      const requestUrl = request.url ?? "/";
+      const url = new URL(requestUrl, `http://${CHATGPT_CALLBACK_HOST}:${port}`);
 
       if (url.pathname === CHATGPT_STATUS_PATH) {
         if (request.method === "OPTIONS") {
@@ -117,7 +134,7 @@ export async function startChatGPTCallbackServer({ ports = CHATGPT_CALLBACK_PORT
         response.end("Not found");
         return;
       }
-      callback = { url: `http://${CHATGPT_CALLBACK_HOST}:${port}${request.url}`, at: Date.now() };
+      callback = { url: `http://${CHATGPT_CALLBACK_HOST}:${port}${requestUrl}`, at: Date.now() };
       response.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",

@@ -1,8 +1,8 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { logger } from "../../../../scripts/logger.mjs";
 import { listRemoteProjects } from "../../../../src/features/projects/project-api";
+import { logger } from "../../../../src/lib/logger";
 
 afterEach(() => {
   vi.unstubAllGlobals();

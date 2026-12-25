@@ -1,22 +1,41 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-import { build } from "esbuild";
+import { build } from "vite-plus";
 
 const root = resolve(import.meta.dirname, "..");
 const outputPath = process.env.MCP_APP_OUTPUT_PATH
   ? resolve(process.env.MCP_APP_OUTPUT_PATH)
   : resolve(root, "api/mcp-app.html");
+
 const result = await build({
-  absWorkingDir: root,
-  entryPoints: ["scripts/mcp-diagram-app.ts"],
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: "es2020",
-  write: false,
+  configFile: false,
+  root,
+  logLevel: "silent",
+  build: {
+    write: false,
+    emptyOutDir: false,
+    minify: false,
+    target: "es2020",
+    lib: {
+      entry: resolve(root, "src/mcp/diagram-app.ts"),
+      name: "ArchboardMcpDiagramApp",
+      formats: ["iife"],
+      fileName: () => "mcp-diagram-app.js",
+    },
+  },
 });
-const script = new TextDecoder().decode(result.outputFiles[0].contents).replaceAll("</script", String.raw`<\/script`);
+
+const outputs = Array.isArray(result) ? result : [result];
+const chunk = outputs
+  .flatMap((item) => ("output" in item ? item.output : []))
+  .find((item) => item.type === "chunk" && item.isEntry);
+
+if (!chunk || chunk.type !== "chunk") {
+  throw new Error("MCP app build did not emit an entry chunk.");
+}
+
+const script = chunk.code.replaceAll("</script", String.raw`<\/script`);
 const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Archboard diagram</title>

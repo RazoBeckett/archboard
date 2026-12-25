@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useLatestValue } from "@/components/useLatestValue";
 import type { EdgeData, NodeData, Project } from "@/features/diagram/types";
+import { logger } from "@/lib/logger";
 
-import { logger } from "../../../scripts/logger.mjs";
 import { createLatestProjectSave } from "./latestProjectSave";
 import type { ProjectSave } from "./latestProjectSave";
 import { createProjectSaveSchedule } from "./projectSaveSchedule";
