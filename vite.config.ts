@@ -450,7 +450,11 @@ export default defineConfig(() => {
         ],
         "tailwindcss/no-conflicting-classes": "error",
       },
-      options: { typeAware: true },
+      options: {
+        reportUnusedDisableDirectives: "error",
+        typeAware: true,
+        typeCheck: true,
+      },
     },
     define,
     resolve: {

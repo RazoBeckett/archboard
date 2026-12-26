@@ -8,7 +8,7 @@
     "dev": "vp dev",
     "mcp:dev": "vpx tools/mcp-local.ts",
     "chatgpt-helper": "vpx tools/chatgpt-helper.ts",
-    "build": "pnpm run build:mcp-app && tsc -b && vp build",
+    "build": "pnpm run build:mcp-app && vp build",
     "build:mcp-app": "node tools/build-mcp-app.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -21,7 +21,7 @@
     "typecheck": "tsc -b",
     "test": "vp test run",
     "test:watch": "vp test",
-    "verify": "pnpm run check && pnpm run typecheck && pnpm run test && pnpm run build",
+    "verify": "pnpm run check && pnpm run test && pnpm run build",
     "preview": "vp preview"
   },
   "dependencies": {
