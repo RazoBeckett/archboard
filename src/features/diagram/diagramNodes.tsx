@@ -24,6 +24,7 @@ import {
   connectionPointsFor,
   IMAGE_UPLOAD_PLACEHOLDER_URL,
 } from "./editorModel";
+import { buildFreehandPathData } from "./freehand";
 import { readImageUpload, withUploadedImage } from "./imageUpload";
 import { ImageUploadArea } from "./ImageUploadArea";
 import { LabelShapeArtwork } from "./LabelShapeArtwork";
@@ -76,31 +77,6 @@ function required<T>(value: T | null | undefined, message: string): NonNullable<
 }
 
 type LinePoint = { x: number; y: number };
-function freehandPath(points: ReadonlyArray<LinePoint>): string {
-  const first = points[0];
-  if (!first) {
-    return "";
-  }
-  const path = [`M ${first.x * 100} ${first.y * 100}`];
-  if (points.length === 1) {
-    return path[0] ?? "";
-  }
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const start = points[index];
-    const end = points[index + 1];
-    const previous = points[index - 1] ?? start;
-    const afterEnd = points[index + 2] ?? end;
-    if (!start || !end || !previous || !afterEnd) {
-      continue;
-    }
-    const control1 = { x: start.x + (end.x - previous.x) / 6, y: start.y + (end.y - previous.y) / 6 };
-    const control2 = { x: end.x - (afterEnd.x - start.x) / 6, y: end.y - (afterEnd.y - start.y) / 6 };
-    path.push(
-      `C ${control1.x * 100} ${control1.y * 100} ${control2.x * 100} ${control2.y * 100} ${end.x * 100} ${end.y * 100}`,
-    );
-  }
-  return path.join(" ");
-}
 type LineControl = "start" | "midpoint" | "end";
 type LineControlDrag = {
   pointerId: number;
@@ -109,6 +85,44 @@ type LineControlDrag = {
   start: LinePoint;
   end: LinePoint;
 };
+
+function lineCurve(data: NodeData, width: number, height: number) {
+  const start = { x: 0, y: height / 2 };
+  const end = { x: width, y: height / 2 };
+  const control = { x: width / 2, y: height / 2 + (data.lineBend ?? 0) };
+  const midpoint = {
+    x: (start.x + 2 * control.x + end.x) / 4,
+    y: (start.y + 2 * control.y + end.y) / 4,
+  };
+  return { width, height, start, end, control, midpoint };
+}
+
+function lineCurvePoint(data: NodeData, width: number, height: number, t: number) {
+  const curve = lineCurve(data, width, height);
+  const inverse = 1 - t;
+  return {
+    x: inverse * inverse * curve.start.x + 2 * inverse * t * curve.control.x + t * t * curve.end.x,
+    y: inverse * inverse * curve.start.y + 2 * inverse * t * curve.control.y + t * t * curve.end.y,
+  };
+}
+
+function lineLabelPoint(data: NodeData, width: number, height: number) {
+  const alignment = data.lineLabelAlign ?? "center";
+  const t =
+    alignment === "start" || alignment === "left" ? 0.1 : alignment === "end" || alignment === "right" ? 0.9 : 0.5;
+  return linePositionPoint(data, width, height, t);
+}
+
+function linePositionPoint(data: NodeData, width: number, height: number, t: number) {
+  const point = lineCurvePoint(data, width, height, t);
+  const angle = ((data.lineAngle ?? 0) * Math.PI) / 180;
+  const center = { x: width / 2, y: height / 2 };
+  const offset = { x: point.x - center.x, y: point.y - center.y };
+  return {
+    x: center.x + offset.x * Math.cos(angle) - offset.y * Math.sin(angle),
+    y: center.y + offset.x * Math.sin(angle) + offset.y * Math.cos(angle),
+  };
+}
 
 function lineEndpoints(node: Node<NodeData>, nodes: Array<Node<NodeData>>) {
   const width = Number(node.style?.width ?? node.data.width ?? 170);
@@ -127,6 +141,7 @@ function lineEndpoints(node: Node<NodeData>, nodes: Array<Node<NodeData>>) {
 function updateLineEndpoints(node: Node<NodeData>, nodes: Array<Node<NodeData>>, start: LinePoint, end: LinePoint) {
   const delta = { x: end.x - start.x, y: end.y - start.y };
   const width = Math.max(1, Math.hypot(delta.x, delta.y));
+  const previousWidth = Number(node.style?.width ?? node.data.width ?? width) || width;
   const height = Number(node.style?.height ?? node.data.height ?? 32);
   const center = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   const absolutePosition = absoluteNodePosition(node, nodes);
@@ -143,7 +158,13 @@ function updateLineEndpoints(node: Node<NodeData>, nodes: Array<Node<NodeData>>,
     ...node,
     position,
     style: { ...node.style, width, height },
-    data: { ...node.data, width, height, lineAngle: angle },
+    data: {
+      ...node.data,
+      width,
+      height,
+      lineAngle: angle,
+      lineBend: node.data.lineBend === undefined ? undefined : (node.data.lineBend * width) / previousWidth,
+    },
   };
 }
 
@@ -245,6 +266,8 @@ export const ShapeNode = memo(function ShapeNode({
   selected,
   selectable,
   draggable,
+  width,
+  height,
 }: NodeProps<Node<NodeData>>) {
   const theme = useRenderedTheme();
   const imageEditable = theme !== "export" && (selectable || draggable);
@@ -267,12 +290,19 @@ export const ShapeNode = memo(function ShapeNode({
   const lineStroke =
     theme === "export" ? (data.lineStroke ?? "#27576B") : renderedColor(data.lineStroke ?? "#27576B", canvasColor, 2.5);
   const freehandPoints = data.freehandPoints ?? [];
-  const freehandStrokeDash =
-    data.freehandStyle === "dotted"
-      ? `${Math.max(1, data.borderWidth)} ${Math.max(2, data.borderWidth * 2.2)}`
-      : data.freehandStyle === "dashed"
-        ? `${Math.max(5, data.borderWidth * 4)} ${Math.max(4, data.borderWidth * 3)}`
-        : undefined;
+  const freehandWidth = Math.max(1, width ?? data.width ?? 100);
+  const freehandHeight = Math.max(1, height ?? data.height ?? 100);
+  const freehandPath =
+    data.kind === "freehand" && freehandPoints.length > 0
+      ? buildFreehandPathData(
+          freehandPoints.map((point) => ({ x: point.x * freehandWidth, y: point.y * freehandHeight })),
+          {
+            strokeWidth: Math.max(0.5, data.borderWidth),
+            style: data.freehandStyle ?? "solid",
+            last: true,
+          },
+        )
+      : null;
   const editing = useDiagram((s) => s.editingNodeId === id);
   const reactFlow = useReactFlow<Node<NodeData>, Edge<EdgeData>>();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -348,32 +378,40 @@ export const ShapeNode = memo(function ShapeNode({
       return;
     }
     const endpoints = lineEndpoints(node, currentNodes);
-    const pointerStart = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    const pointerStart = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }, { snapToGrid: false });
     lineControlDrag.current = { pointerId: event.pointerId, control, pointerStart, ...endpoints };
     useDiagram.getState().snapshot();
     event.currentTarget.setPointerCapture(event.pointerId);
   };
-  const onLineControlPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onLineControlPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = lineControlDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    const point = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    const delta = { x: point.x - drag.pointerStart.x, y: point.y - drag.pointerStart.y };
-    const start =
-      drag.control === "start"
-        ? point
-        : drag.control === "midpoint"
-          ? { x: drag.start.x + delta.x, y: drag.start.y + delta.y }
-          : drag.start;
-    const end =
-      drag.control === "end"
-        ? point
-        : drag.control === "midpoint"
-          ? { x: drag.end.x + delta.x, y: drag.end.y + delta.y }
-          : drag.end;
+    const point = reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }, { snapToGrid: false });
+    if (drag.control === "midpoint") {
+      const length = Math.hypot(drag.end.x - drag.start.x, drag.end.y - drag.start.y) || 1;
+      const normal = {
+        x: -(drag.end.y - drag.start.y) / length,
+        y: (drag.end.x - drag.start.x) / length,
+      };
+      const midpoint = { x: (drag.start.x + drag.end.x) / 2, y: (drag.start.y + drag.end.y) / 2 };
+      const bend = (point.x - midpoint.x) * normal.x + (point.y - midpoint.y) * normal.y;
+      const currentNodes = reactFlow.getNodes();
+      const currentNode = currentNodes.find((item) => item.id === id);
+      if (!currentNode) {
+        return;
+      }
+      const nextNode = { ...currentNode, data: { ...currentNode.data, lineBend: bend } };
+      const nextNodes = currentNodes.map((item) => (item.id === id ? nextNode : item));
+      reactFlow.setNodes(nextNodes);
+      useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
+      return;
+    }
+    const start = drag.control === "start" ? point : drag.start;
+    const end = drag.control === "end" ? point : drag.end;
     const currentNodes = reactFlow.getNodes();
     const currentNode = currentNodes.find((item) => item.id === id);
     if (!currentNode) {
@@ -384,7 +422,7 @@ export const ShapeNode = memo(function ShapeNode({
     reactFlow.setNodes(nextNodes);
     useDiagram.getState().setDiagram(nextNodes, reactFlow.getEdges());
   };
-  const onLineControlPointerEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const onLineControlPointerEnd = (event: ReactPointerEvent<HTMLElement>) => {
     if (lineControlDrag.current?.pointerId !== event.pointerId) {
       return;
     }
@@ -406,10 +444,10 @@ export const ShapeNode = memo(function ShapeNode({
         : imagePosition === "bottom"
           ? "column-reverse"
           : "row";
-  const lineWidth = Number(data.width ?? 170);
-  const lineArrowSize = 12;
-  const lineStart = data.lineArrow === "double" ? lineArrowSize : 0;
-  const lineEnd = data.lineArrow === "none" ? lineWidth : lineWidth - lineArrowSize;
+  // React Flow's measured dimensions are the source of truth after a resize.
+  // Using stale data.width here makes the SVG and its handles drift from the node.
+  const lineWidth = Number(width ?? data.width ?? 170);
+  const lineHeight = Number(height ?? data.height ?? 32);
   const textAlignItems = data.vertical === "top" ? "flex-start" : data.vertical === "bottom" ? "flex-end" : "center";
   const textJustifyContent = data.align === "left" ? "flex-start" : data.align === "right" ? "flex-end" : "center";
   const labelStyle: React.CSSProperties = {
@@ -514,75 +552,111 @@ export const ShapeNode = memo(function ShapeNode({
             : `${data.labelPadding ?? data.paddingY ?? data.padding}px ${data.labelPadding ?? data.paddingX ?? data.padding}px`,
         overflow: data.kind === "container" && data.clipContent ? "hidden" : "visible",
       }}
+      onPointerMoveCapture={data.kind === "line" ? onLineControlPointerMove : undefined}
+      onPointerUpCapture={data.kind === "line" ? onLineControlPointerEnd : undefined}
+      onPointerCancelCapture={data.kind === "line" ? onLineControlPointerEnd : undefined}
     >
-      {data.kind === "freehand" && freehandPoints.length > 1 && (
+      {data.kind === "freehand" && freehandPath && freehandPath.d && (
         <svg
           className="[pointer-events:none] absolute [inset:0] [z-index:1] [height:100%] [width:100%] overflow-visible"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
+          viewBox={`0 0 ${freehandWidth} ${freehandHeight}`}
           aria-hidden="true"
         >
-          <path
-            d={freehandPath(freehandPoints)}
-            fill="none"
-            stroke={border}
-            strokeWidth={data.borderWidth}
-            strokeDasharray={freehandStrokeDash}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
+          {freehandPath.mode === "fill" ? (
+            <path d={freehandPath.d} fill={border} />
+          ) : (
+            <path
+              d={freehandPath.d}
+              fill="none"
+              stroke={border}
+              strokeWidth={freehandPath.strokeWidth}
+              strokeDasharray={freehandPath.strokeDasharray}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
         </svg>
       )}
       {data.kind === "line" && (
         <div
-          className="line-face [pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible [&_.line-point-control-end]:left-full [&_.line-point-control-midpoint]:left-[50%] [&_.line-point-control-midpoint]:h-3 [&_.line-point-control-midpoint]:w-3 [&_.line-point-control-midpoint]:bg-ui-teal-730 [&_.line-point-control-midpoint]:[border:0] dark:[&_.line-point-control-midpoint]:bg-ui-teal-640 dark:[&_.line-point-control-midpoint]:[border:0] [&_.line-point-control-start]:left-0 [&_.react-flow\_\_handle]:pointer-events-auto"
+          className="line-face pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible [&_.react-flow\_\_handle]:pointer-events-none"
           style={{ transform: `rotate(${data.lineAngle ?? 0}deg)` }}
+          onPointerMoveCapture={onLineControlPointerMove}
+          onPointerUpCapture={onLineControlPointerEnd}
+          onPointerCancelCapture={onLineControlPointerEnd}
         >
-          <span
-            className="absolute top-1/2 block [height:0] [transform:translateY(-50%)]"
-            style={{
-              left: lineStart,
-              right: lineWidth - lineEnd,
-              borderTopWidth: data.lineWidth,
-              borderTopStyle: data.lineDashed ? "dashed" : "solid",
-              borderTopColor: lineStroke,
-            }}
-          />
-          {data.lineArrow !== "none" && (
-            <span
-              className="absolute [top:50%] [right:0] [height:0] [width:0] [transform:translateY(-50%)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
-              style={{ borderLeftColor: lineStroke }}
-            />
-          )}
-          {data.lineArrow === "double" && (
-            <span
-              className="absolute [top:50%] [left:0] [height:0] [width:0] [transform:translateY(-50%)_rotate(180deg)] [border-bottom:6px_solid_transparent] [border-left:12px_solid] [border-top:6px_solid_transparent]"
-              style={{ borderLeftColor: lineStroke }}
-            />
-          )}
+          {(() => {
+            const curve = lineCurve(data, lineWidth, lineHeight);
+            const markerId = `line-arrow-${id}`;
+            return (
+              <svg
+                className="pointer-events-auto absolute inset-0 h-full w-full overflow-visible"
+                viewBox={`0 0 ${curve.width} ${curve.height}`}
+              >
+                <defs>
+                  <marker
+                    id={markerId}
+                    markerWidth="10"
+                    markerHeight="10"
+                    refX="8"
+                    refY="5"
+                    orient="auto"
+                    markerUnits="strokeWidth"
+                  >
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill={lineStroke} />
+                  </marker>
+                  <marker
+                    id={`${markerId}-start`}
+                    markerWidth="10"
+                    markerHeight="10"
+                    refX="2"
+                    refY="5"
+                    orient="auto-start-reverse"
+                    markerUnits="strokeWidth"
+                  >
+                    <path d="M 0 0 L 10 5 L 0 10 z" fill={lineStroke} />
+                  </marker>
+                </defs>
+                <path
+                  d={`M ${curve.start.x} ${curve.start.y} Q ${curve.control.x} ${curve.control.y} ${curve.end.x} ${curve.end.y}`}
+                  fill="none"
+                  stroke={lineStroke}
+                  strokeWidth={data.lineWidth ?? 1.5}
+                  strokeDasharray={data.lineDashed ? `${data.lineDash ?? 6} ${data.lineGap ?? 5}` : undefined}
+                  strokeLinecap="round"
+                  markerEnd={data.lineArrow !== "none" ? `url(#${markerId})` : undefined}
+                  markerStart={data.lineArrow === "double" ? `url(#${markerId}-start)` : undefined}
+                  pointerEvents="none"
+                />
+                <path
+                  d={`M ${curve.start.x} ${curve.start.y} Q ${curve.control.x} ${curve.control.y} ${curve.end.x} ${curve.end.y}`}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={Math.max(12, Number(data.lineWidth ?? 1.5) + 8)}
+                  strokeLinecap="round"
+                  pointerEvents="stroke"
+                />
+              </svg>
+            );
+          })()}
           <Handle type="target" position={Position.Left} id="start" />
           <Handle type="source" position={Position.Right} id="end" />
-          {selected &&
-            (["start", "midpoint", "end"] as const).map((control) => (
-              <button
-                key={control}
-                type="button"
-                className={`[.line-face_&]:[pointer-events:auto] [.line-face_&]:absolute [.line-face_&]:top-[50%] [.line-face_&]:z-[4] [.line-face_&]:h-4.5 [.line-face_&]:w-4.5 [.line-face_&]:[transform:translate(-50%,_-50%)] [.line-face_&]:cursor-grab [.line-face_&]:touch-none [.line-face_&]:rounded-full [.line-face_&]:bg-white [.line-face_&]:p-0 [.line-face_&]:shadow-[0_1px_3px_rgba(27,_89,_103,_0.2)] [.line-face_&]:[border:2px_solid_var(--color-ui-teal-730)] dark:[.line-face_&]:border-ui-teal-640 dark:[.line-face_&]:bg-ui-slate-310 [.line-face_&:active]:cursor-grabbing line-point-control-${control} nodrag nopan`}
-                aria-label={`Move line ${control} point`}
-                onPointerDown={(event) => onLineControlPointerDown(event, control)}
-                onPointerMove={onLineControlPointerMove}
-                onPointerUp={onLineControlPointerEnd}
-                onPointerCancel={onLineControlPointerEnd}
-                onClick={(event) => event.stopPropagation()}
-              />
-            ))}
         </div>
       )}
       {data.kind === "line" && data.label && lineLabelAppearance && (
         <div
           className="node-copy max-w-[90%] [box-shadow:0_1px_3px_rgb(34_76_87_/_8%)] [.diagram-node_&]:w-full [.diagram-node_&]:[overflow-wrap:anywhere] [.diagram-node_&]:outline-none [.diagram-node.diamond_&]:relative [.diagram-node.diamond_&]:z-[1] [.diagram-node.line_&]:relative [.diagram-node.line_&]:z-[1] [.diagram-node.line_&]:box-border [.diagram-node.line_&]:w-[max-content] [.image-node_&]:overflow-auto [.presentation-flow_&]:pointer-events-none"
-          style={labelSurfaceStyle(lineLabelAppearance)}
+          style={
+            data.kind === "line"
+              ? {
+                  ...labelSurfaceStyle(lineLabelAppearance),
+                  position: "absolute",
+                  left: lineLabelPoint(data, lineWidth, lineHeight).x,
+                  top: lineLabelPoint(data, lineWidth, lineHeight).y,
+                  transform: "translate(-50%, -50%)",
+                }
+              : labelSurfaceStyle(lineLabelAppearance)
+          }
         >
           <LabelShapeArtwork {...lineLabelAppearance} />
           <NodeLabelEditor
@@ -601,6 +675,30 @@ export const ShapeNode = memo(function ShapeNode({
           />
         </div>
       )}
+      {data.kind === "line" &&
+        selected &&
+        (["start", "midpoint", "end"] as const).map((control) => (
+          <button
+            key={control}
+            type="button"
+            className="nodrag nopan pointer-events-auto absolute z-[20] h-4.5 w-4.5 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full border-2 border-ui-teal-730 bg-white p-0 shadow-[0_1px_3px_rgba(27,_89,_103,_0.2)] active:cursor-grabbing dark:border-ui-teal-640 dark:bg-ui-slate-310"
+            style={(() => {
+              const t = control === "start" ? 0 : control === "end" ? 1 : 0.5;
+              const point = linePositionPoint(data, lineWidth, lineHeight, t);
+              return { left: point.x, top: point.y };
+            })()}
+            aria-label={`Move line ${control} point`}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onPointerDown={(event) => onLineControlPointerDown(event, control)}
+            onPointerMove={onLineControlPointerMove}
+            onPointerUp={onLineControlPointerEnd}
+            onPointerCancel={onLineControlPointerEnd}
+            onClick={(event) => event.stopPropagation()}
+          />
+        ))}
       {data.kind === "diamond" && (
         <svg
           className="[pointer-events:none] absolute [inset:0] [z-index:0] [height:100%] [width:100%] overflow-visible"

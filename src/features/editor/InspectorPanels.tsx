@@ -1042,90 +1042,184 @@ export function IconStoreModal({
     document.body,
   );
 }
+const FREEHAND_COLOR_PRESETS = [
+  "#1F2528",
+  "#176B7D",
+  "#2563EB",
+  "#16A34A",
+  "#CA8A04",
+  "#EA580C",
+  "#DC2626",
+  "#7C3AED",
+] as const;
+
+const FREEHAND_STROKE_STYLES: ReadonlyArray<{ style: "solid" | "dashed" | "dotted"; label: string }> = [
+  { style: "solid", label: "Solid" },
+  { style: "dashed", label: "Dashed" },
+  { style: "dotted", label: "Dotted" },
+];
+
 export const AppearancePanel = memo(function AppearancePanel({
   data,
   update,
   arrange,
+  onPencilColorChange,
 }: {
   data: NodeData;
   update: NodeUpdate;
   arrange: () => void;
+  onPencilColorChange?: (color: string) => void;
 }) {
+  if (data.kind === "freehand") {
+    const applyFreehandColor = (color: string, opacity = 100) => {
+      update({ border: color, borderOpacity: opacity });
+      onPencilColorChange?.(color);
+    };
+    const strokeStyle = data.freehandStyle ?? "solid";
+    const activeColor = data.border.trim().toUpperCase();
+    return (
+      <InspectorContent storageKey="appearance:freehand">
+        <SectionLabel>Color</SectionLabel>
+        <Field label="Stroke color">
+          <ColorPicker
+            value={data.border}
+            {...(data.borderOpacity === undefined ? {} : { opacity: data.borderOpacity })}
+            onChange={(color, opacity) => applyFreehandColor(color, opacity)}
+          />
+        </Field>
+        <div className="grid grid-cols-4 gap-2" role="group" aria-label="Predefined stroke colors">
+          {FREEHAND_COLOR_PRESETS.map((preset) => {
+            const isSelected = activeColor === preset.toUpperCase();
+            return (
+              <button
+                key={preset}
+                type="button"
+                className={`h-7 w-full rounded-(--ui-radius) border transition-transform hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--control-border-hover) ${isSelected ? "border-(--text-primary) ring-2 ring-(--control-border-hover) ring-offset-1 ring-offset-(--surface-panel)" : "border-(--border-subtle)"}`}
+                style={{ backgroundColor: preset }}
+                title={preset}
+                aria-label={`Set stroke color to ${preset}`}
+                aria-pressed={isSelected}
+                onClick={() => applyFreehandColor(preset, 100)}
+              />
+            );
+          })}
+        </div>
+        <SectionLabel>Stroke style</SectionLabel>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Stroke style">
+          {FREEHAND_STROKE_STYLES.map(({ style: optionStyle, label }) => {
+            const active = strokeStyle === optionStyle;
+            return (
+              <button
+                key={optionStyle}
+                type="button"
+                className={`grid h-9 place-items-center rounded-(--ui-radius) border bg-(--surface-control) text-(--text-primary) transition-colors hover:border-(--button-hover-border) hover:bg-(--button-hover-background) hover:text-(--button-hover-color) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--control-border-hover) ${active ? "border-(--button-hover-border) bg-(--button-hover-background) text-(--button-hover-color)" : "border-transparent"}`}
+                title={label}
+                aria-label={label}
+                aria-pressed={active}
+                onClick={() => update({ freehandStyle: optionStyle })}
+              >
+                <span
+                  className={`block w-6 border-t-2 border-current ${optionStyle === "dashed" ? "border-dashed" : optionStyle === "dotted" ? "border-dotted" : "border-solid"}`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
+        </div>
+        <SectionLabel>Thickness</SectionLabel>
+        <Field label="Thickness">
+          <Slider
+            min="0.5"
+            max="12"
+            step="0.5"
+            value={data.borderWidth}
+            onChange={(event) => update({ borderWidth: +event.target.value })}
+          />
+          <b>{data.borderWidth}px</b>
+        </Field>
+      </InspectorContent>
+    );
+  }
   const hasFillGradient = data.kind !== "text" && gradientValues(data.fill) !== null;
 
   return (
     <InspectorContent storageKey={`appearance:${data.kind}`}>
       <SectionLabel>Colors</SectionLabel>
-      <div
-        className={`grid min-w-0 grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-ui-9${hasFillGradient ? " color-row-gradient" : " color-row-solid"}`}
-      >
-        {data.kind !== "text" && (
-          <Field label="Fill">
-            <ColorGradientPicker
-              value={data.fill}
-              {...(data.fillOpacity === undefined ? {} : { opacity: data.fillOpacity })}
-              onChange={(color, opacity) => update({ fill: color, fillOpacity: opacity })}
+      {data.kind === "line" ? (
+        <Field label="Line color">
+          <ColorPicker value={data.lineStroke ?? "#27576B"} onChange={(color) => update({ lineStroke: color })} />
+        </Field>
+      ) : (
+        <div
+          className={`grid min-w-0 grid-cols-[repeat(auto-fit,_minmax(min(100%,_98px),_1fr))]! items-start gap-ui-9${hasFillGradient ? " color-row-gradient" : " color-row-solid"}`}
+        >
+          {data.kind !== "text" && (
+            <Field label="Fill">
+              <ColorGradientPicker
+                value={data.fill}
+                {...(data.fillOpacity === undefined ? {} : { opacity: data.fillOpacity })}
+                onChange={(color, opacity) => update({ fill: color, fillOpacity: opacity })}
+              />
+            </Field>
+          )}
+          <Field label="Border">
+            <ColorPicker
+              value={data.border}
+              {...(data.borderOpacity === undefined ? {} : { opacity: data.borderOpacity })}
+              onChange={(color, opacity) => update({ border: color, borderOpacity: opacity })}
             />
           </Field>
-        )}
-        <Field label="Border">
-          <ColorPicker
-            value={data.border}
-            {...(data.borderOpacity === undefined ? {} : { opacity: data.borderOpacity })}
-            onChange={(color, opacity) => update({ border: color, borderOpacity: opacity })}
-          />
-        </Field>
-        <Field label="Text">
-          <ColorPicker
-            value={data.textColor}
-            {...(data.textOpacity === undefined ? {} : { opacity: data.textOpacity })}
-            onChange={(color, opacity) => update({ textColor: color, textOpacity: opacity })}
-          />
-        </Field>
-        {data.kind === "line" && (
-          <Field label="Line color">
-            <ColorPicker value={data.lineStroke ?? "#27576B"} onChange={(color) => update({ lineStroke: color })} />
+          <Field label="Text">
+            <ColorPicker
+              value={data.textColor}
+              {...(data.textOpacity === undefined ? {} : { opacity: data.textOpacity })}
+              onChange={(color, opacity) => update({ textColor: color, textOpacity: opacity })}
+            />
           </Field>
-        )}
-      </div>
-      <SectionLabel>Dimensions</SectionLabel>
-      <InspectorColumns>
-        <Field label="Width">
-          <Text
-            type="number"
-            value={data.width ?? 170}
-            onChange={(e) =>
-              update({
-                width: +e.target.value,
-                style: { width: +e.target.value },
-              })
-            }
+        </div>
+      )}
+      {data.kind !== "line" && <SectionLabel>Dimensions</SectionLabel>}
+      {data.kind !== "line" && (
+        <InspectorColumns>
+          <Field label="Width">
+            <Text
+              type="number"
+              value={data.width ?? 170}
+              onChange={(e) =>
+                update({
+                  width: +e.target.value,
+                  style: { width: +e.target.value },
+                })
+              }
+            />
+          </Field>
+          <Field label="Height">
+            <Text
+              type="number"
+              value={data.height ?? 76}
+              onChange={(e) =>
+                update({
+                  height: +e.target.value,
+                  style: { height: +e.target.value },
+                })
+              }
+            />
+          </Field>
+        </InspectorColumns>
+      )}
+      <SectionLabel>{data.kind === "line" ? "Thickness and Line Style" : "Border and stroke"}</SectionLabel>
+      {data.kind !== "line" && (
+        <Field label="Border width">
+          <Slider
+            min="0"
+            max="5"
+            step=".5"
+            value={data.borderWidth}
+            onChange={(e) => update({ borderWidth: +e.target.value })}
           />
+          <b>{data.borderWidth}px</b>
         </Field>
-        <Field label="Height">
-          <Text
-            type="number"
-            value={data.height ?? 76}
-            onChange={(e) =>
-              update({
-                height: +e.target.value,
-                style: { height: +e.target.value },
-              })
-            }
-          />
-        </Field>
-      </InspectorColumns>
-      <SectionLabel>Border and stroke</SectionLabel>
-      <Field label="Border width">
-        <Slider
-          min="0"
-          max="5"
-          step=".5"
-          value={data.borderWidth}
-          onChange={(e) => update({ borderWidth: +e.target.value })}
-        />
-        <b>{data.borderWidth}px</b>
-      </Field>
+      )}
       {data.kind === "line" && (
         <Field label="Line thickness">
           <Slider
@@ -1140,76 +1234,98 @@ export const AppearancePanel = memo(function AppearancePanel({
       )}
       {data.kind === "line" && (
         <Field label="Line stroke">
-          <Select
-            value={data.lineDashed ? "dashed" : "solid"}
-            onChange={(event) => update({ lineDashed: event.target.value === "dashed" })}
-          >
-            <option value="solid">Solid</option>
-            <option value="dashed">Dashed</option>
-          </Select>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Line stroke">
+            {(
+              [
+                { value: false, label: "Solid", className: "border-solid" },
+                { value: true, label: "Dashed", className: "border-dashed" },
+              ] as const
+            ).map((option) => {
+              const active = (data.lineDashed ?? false) === option.value;
+              return (
+                <button
+                  key={option.label}
+                  type="button"
+                  className={`grid h-9 place-items-center rounded-(--ui-radius) border bg-(--surface-control) text-(--text-primary) transition-colors hover:border-(--button-hover-border) hover:bg-(--button-hover-background) hover:text-(--button-hover-color) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--control-border-hover) ${active ? "border-(--button-hover-border) bg-(--button-hover-background) text-(--button-hover-color)" : "border-transparent"}`}
+                  title={option.label}
+                  aria-label={option.label}
+                  aria-pressed={active}
+                  onClick={() => update({ lineDashed: option.value })}
+                >
+                  <span className={`block w-6 border-t-2 border-current ${option.className}`} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          {data.lineDashed && (
+            <InspectorColumns>
+              <Field label="Dash length">
+                <Text
+                  type="number"
+                  min="1"
+                  value={data.lineDash ?? 6}
+                  onChange={(event) => update({ lineDash: Math.max(1, +event.target.value) })}
+                />
+              </Field>
+              <Field label="Gap">
+                <Text
+                  type="number"
+                  min="1"
+                  value={data.lineGap ?? 5}
+                  onChange={(event) => update({ lineGap: Math.max(1, +event.target.value) })}
+                />
+              </Field>
+            </InspectorColumns>
+          )}
         </Field>
       )}
-      {data.kind === "line" && data.lineDashed && (
+      {data.kind !== "line" && (
         <InspectorColumns>
-          <Field label="Dash length">
-            <Text
-              type="number"
-              min="1"
-              value={data.lineDash ?? 6}
-              onChange={(event) => update({ lineDash: Math.max(1, +event.target.value) })}
-            />
+          <Field label="Border style">
+            <Select
+              value={data.borderStyle}
+              onChange={(e) =>
+                update({ borderStyle: Schema.decodeUnknownSync(Schema.Literals(["solid", "dashed"]))(e.target.value) })
+              }
+            >
+              <option>solid</option>
+              <option>dashed</option>
+            </Select>
           </Field>
-          <Field label="Gap">
-            <Text
-              type="number"
-              min="1"
-              value={data.lineGap ?? 5}
-              onChange={(event) => update({ lineGap: Math.max(1, +event.target.value) })}
-            />
-          </Field>
+          {data.kind === "container" && data.borderStyle === "dashed" && (
+            <>
+              <Field label="Dash length">
+                <Text
+                  type="number"
+                  min="1"
+                  value={data.dashLength ?? 8}
+                  onChange={(e) => update({ dashLength: Math.max(1, +e.target.value) })}
+                />
+              </Field>
+              <Field label="Dash gap">
+                <Text
+                  type="number"
+                  min="1"
+                  value={data.dashGap ?? 5}
+                  onChange={(e) => update({ dashGap: Math.max(1, +e.target.value) })}
+                />
+              </Field>
+            </>
+          )}
         </InspectorColumns>
       )}
-      <InspectorColumns>
-        <Field label="Border style">
-          <Select
-            value={data.borderStyle}
-            onChange={(e) =>
-              update({ borderStyle: Schema.decodeUnknownSync(Schema.Literals(["solid", "dashed"]))(e.target.value) })
-            }
-          >
-            <option>solid</option>
-            <option>dashed</option>
-          </Select>
-        </Field>
-        {data.kind === "container" && data.borderStyle === "dashed" && (
-          <>
-            <Field label="Dash length">
-              <Text
-                type="number"
-                min="1"
-                value={data.dashLength ?? 8}
-                onChange={(e) => update({ dashLength: Math.max(1, +e.target.value) })}
-              />
-            </Field>
-            <Field label="Dash gap">
-              <Text
-                type="number"
-                min="1"
-                value={data.dashGap ?? 5}
-                onChange={(e) => update({ dashGap: Math.max(1, +e.target.value) })}
-              />
-            </Field>
-          </>
-        )}
-      </InspectorColumns>
-      <SectionLabel>Padding and radius</SectionLabel>
-      <Field label="Radius">
-        <Text type="number" value={data.radius} onChange={(e) => update({ radius: +e.target.value })} />
-      </Field>
-      <Field label="Inner padding">
-        <Slider min="0" max="32" value={data.padding} onChange={(e) => update({ padding: +e.target.value })} />
-        <b>{data.padding}px</b>
-      </Field>
+      {data.kind !== "line" && (
+        <>
+          <SectionLabel>Padding and radius</SectionLabel>
+          <Field label="Radius">
+            <Text type="number" value={data.radius} onChange={(e) => update({ radius: +e.target.value })} />
+          </Field>
+          <Field label="Inner padding">
+            <Slider min="0" max="32" value={data.padding} onChange={(e) => update({ padding: +e.target.value })} />
+            <b>{data.padding}px</b>
+          </Field>
+        </>
+      )}
       {data.kind !== "line" && data.kind !== "text" && (
         <>
           <SectionLabel>Connections</SectionLabel>
@@ -1273,56 +1389,6 @@ export const AppearancePanel = memo(function AppearancePanel({
           </label>
         </>
       )}
-      {data.kind === "line" && (
-        <>
-          <SectionLabel>Routing</SectionLabel>
-          <Field label="Arrowhead">
-            <Select
-              value={data.lineArrow ?? "single"}
-              onChange={(event) => {
-                const lineArrow = event.target.value;
-                if (isOption(lineArrow, "none", "single", "double")) {
-                  update({ lineArrow });
-                }
-              }}
-            >
-              <option value="none">Plain</option>
-              <option value="single">Single</option>
-              <option value="double">Double</option>
-            </Select>
-          </Field>
-          <Field label="Label direction">
-            <Select
-              value={data.lineLabelDirection ?? "horizontal"}
-              onChange={(event) => {
-                const lineLabelDirection = event.target.value;
-                if (isOption(lineLabelDirection, "horizontal", "along", "vertical")) {
-                  update({ lineLabelDirection });
-                }
-              }}
-            >
-              <option value="horizontal">Horizontal</option>
-              <option value="along">Along line</option>
-              <option value="vertical">Vertical</option>
-            </Select>
-          </Field>
-          <Field label="Route">
-            <Select
-              value={data.lineRoute ?? "straight"}
-              onChange={(event) => {
-                const lineRoute = event.target.value;
-                if (isOption(lineRoute, "straight", "orthogonal", "free")) {
-                  update({ lineRoute });
-                }
-              }}
-            >
-              <option value="straight">Straight</option>
-              <option value="orthogonal">Elbow</option>
-              <option value="free">Free</option>
-            </Select>
-          </Field>
-        </>
-      )}
     </InspectorContent>
   );
 });
@@ -1352,16 +1418,21 @@ export const ConnectorPanel = memo(function ConnectorPanel({
 
   return (
     <InspectorContent storageKey="edge-label">
-      <SectionLabel>Content format</SectionLabel>
-      <Segmented label="Connector label format">
-        <button type="button" className={!data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: false })}>
-          Plain text
-        </button>
-        <button type="button" className={data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: true })}>
-          HTML source
-        </button>
-      </Segmented>
       <SectionLabel>Content</SectionLabel>
+      <Field label="Content format">
+        <Segmented label="Connector label format">
+          <button
+            type="button"
+            className={!data.labelHtml ? "active" : ""}
+            onClick={() => update({ labelHtml: false })}
+          >
+            Plain text
+          </button>
+          <button type="button" className={data.labelHtml ? "active" : ""} onClick={() => update({ labelHtml: true })}>
+            HTML source
+          </button>
+        </Segmented>
+      </Field>
       <Field label="Label">
         <Textarea
           value={data.label ?? ""}
@@ -1428,13 +1499,23 @@ export const ConnectorPanel = memo(function ConnectorPanel({
       <SectionLabel>Alignment</SectionLabel>
       <Field label="Horizontal alignment">
         <Segmented label="Connector label alignment">
-          {(["left", "center", "right"] as const).map((labelAlign) => (
+          {(["start", "center", "end"] as const).map((labelAlign) => (
             <button
               key={labelAlign}
               type="button"
-              className={(data.labelAlign ?? "center") === labelAlign ? "active" : ""}
-              aria-pressed={(data.labelAlign ?? "center") === labelAlign}
-              onClick={() => update({ labelAlign })}
+              className={
+                (labelAlign === "start" && (data.labelPosition ?? 0.5) <= 0.25) ||
+                (labelAlign === "center" && (data.labelPosition ?? 0.5) > 0.25 && (data.labelPosition ?? 0.5) < 0.75) ||
+                (labelAlign === "end" && (data.labelPosition ?? 0.5) >= 0.75)
+                  ? "active"
+                  : ""
+              }
+              aria-pressed={
+                (labelAlign === "start" && (data.labelPosition ?? 0.5) <= 0.25) ||
+                (labelAlign === "center" && (data.labelPosition ?? 0.5) > 0.25 && (data.labelPosition ?? 0.5) < 0.75) ||
+                (labelAlign === "end" && (data.labelPosition ?? 0.5) >= 0.75)
+              }
+              onClick={() => update({ labelPosition: labelAlign === "start" ? 0.1 : labelAlign === "end" ? 0.9 : 0.5 })}
             >
               {labelAlign.charAt(0).toUpperCase() + labelAlign.slice(1)}
             </button>
