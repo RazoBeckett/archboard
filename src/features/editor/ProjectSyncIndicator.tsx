@@ -38,6 +38,18 @@ const syncStates: Record<
     detail: "A temporary error interrupted sync. Retrying with backoff.",
     spinning: true,
   },
+  paused: {
+    Icon: CloudOff,
+    label: "Sync paused",
+    color: "var(--text-secondary)",
+    detail: "Changes are saved locally. Sync will try again on the next edit or reconnect.",
+  },
+  unsaved: {
+    Icon: AlertTriangle,
+    label: "Changes unsaved",
+    color: "var(--button-danger-color)",
+    detail: "Could not save this edit on this device. Keep this tab open and check browser storage.",
+  },
   conflict: {
     Icon: AlertTriangle,
     label: "Sync conflict",

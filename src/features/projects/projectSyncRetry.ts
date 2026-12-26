@@ -2,7 +2,15 @@ import { Cause, Schedule } from "effect";
 
 import { ProjectRequestError } from "./projectRequest";
 
-export type ProjectSyncStatus = "idle" | "saving" | "saved" | "offline" | "retrying" | "conflict";
+export type ProjectSyncStatus =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "offline"
+  | "retrying"
+  | "conflict"
+  | "paused"
+  | "unsaved";
 export const projectSyncRetrySchedule = Schedule.exponential(500).pipe(Schedule.jittered);
 export const PROJECT_SYNC_RETRIES = 4;
 

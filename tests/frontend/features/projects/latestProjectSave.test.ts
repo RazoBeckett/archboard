@@ -169,6 +169,50 @@ describe("latest project save", () => {
     }
   });
 
+  it.each([false, true])("stops indicating retries when exhausted (keepalive %s)", async (keepalive) => {
+    vi.useFakeTimers();
+    const statuses: Array<ProjectSyncStatus> = [];
+    const save = vi.fn().mockRejectedValue(new ProjectRequestError({ message: "busy", status: 503 }));
+    const session = createLatestProjectSave(save, vi.fn(), { onStatusChange: (next) => statuses.push(next) });
+    try {
+      if (keepalive) {
+        session.flushKeepalive(1);
+      } else {
+        session.submit(1);
+      }
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(statuses.at(-1)).toBe("paused");
+      save.mockResolvedValue(undefined);
+      session.retryNow();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(statuses.at(-1)).toBe("saved");
+    } finally {
+      await session.close();
+    }
+  });
+  it("invalidates a retry when a newer edit cannot be stored", async () => {
+    vi.useFakeTimers();
+    const statuses: Array<ProjectSyncStatus> = [];
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new ProjectRequestError({ message: "busy", status: 503 }))
+      .mockResolvedValue(undefined);
+    const session = createLatestProjectSave(save, vi.fn(), { onStatusChange: (next) => statuses.push(next) });
+    try {
+      session.submit(1);
+      await vi.advanceTimersByTimeAsync(1);
+      session.storageFailed();
+      session.retryNow();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(statuses.at(-1)).toBe("unsaved");
+      session.submit(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(statuses.at(-1)).toBe("saved");
+    } finally {
+      await session.close();
+    }
+  });
   it("bounds exponential retries and increases each jittered delay", async () => {
     vi.useFakeTimers();
     const attempts: Array<number> = [];

@@ -72,7 +72,7 @@ export function createLatestProjectSave<T>(
           }
           reportStatus(
             isRetryableProjectError(error) && projectFailureStatus(error) !== "offline"
-              ? "retrying"
+              ? "paused"
               : projectFailureStatus(error),
           );
           onError(error);
@@ -118,8 +118,20 @@ export function createLatestProjectSave<T>(
         setStatus("saving");
       }
     },
+    storageFailed() {
+      if (closed) {
+        return;
+      }
+      revision += 1;
+      latest = undefined;
+      dirty = true;
+      if (active) {
+        Effect.runFork(Fiber.interrupt(active));
+      }
+      setStatus("unsaved");
+    },
     retryNow() {
-      if (latest !== undefined && (status === "offline" || status === "retrying")) {
+      if (latest !== undefined && (status === "offline" || status === "retrying" || status === "paused")) {
         submit(latest);
       }
     },

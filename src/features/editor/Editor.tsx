@@ -115,7 +115,7 @@ import {
   getProjectShares,
   saveProjectShare,
   shareFormatSchema,
-  setLiveShareSettings,
+  confirmLiveShareSettings,
 } from "../projects/project-api";
 import type {
   AssistantRenderOptions,
@@ -1200,7 +1200,14 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  const syncStatus = useProjectPersistence({ projectId: project.id, nodes, edges, setDiagram, syncProjectToRemote });
+  const syncStatus = useProjectPersistence({
+    projectId: project.id,
+    nodes,
+    edges,
+    referenceImage,
+    setDiagram,
+    syncProjectToRemote,
+  });
   const deleteDiagramObjects = useCallback(
     (nodeIds: Array<string>, edgeIds: Array<string>) => {
       if (!nodeIds.length && !edgeIds.length) {
@@ -2449,22 +2456,17 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     if (isTrial || liveShareBusy || liveShareLoading) {
       return;
     }
-    setLiveShareEnabled(enabled);
-    setLiveShareTools(tools);
     setLiveShareBusy(true);
     setLiveShareError("");
     const update = Effect.gen(function* () {
-      const settings = yield* setLiveShareSettings(getAccessToken, project.id, enabled, tools);
+      const { settings, warning } = yield* confirmLiveShareSettings(getAccessToken, project.id, enabled, tools);
+      setLiveShareError(warning);
+      setLiveShareEnabled(settings.enabled);
+      setLiveShareTools(settings.tools);
       setLiveSharePath(settings.sharePath);
     }).pipe(
-      Effect.catch((error) =>
-        Effect.gen(function* () {
-          setLiveShareError(error.message);
-          const settings = yield* getLiveShareSettings(getAccessToken, project.id);
-          setLiveShareEnabled(settings.enabled);
-          setLiveShareTools(settings.tools);
-          setLiveSharePath(settings.sharePath);
-        }).pipe(Effect.ignore),
+      Effect.catch(() =>
+        Effect.sync(() => setLiveShareError("Could not verify public access. Showing the last known settings.")),
       ),
     );
     Effect.runFork(update.pipe(Effect.ensuring(Effect.sync(() => setLiveShareBusy(false)))));

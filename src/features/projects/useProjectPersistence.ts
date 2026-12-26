@@ -8,28 +8,27 @@ import { logger } from "@/lib/logger";
 import { createLatestProjectSave } from "./latestProjectSave";
 import type { ProjectSave } from "./latestProjectSave";
 import { createProjectSaveSchedule } from "./projectSaveSchedule";
-import { readActiveProject, saveActiveDiagram } from "./projectStorage";
+import { saveActiveDiagram } from "./projectStorage";
 import { observeProjectSyncLifecycle } from "./projectSyncLifecycle";
 import type { ProjectSyncStatus } from "./projectSyncRetry";
 
 type PersistenceOptions = {
   projectId: string;
+  referenceImage: Project["referenceImage"];
   nodes: Array<Node<NodeData>>;
   edges: Array<Edge<EdgeData>>;
   setDiagram: (nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) => void;
   syncProjectToRemote: ProjectSave<Project>;
 };
 
-type DiagramEdit = Pick<PersistenceOptions, "projectId" | "nodes" | "edges">;
+type DiagramEdit = Pick<PersistenceOptions, "projectId" | "nodes" | "edges" | "referenceImage">;
 
 function persistDiagram(edit: DiagramEdit) {
-  saveActiveDiagram(edit.projectId, edit.nodes, edit.edges);
-  const active = readActiveProject();
-  return active?.project.id === edit.projectId ? active.project : undefined;
+  return saveActiveDiagram(edit.projectId, edit.nodes, edit.edges, edit.referenceImage);
 }
 
 export function useProjectPersistence(options: PersistenceOptions) {
-  const { projectId, nodes, edges, setDiagram, syncProjectToRemote } = options;
+  const { projectId, nodes, edges, referenceImage, setDiagram, syncProjectToRemote } = options;
   const [status, setStatus] = useState<ProjectSyncStatus>("idle");
   const latest = useRef(options);
   useLatestValue(latest, options);
@@ -48,6 +47,7 @@ export function useProjectPersistence(options: PersistenceOptions) {
     const schedule = createProjectSaveSchedule<DiagramEdit>((edit, keepalive) => {
       const project = cached?.edit === edit ? cached.project : persistDiagram(edit);
       if (!project) {
+        session.storageFailed();
         return;
       }
       cached = { edit, project };
@@ -84,7 +84,7 @@ export function useProjectPersistence(options: PersistenceOptions) {
   useEffect(() => {
     setDiagram(nodes, edges);
     worker.current?.markDirty();
-    scheduler.current?.submit({ projectId, nodes, edges });
-  }, [nodes, edges, projectId, setDiagram, syncProjectToRemote]);
+    scheduler.current?.submit({ projectId, nodes, edges, referenceImage });
+  }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote]);
   return status;
 }

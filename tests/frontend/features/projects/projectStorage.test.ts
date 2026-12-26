@@ -6,6 +6,15 @@ import { huffmanCompress } from "../../../../src/features/diagram/huffman";
 import type { Project } from "../../../../src/features/diagram/types";
 import {
   activeProjectKey,
+  findProjectIdByRouteHash,
+  projectRouteHash,
+  openProject,
+  useDiagram,
+  writeActiveProject,
+  saveActiveDiagram,
+  storeProjectRecords,
+  duplicateProjectRecord,
+  readProject,
   projectsKey,
   readActiveProject,
   readProjectSummaries,
@@ -106,5 +115,67 @@ describe("stored input compatibility", () => {
     expect(assistantContentParts([null, 1, [], part])).toEqual([[], part]);
     expect(assistantContentParts(part)).toEqual([part]);
     expect(assistantContentParts("text")).toEqual([]);
+  });
+});
+
+describe("Project transitions", () => {
+  const project: Project = { id: "a", name: "A", nodes: [], edges: [], createdAt: 1, updatedAt: 1 };
+  const image = { src: "data:image/png;base64,AA", opacity: 1, position: { x: 1, y: 2 } };
+  it("resolves the same deep link when the scoped Project list arrives", () => {
+    const hash = projectRouteHash(project.id);
+    expect(findProjectIdByRouteHash(hash, [])).toBeNull();
+    expect(findProjectIdByRouteHash(hash, [compressProject(project)])).toBe(project.id);
+    expect(findProjectIdByRouteHash(hash, [], project.id)).toBe(project.id);
+    expect(findProjectIdByRouteHash(hash, [], "another")).toBeNull();
+  });
+  it("isolates undo, redo and editing state on opening another Project", () => {
+    storeProjectRecords([project, { ...project, id: "b" }]);
+    openProject("a");
+    const store = useDiagram.getState();
+    store.snapshot();
+    store.snapshot();
+    store.undo();
+    store.setEditingNodeId("old");
+    store.setReferenceImage(image);
+    expect(openProject("b")?.id).toBe("b");
+    expect(store.undo()).toBeNull();
+    expect(store.redo()).toBeNull();
+    expect(useDiagram.getState()).toMatchObject({ editingNodeId: null, referenceImage: null });
+  });
+  it("keeps nested nodes attached in a duplicate", () => {
+    const [parent, child] = initialNodes;
+    if (!parent || !child) {
+      throw new Error("Missing sample nodes");
+    }
+    writeActiveProject({
+      ...project,
+      nodes: [
+        {
+          ...parent,
+          position: { x: 500, y: 500 },
+          data: { ...parent.data, kind: "container" },
+          style: { width: 600, height: 600 },
+        },
+        { ...child, position: { x: 10, y: 10 }, parentId: parent.id },
+      ],
+    });
+    const copy = readProject(duplicateProjectRecord("a") ?? "");
+    expect(copy?.nodes[1]?.parentId).toBe(copy?.nodes[0]?.id);
+  });
+  it("round trips a changed reference image through active and compressed storage", () => {
+    writeActiveProject(project);
+    saveActiveDiagram("a", [], [], image);
+    const active = readActiveProject()?.project ?? project;
+    expect(decompressProject(compressProject(active))?.referenceImage).toEqual(image);
+    saveActiveDiagram("a", [], [], null);
+    expect(readActiveProject()?.project.referenceImage).toBeNull();
+  });
+  it("rejects a failed write instead of publishing the old active snapshot", () => {
+    writeActiveProject(project);
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    expect(saveActiveDiagram("a", initialNodes, [], null)).toBeNull();
+    expect(readActiveProject()?.project.nodes).toEqual([]);
   });
 });
