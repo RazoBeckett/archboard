@@ -119,6 +119,22 @@ export const setLiveShareSettings = (
     body: JSON.stringify({ projectId, enabled, tools }),
   });
 
+export function confirmLiveShareSettings(
+  getAccessToken: () => Promise<string | null>,
+  projectId: string,
+  enabled: boolean,
+  tools: boolean,
+) {
+  return Effect.gen(function* () {
+    const update = yield* Effect.result(setLiveShareSettings(getAccessToken, projectId, enabled, tools));
+    if (update._tag === "Success") {
+      return { settings: update.success, warning: "" };
+    }
+    const settings = yield* getLiveShareSettings(getAccessToken, projectId);
+    return { settings, warning: update.failure.message };
+  }).pipe(Effect.withSpan("project.confirmLiveShareSettings"));
+}
+
 const livePresentationSchema = Schema.Struct({
   ok: Schema.Literal(true),
   name: Schema.String,

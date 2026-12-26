@@ -7,6 +7,7 @@ import type { RemoteProject } from "../../lib/projectContract";
 import { isRecord } from "../../lib/validation";
 import type { ChatPart } from "../assistant/AssistantChat";
 import { deflateCompress, deflateDecompress } from "../diagram/compression";
+import { diagramReferenceSchema } from "../diagram/diagram";
 import type { DiagramState } from "../diagram/editorModel";
 import {
   initialEdges,
@@ -236,7 +237,13 @@ export function compressProject(project: Project): ProjectSummary {
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
     nodeCount: project.nodes.length,
-    compression: deflateCompress(JSON.stringify({ nodes: project.nodes, edges: project.edges })),
+    compression: deflateCompress(
+      JSON.stringify({
+        nodes: project.nodes,
+        edges: project.edges,
+        referenceImage: project.referenceImage ?? undefined,
+      }),
+    ),
   };
   if (project.presentation !== undefined) {
     result.presentation = project.presentation;
@@ -371,6 +378,9 @@ export function decompressProject(summary: ProjectSummary): Project | null {
       nodes: normalizeLoadedNodes(normalizeDiagramNodes(diagram.nodes)),
       edges: normalizeDiagramEdges(diagram.edges),
     };
+    if (Schema.is(diagramReferenceSchema)(diagram.referenceImage)) {
+      result.referenceImage = diagram.referenceImage;
+    }
     if (summary.presentation !== undefined) {
       result.presentation = summary.presentation;
     }
@@ -397,7 +407,18 @@ export function openProject(id: string): Project | null {
     return null;
   }
   const project = readProject(id);
-  return project && writeActiveProject(project) ? project : null;
+  if (!project || !writeActiveProject(project)) {
+    return null;
+  }
+  useDiagram.setState({
+    nodes: project.nodes,
+    edges: project.edges,
+    referenceImage: project.referenceImage ?? null,
+    editingNodeId: null,
+    past: [],
+    future: [],
+  });
+  return project;
 }
 export function closeActiveProject() {
   const active = readActiveProject();
@@ -427,17 +448,24 @@ export function closeActiveProject() {
   clearActiveProject();
   return true;
 }
-export function saveActiveDiagram(id: string, nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) {
+export function saveActiveDiagram(
+  id: string,
+  nodes: Array<Node<NodeData>>,
+  edges: Array<Edge<EdgeData>>,
+  referenceImage: Project["referenceImage"],
+) {
   const active = readActiveProject();
   if (!active || active.project.id !== id) {
-    return;
+    return null;
   }
-  writeActiveProject({
+  const project = {
     ...active.project,
     nodes: nodes.map(normalizeNodeDimensions),
     edges,
+    referenceImage: referenceImage ?? null,
     updatedAt: Date.now(),
-  });
+  };
+  return writeActiveProject(project) ? project : null;
 }
 export function storeProjectRecords(projects: Array<Project>) {
   if (!projects.length) {
@@ -507,7 +535,13 @@ export function duplicateProjectRecord(id: string) {
     name: limitProjectName(`${source.name} copy`),
     createdAt: now,
     updatedAt: now,
-    nodes: source.nodes.map((node) => ({ ...node, id: `${node.id}-${now}`, selected: false })),
+    nodes: source.nodes.map((node) => {
+      const duplicate = { ...node, id: `${node.id}-${now}`, selected: false };
+      if (node.parentId) {
+        duplicate.parentId = `${node.parentId}-${now}`;
+      }
+      return duplicate;
+    }),
     edges: source.edges.map((edge) => ({
       ...edge,
       id: `${edge.id}-${now}`,
@@ -625,8 +659,15 @@ export function projectRouteHash(projectId: string) {
   const suffix = clean.slice(-3);
   return `${prefix}-${md5(clean)}-${suffix}`;
 }
-export function findProjectIdByRouteHash(routeHash: string) {
-  return readProjectSummaries(false).find((summary) => projectRouteHash(summary.id) === routeHash)?.id ?? null;
+export function findProjectIdByRouteHash(
+  routeHash: string,
+  projects: ReadonlyArray<ProjectSummary>,
+  loadedId?: string,
+) {
+  if (loadedId && projectRouteHash(loadedId) === routeHash) {
+    return loadedId;
+  }
+  return projects.find((summary) => projectRouteHash(summary.id) === routeHash)?.id ?? null;
 }
 export function navigate(path: string) {
   window.history.pushState({}, "", path);

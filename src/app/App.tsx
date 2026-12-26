@@ -106,6 +106,7 @@ function App() {
   });
   const [projectListStatus, setProjectListStatus] = useState<"loading" | "ready">("loading");
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
+  const [failedProjectId, setFailedProjectId] = useState<string | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = isDev ? md5("dev@localhost") : normalizedEmail ? md5(normalizedEmail) : "";
   const startAuth = useCallback(() => {
@@ -346,8 +347,8 @@ function App() {
   const hashedProjectRoute = path.match(/^\/([a-f0-9]{32})\/projects\/([^/]+)\/?$/);
   const routeProjectHash = hashedProjectRoute?.[2];
   const resolvedRouteProjectId = useMemo(
-    () => (routeProjectHash ? findProjectIdByRouteHash(routeProjectHash) : null),
-    [routeProjectHash],
+    () => (routeProjectHash ? findProjectIdByRouteHash(routeProjectHash, projects, loadedProject?.id) : null),
+    [routeProjectHash, projects, loadedProject?.id],
   );
   const projectId = hashedProjectRoute
     ? profileHash && hashedProjectRoute[1] === profileHash && routeProjectHash
@@ -413,9 +414,11 @@ function App() {
       document.title = `Archboard | ${projectName}`;
     }
   }, [isAuth, isHome, isProfilePage, isRoot, isSkillPage, loadedProject?.name, path, profileId, projectId, projects]);
+  const waitingForProject = projectListStatus === "loading" && !projects.some((item) => item.id === projectId);
   /* oxlint-disable react/set-state-in-effect -- Opening and closing a project writes active-project storage and then displays that stored snapshot. */
   useEffect(() => {
     if (isHome) {
+      setFailedProjectId(null);
       closeActiveProject();
       setLoadedProject(null);
       setProjects(readProjectSummaries(false));
@@ -425,33 +428,21 @@ function App() {
       setLoadedProject(null);
       return;
     }
+    if (loadedProject?.id === projectId) {
+      return;
+    }
     const project = openProject(projectId);
     if (!project) {
-      if (!isDev) {
+      setFailedProjectId(projectId);
+      setLoadedProject(null);
+      if (!waitingForProject && !isDev && !isLoading && user) {
         navigate(profileHash ? `/${profileHash}` : "/");
-      }
-      if (isDev) {
-        Effect.runFork(
-          Effect.gen(function* () {
-            const remote = yield* listRemoteProjects(getAccessToken);
-            const summary = remote.projects.find((item) => item.id === projectId);
-            if (!summary) {
-              return;
-            }
-            const summaries = remote.projects.map(remoteProjectSummary);
-            writeProjectSummaries(summaries);
-            setProjects(summaries);
-            const loaded = openProject(projectId);
-            if (loaded) {
-              setLoadedProject(loaded);
-            }
-          }).pipe(Effect.ignore),
-        );
       }
       return;
     }
+    setFailedProjectId(null);
     setLoadedProject(project);
-  }, [isHome, projectId, profileHash, isDev, getAccessToken]);
+  }, [isHome, projectId, profileHash, isDev, waitingForProject, loadedProject?.id, isLoading, user]);
   /* oxlint-enable react/set-state-in-effect */
   if (livePresentationId) {
     return (
@@ -630,10 +621,13 @@ function App() {
   // Remote sync runs in the background. Cached projects render immediately,
   // so a slow or unavailable SQLite API cannot block an authenticated user.
   if (!loadedProject || loadedProject.id !== projectId) {
-    if (isDev && projectId) {
+    if (hashedProjectRoute || (projectId && (isDev || user))) {
+      if (projectListStatus === "ready" && (!projectId || failedProjectId === projectId)) {
+        return <ScreenStatus>Project not found.</ScreenStatus>;
+      }
       return (
         <ScreenMessage>
-          <span>Loading local project…</span>
+          <span>Loading project…</span>
         </ScreenMessage>
       );
     }
