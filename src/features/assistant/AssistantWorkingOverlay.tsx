@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 export type AssistantWorkingOverlayProps = {
   targetNodeIds?: ReadonlyArray<string> | null;
+  workingLabel: string;
 };
 
 type OverlayRegion = {
@@ -11,10 +12,11 @@ type OverlayRegion = {
   height: number;
 };
 
-export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverlayProps) {
+export function AssistantWorkingOverlay({ targetNodeIds, workingLabel }: AssistantWorkingOverlayProps) {
   const workspaceRef = useRef<HTMLDivElement>(null);
   const blurLayerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const chipRef = useRef<HTMLSpanElement>(null);
   const targetIdsRef = useRef(targetNodeIds);
 
   useEffect(() => {
@@ -96,6 +98,21 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
       const style = window.getComputedStyle(workspaceRef.current ?? workspace);
       const dotColor = style.color;
       const spacing = 22;
+      const chip = chipRef.current;
+      if (chip && regions.length) {
+        const left = Math.min(...regions.map((region) => region.x));
+        const top = Math.min(...regions.map((region) => region.y));
+        const right = Math.max(...regions.map((region) => region.x + region.width));
+        const bottom = Math.max(...regions.map((region) => region.y + region.height));
+        const centerX = `${(left + right) / 2}px`;
+        const centerY = `${(top + bottom) / 2}px`;
+        if (chip.style.left !== centerX) {
+          chip.style.left = centerX;
+        }
+        if (chip.style.top !== centerY) {
+          chip.style.top = centerY;
+        }
+      }
 
       while (blurRegions.length < regions.length) {
         const region = document.createElement("div");
@@ -233,10 +250,16 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
       ref={workspaceRef}
       className="pointer-events-none absolute inset-0 z-[10] overflow-hidden bg-transparent text-ui-teal-840 dark:text-ui-teal-510 [.canvas-stage.exporting_&]:hidden"
       role="status"
-      aria-label="Assistant is working"
+      aria-live="polite"
     >
       <div ref={blurLayerRef} className="absolute inset-0" aria-hidden="true" />
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      <span
+        ref={chipRef}
+        className="absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ui-teal-240 bg-white/75 px-3 py-1.5 text-[11px] font-semibold text-ui-teal-840 shadow-sm backdrop-blur-md dark:border-(--border-subtle) dark:bg-black/65 dark:text-ui-teal-510"
+      >
+        {workingLabel}
+      </span>
     </div>
   );
 }

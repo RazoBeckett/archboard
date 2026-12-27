@@ -3558,7 +3558,9 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 }}
               />
             </ReactFlow>
-            {assistant.chatBusy && <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} />}
+            {assistant.chatBusy && (
+              <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} workingLabel={assistant.workingLabel} />
+            )}
             {contextMenu && (
               <div
                 className="shape-context-menu fixed [z-index:100] grid [min-width:190px] [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_10px_28px_rgb(37_73_82_/_18%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-350)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_button]:w-full [.canvas-stage.exporting_&]:hidden"
