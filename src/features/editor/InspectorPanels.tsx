@@ -48,6 +48,7 @@ import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import { readSvgColors, readSvgDataUrl, recolorSvg, svgDataUrl } from "../diagram/svgColors";
 import type { EdgeData, NodeData } from "../diagram/types";
 import { FontPicker } from "./FontPicker";
+import { filterStoreIcons } from "./iconSearch";
 import type { StoreIcon } from "./iconStore";
 import { iconCategories, iconManifest } from "./iconStore";
 import type { StoreTab } from "./iconStore";
@@ -844,19 +845,16 @@ export function IconStoreModal({
       Effect.runFork(Fiber.interrupt(loading));
     };
   }, [query]);
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    const local = [...iconManifest, ...gcpIcons, ...iconifyLogoIcons, ...iconify3dIcons, ...notoEmojiIcons].filter(
-      (icon) =>
-        (sourceTab === "All" || icon.category === sourceTab) &&
-        (!normalized ||
-          [icon.name, icon.id, icon.category, ...icon.aliases].join(" ").toLowerCase().includes(normalized)),
-    );
-    const remote = remoteIcons.filter((icon) => sourceTab === "All" || icon.category === sourceTab);
-    return [...local, ...remote].filter(
-      (icon, index, all) => all.findIndex((candidate) => candidate.id === icon.id) === index,
-    );
-  }, [sourceTab, query, remoteIcons, gcpIcons, iconifyLogoIcons, iconify3dIcons, notoEmojiIcons]);
+  const filtered = useMemo(
+    () =>
+      filterStoreIcons(
+        [...iconManifest, ...gcpIcons, ...iconifyLogoIcons, ...iconify3dIcons, ...notoEmojiIcons],
+        remoteIcons,
+        sourceTab,
+        query,
+      ),
+    [sourceTab, query, remoteIcons, gcpIcons, iconifyLogoIcons, iconify3dIcons, notoEmojiIcons],
+  );
   const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
   useEffect(() => {
     const iconifyIcons = visible.filter(
