@@ -195,6 +195,23 @@ function usesMaxCompletionTokens(modelId: string, baseUrl: string): boolean {
   return /^(o1|o3|o4|gpt-5|gpt-6)\b/.test(modelId);
 }
 
+function completedToolCallIds(messages: ReadonlyArray<AssistantModelMessage>): ReadonlySet<string> {
+  const callIds = new Set<string>();
+  const resultIds = new Set<string>();
+  for (const message of messages) {
+    if (message.role === "assistant") {
+      for (const part of message.content) {
+        if (part.type === "toolCall") {
+          callIds.add(part.id);
+        }
+      }
+    } else if (message.role === "toolResult") {
+      resultIds.add(message.toolCallId);
+    }
+  }
+  return new Set([...callIds].filter((id) => resultIds.has(id)));
+}
+
 // ---------------------------------------------------------------------------
 // OpenAI Chat Completions adapter
 // ---------------------------------------------------------------------------
@@ -204,6 +221,7 @@ export function buildOpenAIMessages(
   messages: ReadonlyArray<AssistantModelMessage>,
 ): Array<OpenAIWireMessage> {
   const out: Array<OpenAIWireMessage> = [];
+  const completedCalls = completedToolCallIds(messages);
   if (systemPrompt.trim()) {
     out.push({ role: "system", content: systemPrompt });
   }
@@ -228,6 +246,9 @@ export function buildOpenAIMessages(
 
   for (const message of messages) {
     if (message.role === "toolResult") {
+      if (!completedCalls.has(message.toolCallId)) {
+        continue;
+      }
       const texts: Array<string> = [];
       for (const part of message.content) {
         if (part.type === "text") {
@@ -268,6 +289,9 @@ export function buildOpenAIMessages(
       if (part.type === "text") {
         textParts.push(part.text);
       } else if (part.type === "toolCall") {
+        if (!completedCalls.has(part.id)) {
+          continue;
+        }
         toolCalls.push({
           id: part.id,
           type: "function",
@@ -282,7 +306,9 @@ export function buildOpenAIMessages(
     if (toolCalls.length > 0) {
       assistantMessage.tool_calls = toolCalls;
     }
-    out.push(assistantMessage);
+    if (textParts.length > 0 || toolCalls.length > 0) {
+      out.push(assistantMessage);
+    }
   }
 
   flushToolImages();
@@ -447,6 +473,7 @@ export function buildOpenAIResponsesInput(
   messages: ReadonlyArray<AssistantModelMessage>,
 ): Array<OpenAIResponsesInputItem> {
   const out: Array<OpenAIResponsesInputItem> = [];
+  const completedCalls = completedToolCallIds(messages);
 
   for (const message of messages) {
     if (message.role === "user") {
@@ -466,6 +493,9 @@ export function buildOpenAIResponsesInput(
     }
 
     if (message.role === "toolResult") {
+      if (!completedCalls.has(message.toolCallId)) {
+        continue;
+      }
       const hasImages = message.content.some((part) => part.type === "image");
       if (!hasImages) {
         const texts = message.content.flatMap((part) => (part.type === "text" ? [part.text] : []));
@@ -493,6 +523,9 @@ export function buildOpenAIResponsesInput(
       if (part.type === "text") {
         textParts.push(part.text);
       } else if (part.type === "toolCall") {
+        if (!completedCalls.has(part.id)) {
+          continue;
+        }
         if (textParts.length > 0) {
           out.push({ role: "assistant", content: [{ type: "output_text", text: textParts.join("") }] });
           textParts.length = 0;
@@ -679,6 +712,7 @@ function toAnthropicContentPart(part: AssistantTextPart | AssistantImagePart): A
 
 export function buildAnthropicMessages(messages: ReadonlyArray<AssistantModelMessage>): Array<AnthropicWireMessage> {
   const out: Array<AnthropicWireMessage> = [];
+  const completedCalls = completedToolCallIds(messages);
 
   const pushUserBlocks = (blocks: Array<AnthropicWireBlock>) => {
     if (blocks.length === 0) {
@@ -703,6 +737,9 @@ export function buildAnthropicMessages(messages: ReadonlyArray<AssistantModelMes
     }
 
     if (message.role === "toolResult") {
+      if (!completedCalls.has(message.toolCallId)) {
+        continue;
+      }
       pushUserBlocks([
         {
           type: "tool_result",
@@ -719,7 +756,9 @@ export function buildAnthropicMessages(messages: ReadonlyArray<AssistantModelMes
       if (part.type === "text") {
         blocks.push({ type: "text", text: part.text });
       } else if (part.type === "toolCall") {
-        blocks.push({ type: "tool_use", id: part.id, name: part.name, input: part.arguments });
+        if (completedCalls.has(part.id)) {
+          blocks.push({ type: "tool_use", id: part.id, name: part.name, input: part.arguments });
+        }
       }
     }
     if (blocks.length > 0) {
