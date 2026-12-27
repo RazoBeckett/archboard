@@ -99,8 +99,7 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
 
       while (blurRegions.length < regions.length) {
         const region = document.createElement("div");
-        region.className =
-          "absolute rounded-sm bg-white/15 backdrop-blur-[4px] dark:bg-black/15 [mask-image:radial-gradient(ellipse_at_center,_#000_72%,_transparent_100%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,_#000_72%,_transparent_100%)]";
+        region.className = "absolute rounded-sm bg-white/15 backdrop-blur-[4px] dark:bg-black/15";
         blurLayer.append(region);
         blurRegions.push(region);
       }
@@ -232,7 +231,7 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
   return (
     <div
       ref={workspaceRef}
-      className="pointer-events-none absolute inset-0 z-[10] overflow-hidden bg-transparent text-[#367fe8] [.canvas-stage.exporting_&]:hidden"
+      className="pointer-events-none absolute inset-0 z-[10] overflow-hidden bg-transparent text-ui-teal-840 dark:text-ui-teal-510 [.canvas-stage.exporting_&]:hidden"
       role="status"
       aria-label="Assistant is working"
     >
