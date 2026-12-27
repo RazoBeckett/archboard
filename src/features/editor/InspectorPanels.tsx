@@ -47,6 +47,7 @@ import { readImageUpload } from "../diagram/imageUpload";
 import { DEFAULT_LABEL_APPEARANCE } from "../diagram/labelShapes";
 import { readSvgColors, readSvgDataUrl, recolorSvg, svgDataUrl } from "../diagram/svgColors";
 import type { EdgeData, NodeData } from "../diagram/types";
+import { indexDiagramLayers, visibleLayerOrder } from "./diagramLayers";
 import { FontPicker } from "./FontPicker";
 import { filterStoreIcons } from "./iconSearch";
 import type { StoreIcon } from "./iconStore";
@@ -1711,41 +1712,18 @@ export const Layers = memo(function Layers({
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [canvasExpanded, setCanvasExpanded] = useState(true);
-  const roots = nodes
-    .filter((node) => !node.parentId)
-    .slice()
-    .reverse();
-
-  const nodeName = (id: string) => cleanLabel(nodes.find((node) => node.id === id)?.data.label) || id;
-  const visibleOrder = () => {
-    const order: Array<string> = [];
-    const walk = (node: Node<NodeData>) => {
-      order.push(node.id);
-      const children = nodes
-        .filter((child) => child.parentId === node.id)
-        .slice()
-        .reverse();
-      if (children.length && expanded[node.id] !== false) {
-        children.forEach(walk);
-      }
-    };
-    if (canvasExpanded) {
-      nodes
-        .filter((node) => !node.parentId)
-        .slice()
-        .reverse()
-        .forEach(walk);
-    }
-    return order;
-  };
+  const layers = useMemo(() => indexDiagramLayers(nodes), [nodes]);
+  const { roots, childrenByParent, nodesById } = layers;
+  const nodeName = (id: string) => cleanLabel(nodesById.get(id)?.data.label) || id;
   const selectRow = (event: Pick<ReactMouseEvent, "ctrlKey" | "metaKey" | "shiftKey">, id: string) => {
-    select(id, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey, order: visibleOrder() });
+    select(id, {
+      toggle: event.ctrlKey || event.metaKey,
+      range: event.shiftKey,
+      order: visibleLayerOrder(layers, expanded, canvasExpanded),
+    });
   };
   const renderLayer = (node: Node<NodeData>): ReactNode => {
-    const children = nodes
-      .filter((child) => child.parentId === node.id)
-      .slice()
-      .reverse();
+    const children = childrenByParent.get(node.id) ?? [];
     const isExpanded = expanded[node.id] !== false;
     const Icon = layerShapeIcons[node.data.kind];
     const label =
