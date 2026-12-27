@@ -73,6 +73,7 @@ import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
+import { AssistantWorkingOverlay } from "../assistant/AssistantWorkingOverlay";
 import { connectionPointCount } from "../diagram/dataSchemas";
 import { drawScribbleTrail, hitTestNodeSegment, pointInBounds } from "../diagram/eraser";
 import { flowClassName } from "../diagram/flowStyles";
@@ -3518,6 +3519,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 }}
               />
             </ReactFlow>
+            {assistant.chatBusy && <AssistantWorkingOverlay />}
             {contextMenu && (
               <div
                 className="shape-context-menu fixed [z-index:100] grid [min-width:190px] [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_10px_28px_rgb(37_73_82_/_18%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-350)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_button]:w-full [.canvas-stage.exporting_&]:hidden"
