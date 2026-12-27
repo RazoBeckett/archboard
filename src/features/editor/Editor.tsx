@@ -73,7 +73,6 @@ import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
 import { ASSISTANT_OPERATIONS_ENABLED } from "../assistant/assistant.constants";
 import type { AssistantShapeMention } from "../assistant/AssistantChat";
-import { AssistantWorkingOverlay } from "../assistant/AssistantWorkingOverlay";
 import { connectionPointCount } from "../diagram/dataSchemas";
 import { drawScribbleTrail, hitTestNodeSegment, pointInBounds } from "../diagram/eraser";
 import { flowClassName } from "../diagram/flowStyles";
@@ -160,26 +159,6 @@ import { AppearancePanel, ConnectorPanel, Field, Layers, TextPanel, ThemePanel }
 import { InvertedCanvasCursor } from "./InvertedCanvasCursor";
 import { TrialFeaturePrompt } from "./TrialFeaturePrompt";
 import { WorkspaceMenu } from "./WorkspaceMenu";
-
-const waitForCanvasRender = () =>
-  new Promise<void>((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      window.clearTimeout(fallback);
-      resolve();
-    };
-    const fallback = window.setTimeout(finish, 100);
-    requestAnimationFrame(() => requestAnimationFrame(finish));
-  });
-
-const missingExportImageOptions = {
-  imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
-  onImageErrorHandler: () => undefined,
-};
 
 const safeMermaidId = (id: string, index: number) => {
   const clean = id.replaceAll(/[^A-Za-z0-9_]/g, "_");
@@ -537,36 +516,6 @@ type EditorProps = {
   onSignIn: () => void;
 };
 
-function changedAssistantNodeIds(
-  beforeNodes: Array<Node<NodeData>>,
-  afterNodes: Array<Node<NodeData>>,
-  beforeEdges: Array<Edge<EdgeData>>,
-  afterEdges: Array<Edge<EdgeData>>,
-): Array<string> {
-  const changed = new Set<string>();
-  const previousNodes = new Map(beforeNodes.map((node) => [node.id, node]));
-  const nextNodes = new Map(afterNodes.map((node) => [node.id, node]));
-  for (const id of new Set([...previousNodes.keys(), ...nextNodes.keys()])) {
-    if (JSON.stringify(previousNodes.get(id)) !== JSON.stringify(nextNodes.get(id))) {
-      changed.add(id);
-    }
-  }
-
-  const previousEdges = new Map(beforeEdges.map((edge) => [edge.id, edge]));
-  const nextEdges = new Map(afterEdges.map((edge) => [edge.id, edge]));
-  for (const id of new Set([...previousEdges.keys(), ...nextEdges.keys()])) {
-    if (JSON.stringify(previousEdges.get(id)) === JSON.stringify(nextEdges.get(id))) {
-      continue;
-    }
-    const edge = nextEdges.get(id) ?? previousEdges.get(id);
-    if (edge) {
-      changed.add(edge.source);
-      changed.add(edge.target);
-    }
-  }
-  return [...changed];
-}
-
 export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, onSignIn }: EditorProps) {
   const hasCoarsePointer = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
   const renderedTheme = useRenderedTheme();
@@ -596,7 +545,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     setReferenceImage(project.referenceImage ?? null);
   }, [project.referenceImage, setReferenceImage]);
   const [referenceVisible, setReferenceVisible] = useState(true);
-  const [assistantWorkingNodeIds, setAssistantWorkingNodeIds] = useState<ReadonlyArray<string> | null>(null);
   const assistantDiagramRef = useRef({ nodes, edges, referenceImage, projectName: project.name });
   useLatestValue(assistantDiagramRef, { nodes, edges, referenceImage, projectName: project.name });
   const dispatchAssistantTool = async (name: string, args: Metadata): Promise<Metadata> => {
@@ -614,37 +562,29 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
         return result;
       }
       const normalizedNodes = normalizeDiagramNodes(result.diagram.nodes);
-      const normalizedEdges = normalizeDiagramEdges(result.diagram.edges);
-      setAssistantWorkingNodeIds(
-        changedAssistantNodeIds(current.nodes, normalizedNodes, current.edges, normalizedEdges),
-      );
       snapshot();
       setNodes(normalizedNodes);
-      setEdges(normalizedEdges);
+      setEdges(normalizeDiagramEdges(result.diagram.edges));
       setReferenceImage(result.diagram.referenceImage ?? null);
-      try {
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => resolve());
-          });
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
         });
-        const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
-        return {
-          ok: true,
-          warnings: overflowNodeIds.length
-            ? [
-                {
-                  code: "text_overflow",
-                  ids: overflowNodeIds,
-                  message: `Rendered text overflows nodes: ${overflowNodeIds.join(", ")}.`,
-                },
-              ]
-            : [],
-          rendererLint: { textOverflowNodeIds: overflowNodeIds },
-        };
-      } finally {
-        setAssistantWorkingNodeIds(null);
-      }
+      });
+      const overflowNodeIds = getTextOverflowNodeIds(canvas.current);
+      return {
+        ok: true,
+        warnings: overflowNodeIds.length
+          ? [
+              {
+                code: "text_overflow",
+                ids: overflowNodeIds,
+                message: `Rendered text overflows nodes: ${overflowNodeIds.join(", ")}.`,
+              },
+            ]
+          : [],
+        rendererLint: { textOverflowNodeIds: overflowNodeIds },
+      };
     }
     if (name === "look_diagram") {
       if (!assistantImageExportRef.current) {
@@ -2239,49 +2179,50 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       element.style.setProperty("flex", "0 0 auto");
       element.style.setProperty("overflow", "visible");
       void reactFlow.setViewport({ x: margin - bounds.minX, y: margin - bounds.minY, zoom: 1 });
-      void waitForCanvasRender()
-        .then(() => import("html-to-image"))
-        .then(({ toPng }) => {
-          const options: NonNullable<Parameters<typeof toPng>[1]> = {
-            ...missingExportImageOptions,
-            skipFonts: true,
-            pixelRatio: previewPixelRatio,
-            width,
-            height,
-            style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" },
-          };
-          if (!transparentPreview) {
-            options.backgroundColor = canvasBackgroundColor ?? "#f8fafc";
-          }
-          return toPng(element, options);
-        })
-        .then((data) => {
-          if (active) {
-            setExportPreview(data);
-          }
-        })
-        .catch((error: unknown) => {
-          logger.warn("Export preview rendering failed:", error);
-          if (active) {
-            setExportPreview("");
-            setExportPreviewFailed(true);
-          }
-        })
-        .finally(() => {
-          const original = previewOriginalRef.current;
-          if (original) {
-            element.classList.remove("exporting", "export-transparent");
-            element.style.setProperty("width", original.width);
-            element.style.setProperty("height", original.height);
-            element.style.setProperty("flex", original.flex);
-            element.style.setProperty("overflow", original.overflow);
-            void reactFlow.setViewport(original.viewport);
-          }
-          if (active) {
-            setExportPreviewLoading(false);
-          }
-          document.documentElement.removeAttribute("data-export-rendering");
-        });
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          void import("html-to-image")
+            .then(({ toPng }) => {
+              const options: NonNullable<Parameters<typeof toPng>[1]> = {
+                skipFonts: true,
+                pixelRatio: previewPixelRatio,
+                width,
+                height,
+                style: { width: `${width}px`, height: `${height}px`, flex: "0 0 auto", overflow: "visible" },
+              };
+              if (!transparentPreview) {
+                options.backgroundColor = canvasBackgroundColor ?? "#f8fafc";
+              }
+              return toPng(element, options);
+            })
+            .then((data) => {
+              if (active) {
+                setExportPreview(data);
+              }
+            })
+            .catch(() => {
+              if (active) {
+                setExportPreview("");
+                setExportPreviewFailed(true);
+              }
+            })
+            .finally(() => {
+              const original = previewOriginalRef.current;
+              if (original) {
+                element.classList.remove("exporting", "export-transparent");
+                element.style.setProperty("width", original.width);
+                element.style.setProperty("height", original.height);
+                element.style.setProperty("flex", original.flex);
+                element.style.setProperty("overflow", original.overflow);
+                void reactFlow.setViewport(original.viewport);
+              }
+              if (active) {
+                setExportPreviewLoading(false);
+              }
+              document.documentElement.removeAttribute("data-export-rendering");
+            });
+        }),
+      );
     }, 120);
     return () => {
       active = false;
@@ -2462,7 +2403,11 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           ? { x: -originX * scale, y: -originY * scale, zoom: scale }
           : { x: margin - minX, y: margin - minY, zoom: 1 },
       );
-      await waitForCanvasRender();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
+        });
+      });
       if (explicitViewport) {
         const renderedViewport = reactFlow.getViewport();
         assistantTransformRef.current = {
@@ -2479,7 +2424,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       };
       const background = backgroundColor === undefined ? {} : { backgroundColor };
       const options = {
-        ...missingExportImageOptions,
         ...background,
         skipFonts: true,
         quality: quality / 100,
@@ -2495,7 +2439,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           : format === "jpg"
             ? await toJpeg(canvasElement, options)
             : await toSvg(canvasElement, {
-                ...missingExportImageOptions,
                 ...background,
                 skipFonts: true,
                 width: exportWidth,
@@ -3560,21 +3503,10 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
               defaultEdgeOptions={{ type: "smart" }}
             >
               {canvasGridStyle === "dots" && (
-                <Background
-                  className="[.canvas-stage.exporting_&]:hidden"
-                  variant={BackgroundVariant.Dots}
-                  gap={20}
-                  size={2}
-                  color="#b8cbd0"
-                />
+                <Background variant={BackgroundVariant.Dots} gap={20} size={2} color="#b8cbd0" />
               )}
               {canvasGridStyle === "squares" && (
-                <Background
-                  className="[.canvas-stage.exporting_&]:hidden"
-                  variant={BackgroundVariant.Lines}
-                  gap={20}
-                  color="#b8cbd0"
-                />
+                <Background variant={BackgroundVariant.Lines} gap={20} color="#b8cbd0" />
               )}
               <ReferenceImageLayer
                 reference={referenceImage}
@@ -3586,9 +3518,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 }}
               />
             </ReactFlow>
-            {assistant.chatBusy && (
-              <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} workingLabel={assistant.workingLabel} />
-            )}
             {contextMenu && (
               <div
                 className="shape-context-menu fixed [z-index:100] grid [min-width:190px] [border-radius:var(--ui-radius)] [padding:5px] [box-shadow:0_10px_28px_rgb(37_73_82_/_18%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-350)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_button]:w-full [.canvas-stage.exporting_&]:hidden"
@@ -3953,7 +3882,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                     }}
                     onSend={(text, attachments) => {
                       assistantDraftRef.current = "";
-                      setAssistantWorkingNodeIds(assistantShapeMentions.map((mention) => mention.id));
                       setAssistantShapeMentions([]);
                       void assistant.sendChatMessage(text, attachments);
                     }}
