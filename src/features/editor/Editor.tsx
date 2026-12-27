@@ -176,6 +176,11 @@ const waitForCanvasRender = () =>
     requestAnimationFrame(() => requestAnimationFrame(finish));
   });
 
+const missingExportImageOptions = {
+  imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=",
+  onImageErrorHandler: () => undefined,
+};
+
 const safeMermaidId = (id: string, index: number) => {
   const clean = id.replaceAll(/[^A-Za-z0-9_]/g, "_");
   return /^[_A-Za-z]/.test(clean) ? clean : `node_${index}_${clean || index}`;
@@ -2238,6 +2243,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
         .then(() => import("html-to-image"))
         .then(({ toPng }) => {
           const options: NonNullable<Parameters<typeof toPng>[1]> = {
+            ...missingExportImageOptions,
             skipFonts: true,
             pixelRatio: previewPixelRatio,
             width,
@@ -2473,6 +2479,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       };
       const background = backgroundColor === undefined ? {} : { backgroundColor };
       const options = {
+        ...missingExportImageOptions,
         ...background,
         skipFonts: true,
         quality: quality / 100,
@@ -2488,6 +2495,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           : format === "jpg"
             ? await toJpeg(canvasElement, options)
             : await toSvg(canvasElement, {
+                ...missingExportImageOptions,
                 ...background,
                 skipFonts: true,
                 width: exportWidth,
