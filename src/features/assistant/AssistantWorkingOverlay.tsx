@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 
 export type AssistantWorkingOverlayProps = {
-  progress?: number | null;
   targetNodeIds?: ReadonlyArray<string> | null;
 };
 
@@ -12,11 +11,10 @@ type OverlayRegion = {
   height: number;
 };
 
-export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWorkingOverlayProps) {
+export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverlayProps) {
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const blurLayerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const badgeRef = useRef<HTMLDivElement>(null);
-  const visibleProgress = typeof progress === "number" && Number.isFinite(progress);
   const targetIdsRef = useRef(targetNodeIds);
 
   useEffect(() => {
@@ -25,10 +23,10 @@ export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWo
 
   useEffect(() => {
     const workspace = workspaceRef.current?.parentElement;
+    const blurLayer = blurLayerRef.current;
     const canvas = canvasRef.current;
-    const badge = badgeRef.current;
     const context = canvas?.getContext("2d");
-    if (!workspace || !canvas || !badge || !context) {
+    if (!workspace || !blurLayer || !canvas || !context) {
       return;
     }
 
@@ -36,6 +34,7 @@ export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWo
     let reducedMotion = motionPreference.matches;
     let frame = 0;
     let startedAt = performance.now();
+    const blurRegions: Array<HTMLDivElement> = [];
 
     const getRegions = (workspaceRect: DOMRect): Array<OverlayRegion> => {
       const nodeElements = Array.from(workspace.querySelectorAll<HTMLElement>(".react-flow__node[data-id]"));
@@ -95,24 +94,34 @@ export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWo
       const elapsed = reducedMotion ? 0 : (timestamp - startedAt) / 1000;
       const regions = getRegions(workspaceRect);
       const style = window.getComputedStyle(workspaceRef.current ?? workspace);
-      const backgroundColor = style.backgroundColor;
       const dotColor = style.color;
-      let badgeRight = 0;
-      let badgeBottom = 0;
       const spacing = 22;
 
-      for (const region of regions) {
+      while (blurRegions.length < regions.length) {
+        const region = document.createElement("div");
+        region.className = "absolute rounded-sm bg-white/15 backdrop-blur-[4px] dark:bg-black/15";
+        blurLayer.append(region);
+        blurRegions.push(region);
+      }
+      while (blurRegions.length > regions.length) {
+        blurRegions.pop()?.remove();
+      }
+
+      regions.forEach((region, index) => {
         const right = region.x + region.width;
         const bottom = region.y + region.height;
-        badgeRight = Math.max(badgeRight, right);
-        badgeBottom = Math.max(badgeBottom, bottom);
+        const blurRegion = blurRegions[index];
+        if (blurRegion) {
+          blurRegion.style.left = `${region.x}px`;
+          blurRegion.style.top = `${region.y}px`;
+          blurRegion.style.width = `${region.width}px`;
+          blurRegion.style.height = `${region.height}px`;
+        }
 
         context.save();
         context.beginPath();
         context.rect(region.x, region.y, region.width, region.height);
         context.clip();
-        context.fillStyle = style.getPropertyValue("--assistant-overlay-background").trim() || backgroundColor;
-        context.fillRect(region.x, region.y, region.width, region.height);
 
         const sigma = Math.max(28, Math.min(region.width, region.height) * 0.2);
         const centers = [
@@ -154,12 +163,7 @@ export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWo
         }
 
         context.restore();
-      }
-
-      const badgeWidth = badge.offsetWidth;
-      const badgeHeight = badge.offsetHeight;
-      badge.style.left = `${Math.max(8, Math.min(width - badgeWidth - 8, badgeRight - badgeWidth - 12))}px`;
-      badge.style.top = `${Math.max(8, Math.min(height - badgeHeight - 8, badgeBottom - badgeHeight - 12))}px`;
+      });
 
       if (!reducedMotion) {
         frame = requestAnimationFrame(draw);
@@ -227,24 +231,12 @@ export function AssistantWorkingOverlay({ progress, targetNodeIds }: AssistantWo
   return (
     <div
       ref={workspaceRef}
-      className="pointer-events-none absolute inset-0 z-[10] overflow-hidden bg-transparent text-[#367fe8] [--assistant-overlay-background:#f8fbfd] dark:[--assistant-overlay-background:#080909] [.canvas-stage.exporting_&]:hidden"
+      className="pointer-events-none absolute inset-0 z-[10] overflow-hidden bg-transparent text-[#367fe8] [.canvas-stage.exporting_&]:hidden"
       role="status"
       aria-label="Assistant is working"
     >
+      <div ref={blurLayerRef} className="absolute inset-0" aria-hidden="true" />
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-      <div
-        ref={badgeRef}
-        className="absolute flex items-center gap-2.5 rounded-full bg-[#202121] px-4 py-2 text-[13px] font-medium text-[#69b5ff] shadow-[0_4px_16px_rgb(0_0_0_/_28%)]"
-      >
-        <span>{visibleProgress ? `${Math.max(0, Math.min(100, Math.round(progress)))}%` : "Working"}</span>
-        {!visibleProgress && (
-          <span className="flex items-center gap-1" aria-hidden="true">
-            <span className="h-1 w-1 animate-pulse rounded-full bg-[#69b5ff] motion-reduce:animate-none" />
-            <span className="h-1 w-1 animate-pulse rounded-full bg-[#69b5ff] [animation-delay:150ms] motion-reduce:animate-none" />
-            <span className="h-1 w-1 animate-pulse rounded-full bg-[#69b5ff] [animation-delay:300ms] motion-reduce:animate-none" />
-          </span>
-        )}
-      </div>
     </div>
   );
 }
