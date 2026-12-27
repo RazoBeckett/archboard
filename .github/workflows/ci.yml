@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    # Pull requests validate branch updates; keep post-merge and release-tag checks.
+    branches: [main]
+    tags: ["**"]
   pull_request:
 
 permissions:
