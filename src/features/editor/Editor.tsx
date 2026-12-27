@@ -722,6 +722,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportTab, setExportTab] = useState<"export" | "link" | "share">("export");
   const [exportBusy, setExportBusy] = useState(false);
+  const [showExportLoading, setShowExportLoading] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>(() => readExportSettings().format);
   const [exportTransparent, setExportTransparent] = useState(() => readExportSettings().transparent);
   const [exportQuality, setExportQuality] = useState(() => readExportSettings().quality);
@@ -2293,6 +2294,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       originY?: number;
       nodeIds?: ReadonlyArray<string>;
       filename?: string;
+      showLoading?: boolean;
     } = {},
   ) => {
     if (format === "json") {
@@ -2356,6 +2358,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     }
     exportBusyRef.current = true;
     setExportBusy(true);
+    setShowExportLoading(overrides.showLoading ?? true);
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => resolve());
@@ -2460,11 +2463,12 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       void reactFlow.setViewport(originalViewport);
       restoreHiddenElements();
       setExportBusy(false);
+      setShowExportLoading(false);
       exportBusyRef.current = false;
     }
   };
   useLatestValue(assistantImageExportRef, (options) =>
-    exportImage("png", { ...options, download: false, transparent: false, dpi: 96 }),
+    exportImage("png", { ...options, download: false, transparent: false, dpi: 96, showLoading: false }),
   );
   function diagramImage(format: ShareFormat) {
     return Effect.gen(function* () {
@@ -4511,7 +4515,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           </section>
         </div>
       )}
-      {exportBusy && (
+      {exportBusy && showExportLoading && (
         <div
           className="fixed [inset:0] [z-index:1000] grid [cursor:progress] [place-items:center] [backdrop-filter:blur(2px)] [background:rgb(18_39_46_/_48%)]"
           role="status"
