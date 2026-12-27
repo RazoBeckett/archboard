@@ -67,7 +67,7 @@ import { Select } from "../../components/ui/Select";
 import { Slider } from "../../components/ui/Slider";
 import { Text } from "../../components/ui/Text";
 import { useLatestValue } from "../../components/useLatestValue";
-import { isDomNode, isElement, isHtmlElement } from "../../lib/dom";
+import { isDomNode, isElement } from "../../lib/dom";
 import { logger } from "../../lib/logger";
 import type { Metadata } from "../../lib/validation";
 import { isError, isRecord } from "../../lib/validation";
@@ -160,50 +160,6 @@ import { AppearancePanel, ConnectorPanel, Field, Layers, TextPanel, ThemePanel }
 import { InvertedCanvasCursor } from "./InvertedCanvasCursor";
 import { TrialFeaturePrompt } from "./TrialFeaturePrompt";
 import { WorkspaceMenu } from "./WorkspaceMenu";
-
-const freezeCanvasStage = (element: HTMLElement): (() => void) => {
-  const parent = element.parentElement;
-  if (!parent) {
-    return () => undefined;
-  }
-  const parentRect = parent.getBoundingClientRect();
-  const stageRect = element.getBoundingClientRect();
-  const frozenNode = element.cloneNode(true);
-  if (!isHtmlElement(frozenNode)) {
-    return () => undefined;
-  }
-  const frozenStage = frozenNode;
-  frozenStage.removeAttribute("id");
-  frozenStage.setAttribute("aria-hidden", "true");
-  frozenStage.style.position = "absolute";
-  frozenStage.style.left = `${stageRect.left - parentRect.left}px`;
-  frozenStage.style.top = `${stageRect.top - parentRect.top}px`;
-  frozenStage.style.width = `${stageRect.width}px`;
-  frozenStage.style.height = `${stageRect.height}px`;
-  frozenStage.style.flex = "0 0 auto";
-  frozenStage.style.overflow = "hidden";
-  frozenStage.style.pointerEvents = "none";
-  frozenStage.style.zIndex = "1";
-
-  const sourceCanvases = element.querySelectorAll("canvas");
-  const frozenCanvases = frozenStage.querySelectorAll("canvas");
-  sourceCanvases.forEach((sourceCanvas, index) => {
-    const frozenCanvas = frozenCanvases[index];
-    const frozenContext = frozenCanvas?.getContext("2d");
-    if (frozenCanvas && frozenContext) {
-      frozenCanvas.width = sourceCanvas.width;
-      frozenCanvas.height = sourceCanvas.height;
-      frozenContext.drawImage(sourceCanvas, 0, 0);
-    }
-  });
-  parent.append(frozenStage);
-  return () => frozenStage.remove();
-};
-
-const waitForPaint = () =>
-  new Promise<void>((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-  });
 
 const safeMermaidId = (id: string, index: number) => {
   const clean = id.replaceAll(/[^A-Za-z0-9_]/g, "_");
@@ -2252,7 +2208,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
           viewport: reactFlow.getViewport(),
         };
       }
-      const removeVisualCover = freezeCanvasStage(element);
       document.documentElement.setAttribute("data-export-rendering", "true");
       element.classList.add("exporting");
       const transparentPreview = exportTransparent && (exportFormat === "png" || exportFormat === "svg");
@@ -2299,17 +2254,12 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 element.style.setProperty("height", original.height);
                 element.style.setProperty("flex", original.flex);
                 element.style.setProperty("overflow", original.overflow);
+                void reactFlow.setViewport(original.viewport);
+              }
+              if (active) {
+                setExportPreviewLoading(false);
               }
               document.documentElement.removeAttribute("data-export-rendering");
-              const restoreViewport = original
-                ? reactFlow.setViewport(original.viewport).catch(() => false)
-                : Promise.resolve(false);
-              void restoreViewport.then(waitForPaint).finally(() => {
-                removeVisualCover();
-                if (active) {
-                  setExportPreviewLoading(false);
-                }
-              });
             });
         }),
       );
@@ -2397,7 +2347,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     if (!canvasElement || exportBusyRef.current) {
       return null;
     }
-    const removeVisualCover = freezeCanvasStage(canvasElement);
     clearCanvasSelection();
     const includedNodeIds = overrides.nodeIds ? new Set(overrides.nodeIds) : undefined;
     const includedEdgeIds = includedNodeIds
@@ -2445,7 +2394,6 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     const bounds = getExportBounds(includedNodeIds);
     if (!bounds) {
       restoreHiddenElements();
-      removeVisualCover();
       return null;
     }
     exportBusyRef.current = true;
@@ -2552,9 +2500,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
       canvasElement.style.setProperty("height", originalHeight);
       canvasElement.style.setProperty("flex", originalFlex);
       canvasElement.style.setProperty("overflow", originalOverflow);
-      await reactFlow.setViewport(originalViewport);
-      await waitForPaint();
-      removeVisualCover();
+      void reactFlow.setViewport(originalViewport);
       restoreHiddenElements();
       setExportBusy(false);
       setShowExportLoading(false);
