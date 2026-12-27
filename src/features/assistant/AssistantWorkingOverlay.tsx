@@ -99,7 +99,8 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
 
       while (blurRegions.length < regions.length) {
         const region = document.createElement("div");
-        region.className = "absolute rounded-sm bg-white/15 backdrop-blur-[4px] dark:bg-black/15";
+        region.className =
+          "absolute rounded-sm bg-white/15 backdrop-blur-[4px] dark:bg-black/15 [mask-image:radial-gradient(ellipse_at_center,_#000_72%,_transparent_100%)] [-webkit-mask-image:radial-gradient(ellipse_at_center,_#000_72%,_transparent_100%)]";
         blurLayer.append(region);
         blurRegions.push(region);
       }
@@ -126,18 +127,18 @@ export function AssistantWorkingOverlay({ targetNodeIds }: AssistantWorkingOverl
         const sigma = Math.max(28, Math.min(region.width, region.height) * 0.2);
         const centers = [
           {
-            x: region.x + region.width * (0.52 + 0.32 * Math.sin(elapsed * 0.2)),
-            y: region.y + region.height * (0.48 + 0.34 * Math.cos(elapsed * 0.16)),
+            x: region.x + region.width * (0.52 + 0.32 * Math.sin(elapsed * 0.85)),
+            y: region.y + region.height * (0.48 + 0.34 * Math.cos(elapsed * 0.68)),
             strength: 0.95,
           },
           {
-            x: region.x + region.width * (0.46 + 0.35 * Math.sin(elapsed * 0.15 + 2.1)),
-            y: region.y + region.height * (0.52 + 0.36 * Math.cos(elapsed * 0.18 + 1.4)),
+            x: region.x + region.width * (0.46 + 0.35 * Math.sin(elapsed * 0.68 + 2.1)),
+            y: region.y + region.height * (0.52 + 0.36 * Math.cos(elapsed * 0.82 + 1.4)),
             strength: 0.82,
           },
           {
-            x: region.x + region.width * (0.5 + 0.37 * Math.cos(elapsed * 0.12 + 3.2)),
-            y: region.y + region.height * (0.5 + 0.39 * Math.sin(elapsed * 0.14 + 2.5)),
+            x: region.x + region.width * (0.5 + 0.37 * Math.cos(elapsed * 0.58 + 3.2)),
+            y: region.y + region.height * (0.5 + 0.39 * Math.sin(elapsed * 0.72 + 2.5)),
             strength: 0.72,
           },
         ];
