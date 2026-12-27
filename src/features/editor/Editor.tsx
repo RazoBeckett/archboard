@@ -3560,10 +3560,21 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
               defaultEdgeOptions={{ type: "smart" }}
             >
               {canvasGridStyle === "dots" && (
-                <Background variant={BackgroundVariant.Dots} gap={20} size={2} color="#b8cbd0" />
+                <Background
+                  className="[.canvas-stage.exporting_&]:hidden"
+                  variant={BackgroundVariant.Dots}
+                  gap={20}
+                  size={2}
+                  color="#b8cbd0"
+                />
               )}
               {canvasGridStyle === "squares" && (
-                <Background variant={BackgroundVariant.Lines} gap={20} color="#b8cbd0" />
+                <Background
+                  className="[.canvas-stage.exporting_&]:hidden"
+                  variant={BackgroundVariant.Lines}
+                  gap={20}
+                  color="#b8cbd0"
+                />
               )}
               <ReferenceImageLayer
                 reference={referenceImage}
