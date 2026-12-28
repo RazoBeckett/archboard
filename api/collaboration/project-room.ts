@@ -157,7 +157,7 @@ export class ProjectRoom {
     if (message.type === "presence") {
       const updatedPeer: PeerPresence = {
         ...session.peer,
-        cursor: message.cursor,
+        cursor: message.cursor ?? session.peer.cursor,
         selectedNodeIds: [...message.selectedNodeIds],
       };
       session.peer = updatedPeer;

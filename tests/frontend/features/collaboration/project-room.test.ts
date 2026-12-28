@@ -61,10 +61,60 @@ describe("collaboration protocol & ProjectRoom", () => {
       expect(decoded.value.peer.name).toBe("Alice");
     }
 
+    // Also verifies join color matches cursor color
     const snapshotForB = messagesB.find((msg) => msg.type === "snapshot");
     expect(snapshotForB).toBeDefined();
     if (snapshotForB?.type === "snapshot") {
       expect(snapshotForB.peers[0]?.color).toBe(collaboratorColor("user-a"));
+    }
+  });
+
+  it("preserves last known cursor position when a connected peer sends null cursor", () => {
+    const room = new ProjectRoom("proj-2");
+    const messagesB: Array<ServerMessage> = [];
+
+    room.handleRawMessage(
+      "session-a",
+      { userId: "user-a", email: "alice@example.com", name: "Alice" },
+      JSON.stringify({
+        type: "join",
+        projectId: "proj-2",
+        protocolVersion: COLLAB_PROTOCOL_VERSION,
+        lastKnownRevision: 0,
+        user: { userId: "user-a", name: "Alice", email: "alice@example.com", color: collaboratorColor("user-a") },
+      }),
+      () => {},
+    );
+    room.handleRawMessage(
+      "session-b",
+      { userId: "user-b", email: "bob@example.com", name: "Bob" },
+      JSON.stringify({
+        type: "join",
+        projectId: "proj-2",
+        protocolVersion: COLLAB_PROTOCOL_VERSION,
+        lastKnownRevision: 0,
+        user: { userId: "user-b", name: "Bob", email: "bob@example.com", color: collaboratorColor("user-b") },
+      }),
+      (msg) => messagesB.push(msg),
+    );
+
+    room.handleRawMessage(
+      "session-a",
+      { userId: "user-a", email: "alice@example.com", name: "Alice" },
+      JSON.stringify({ type: "presence", cursor: { x: 120, y: 340 }, selectedNodeIds: [] }),
+      () => {},
+    );
+    room.handleRawMessage(
+      "session-a",
+      { userId: "user-a", email: "alice@example.com", name: "Alice" },
+      JSON.stringify({ type: "presence", cursor: null, selectedNodeIds: [] }),
+      () => {},
+    );
+
+    const lastPresence = messagesB.filter((msg) => msg.type === "presence").at(-1);
+    expect(lastPresence).toBeDefined();
+    if (lastPresence?.type === "presence") {
+      expect(lastPresence.peer.cursor).toEqual({ x: 120, y: 340 });
     }
   });
 });

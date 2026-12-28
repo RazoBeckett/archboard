@@ -85,6 +85,9 @@ export function useCollaboration(options: UseCollaborationOptions) {
       if (!enabled) {
         return;
       }
+      if (cursor === null) {
+        return;
+      }
       lastCursorRef.current = cursor;
       const now = Date.now();
       const elapsed = now - lastCursorSentRef.current;
@@ -320,8 +323,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
                 if (index < 0) {
                   return [...current, message.peer];
                 }
+                const existing = current[index];
                 const next = [...current];
-                next[index] = message.peer;
+                next[index] =
+                  message.peer.cursor === null && existing?.cursor
+                    ? { ...message.peer, cursor: existing.cursor }
+                    : message.peer;
                 return next;
               });
             }

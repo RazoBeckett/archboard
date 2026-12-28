@@ -3338,11 +3338,6 @@ export function Editor({
             }}
             onPointerUpCapture={onDrawingPointerUp}
             onPointerCancelCapture={onDrawingPointerCancel}
-            onPointerLeave={() => {
-              if (!isTrial) {
-                broadcastCursor(null);
-              }
-            }}
             onClickCapture={suppressDrawingClick}
             onContextMenuCapture={handleCanvasContextMenu}
           >
