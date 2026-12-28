@@ -81,8 +81,13 @@ export function useProjectPersistence(options: PersistenceOptions) {
       void session.close();
     };
   }, [projectId, syncProjectToRemote]);
+  const hasMountedRef = useRef(false);
   useEffect(() => {
     setDiagram(nodes, edges);
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     worker.current?.markDirty();
     scheduler.current?.submit({ projectId, nodes, edges, referenceImage });
   }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote]);

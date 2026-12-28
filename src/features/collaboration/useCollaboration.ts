@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { logger } from "@/lib/logger";
+
 import { COLLAB_PROTOCOL_VERSION, collaboratorColor, decodeServerMessage } from "./collaboration-protocol";
 import type { CollabOperation, FlowPoint, NodePositionUpdate, PeerPresence } from "./collaboration-protocol";
 
@@ -47,6 +49,9 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const isApplyingRemoteRef = useRef(false);
   const skipNextDiagramBroadcastRef = useRef(false);
   const lastCursorSentRef = useRef(0);
+  const lastCursorRef = useRef<FlowPoint | null>(null);
+  const cursorTimerRef = useRef<number | null>(null);
+  const pendingCursorRef = useRef<{ cursor: FlowPoint | null; selectedNodeIds: Array<string> } | null>(null);
   const lastPosSentRef = useRef(0);
   const diagramTimerRef = useRef<number | null>(null);
   const pendingDiagramRef = useRef<RemoteDiagramPatch | null>(null);
@@ -80,10 +85,33 @@ export function useCollaboration(options: UseCollaborationOptions) {
       if (!enabled) {
         return;
       }
+      lastCursorRef.current = cursor;
       const now = Date.now();
-      if (cursor !== null && now - lastCursorSentRef.current < CURSOR_THROTTLE_MS) {
+      const elapsed = now - lastCursorSentRef.current;
+      if (cursor !== null && elapsed < CURSOR_THROTTLE_MS) {
+        pendingCursorRef.current = { cursor, selectedNodeIds };
+        if (cursorTimerRef.current === null) {
+          cursorTimerRef.current = window.setTimeout(() => {
+            cursorTimerRef.current = null;
+            const pending = pendingCursorRef.current;
+            pendingCursorRef.current = null;
+            if (pending) {
+              lastCursorSentRef.current = Date.now();
+              sendJson({
+                type: "presence",
+                cursor: pending.cursor,
+                selectedNodeIds: pending.selectedNodeIds,
+              });
+            }
+          }, CURSOR_THROTTLE_MS - elapsed);
+        }
         return;
       }
+      if (cursorTimerRef.current !== null) {
+        window.clearTimeout(cursorTimerRef.current);
+        cursorTimerRef.current = null;
+      }
+      pendingCursorRef.current = null;
       lastCursorSentRef.current = now;
       sendJson({
         type: "presence",
@@ -208,6 +236,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
             }
             const decoded = decodeServerMessage(parsed);
             if (decoded._tag === "None") {
+              logger.warn("[collab] Ignored unrecognized server message:", parsed);
               return;
             }
             const message = decoded.value;
@@ -269,6 +298,13 @@ export function useCollaboration(options: UseCollaborationOptions) {
                 ...current.filter((peer) => peer.sessionId !== message.peer.sessionId),
                 message.peer,
               ]);
+              if (lastCursorRef.current) {
+                sendJson({
+                  type: "presence",
+                  cursor: lastCursorRef.current,
+                  selectedNodeIds: [],
+                });
+              }
               return;
             }
 
@@ -318,6 +354,10 @@ export function useCollaboration(options: UseCollaborationOptions) {
 
     return () => {
       disposed = true;
+      if (cursorTimerRef.current !== null) {
+        window.clearTimeout(cursorTimerRef.current);
+        cursorTimerRef.current = null;
+      }
       if (diagramTimerRef.current !== null) {
         window.clearTimeout(diagramTimerRef.current);
         diagramTimerRef.current = null;
@@ -336,7 +376,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
       setPeers([]);
       setStatus("disconnected");
     };
-  }, [enabled, projectId, userId, userName, userEmail, getAccessToken]);
+  }, [enabled, projectId, userId, userName, userEmail, getAccessToken, sendJson]);
 
   return {
     peers,

@@ -235,7 +235,12 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           workspaceId: source.workspaceId ?? null,
         };
         const existing = (yield* query(
-          (db) => db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, project.id)).limit(1),
+          (db) =>
+            db
+              .select({ userId: projects.userId, updatedAt: projects.updatedAt })
+              .from(projects)
+              .where(eq(projects.id, project.id))
+              .limit(1),
           "projects.findExisting",
         ))[0];
         const authEmail = normalizedEmail(auth.email);
@@ -245,31 +250,29 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         if (existing && !isOwner && !canEditAsCollaborator) {
           return sendJson(res, 404, PROJECT_NOT_FOUND);
         }
-        if (canEditAsCollaborator) {
+        if (canEditAsCollaborator && existing) {
+          const savedAt = Math.max(existing.updatedAt, project.updatedAt, Date.now());
           const updated = yield* query(
             (db) =>
               db
                 .update(projects)
                 .set({
                   name: project.name,
-                  updatedAt: project.updatedAt,
+                  updatedAt: savedAt,
                   presentation: project.presentation,
                   nodeCount: project.nodeCount,
                   compressionCodec: project.compression.codec,
                   compressionData: project.compression.data,
                   compressionOriginalSize: project.compression.originalSize,
                 })
-                .where(and(eq(projects.id, project.id), sql`${projects.updatedAt} <= ${project.updatedAt}`))
+                .where(eq(projects.id, project.id))
                 .returning({ id: projects.id }),
             "projects.saveCollaborator",
           );
           if (updated.length === 0) {
-            return sendJson(res, 409, {
-              ok: false,
-              error: "A newer project revision is already saved. Reload before saving.",
-            });
+            return sendJson(res, 404, PROJECT_NOT_FOUND);
           }
-          return sendJson(res, 200, { ok: true, project });
+          return sendJson(res, 200, { ok: true, project: { ...project, updatedAt: savedAt } });
         }
         const count = yield* projectCount(auth.userId);
 
