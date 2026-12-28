@@ -42,7 +42,20 @@ function getLineSelectionInfo(node: Node) {
   }
   const rawAngle = "lineAngle" in node.data ? node.data.lineAngle : undefined;
   const lineAngle = typeof rawAngle === "number" && Number.isFinite(rawAngle) ? rawAngle : 0;
-  return { lineAngle };
+  const rawBend = "lineBend" in node.data ? node.data.lineBend : undefined;
+  const lineBend = typeof rawBend === "number" && Number.isFinite(rawBend) ? rawBend : 0;
+  return { lineAngle, lineBend };
+}
+
+function rotatePoint(point: { x: number; y: number }, center: { x: number; y: number }, angleRad: number) {
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
 }
 
 /**
@@ -80,34 +93,51 @@ export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
           const lineInfo = getLineSelectionInfo(node);
 
           if (lineInfo) {
-            const centerX = (absolute.x + dimensions.width / 2) * viewport.zoom + viewport.x;
-            const centerY = (absolute.y + dimensions.height / 2) * viewport.zoom + viewport.y;
-            const length = dimensions.width * viewport.zoom + SELECTION_PADDING_PX * 2;
+            const center = {
+              x: absolute.x + dimensions.width / 2,
+              y: absolute.y + dimensions.height / 2,
+            };
             const angleRad = (lineInfo.lineAngle * Math.PI) / 180;
-            const halfLen = (dimensions.width * viewport.zoom) / 2;
-            const startX = centerX - Math.cos(angleRad) * halfLen;
-            const startY = centerY - Math.sin(angleRad) * halfLen;
-            const endX = centerX + Math.cos(angleRad) * halfLen;
-            const endY = centerY + Math.sin(angleRad) * halfLen;
-            const pillX = Math.min(startX, endX);
-            const pillY = Math.min(startY, endY) - 24;
+            const localY = absolute.y + dimensions.height / 2;
+            const startFlow = rotatePoint({ x: absolute.x, y: localY }, center, angleRad);
+            const endFlow = rotatePoint({ x: absolute.x + dimensions.width, y: localY }, center, angleRad);
+            const controlFlow = rotatePoint(
+              { x: absolute.x + dimensions.width / 2, y: localY + lineInfo.lineBend },
+              center,
+              angleRad,
+            );
+            const toScreen = (pt: { x: number; y: number }) => ({
+              x: pt.x * viewport.zoom + viewport.x,
+              y: pt.y * viewport.zoom + viewport.y,
+            });
+            const start = toScreen(startFlow);
+            const end = toScreen(endFlow);
+            const control = toScreen(controlFlow);
+            const mid = {
+              x: (start.x + 2 * control.x + end.x) / 4,
+              y: (start.y + 2 * control.y + end.y) / 4,
+            };
+            const d = `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+            const pillX = mid.x;
+            const pillY = Math.min(start.y, end.y, mid.y) - 24;
 
             return (
               <div key={`${peer.sessionId}:sel:${nodeId}`} data-peer-selection={nodeId} data-peer-color={peer.color}>
-                <div
-                  className="absolute rounded-full"
-                  style={{
-                    left: centerX - length / 2,
-                    top: centerY - 6,
-                    width: length,
-                    height: 12,
-                    transform: `rotate(${lineInfo.lineAngle}deg)`,
-                    border: `2px solid ${peer.color}`,
-                    boxShadow: `0 0 0 2px ${peer.color}26`,
-                  }}
-                />
+                <svg className="absolute inset-0 h-full w-full overflow-visible" fill="none">
+                  <path
+                    d={d}
+                    stroke={peer.color}
+                    strokeWidth="9"
+                    strokeOpacity="0.22"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <path d={d} stroke={peer.color} strokeWidth="2.5" strokeLinecap="round" fill="none" />
+                  <circle cx={start.x} cy={start.y} r="4" fill="#FFFFFF" stroke={peer.color} strokeWidth="2" />
+                  <circle cx={end.x} cy={end.y} r="4" fill="#FFFFFF" stroke={peer.color} strokeWidth="2" />
+                </svg>
                 <span
-                  className="absolute inline-block rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-white shadow-sm"
+                  className="absolute inline-block -translate-x-1/2 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-white shadow-sm"
                   style={{
                     left: pillX,
                     top: pillY,
