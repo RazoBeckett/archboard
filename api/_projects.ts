@@ -284,6 +284,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
             count,
           });
         }
+        const savedAt = existing ? Math.max(existing.updatedAt, project.updatedAt, Date.now()) : project.updatedAt;
         const saved = yield* query(
           (db) =>
             db
@@ -293,7 +294,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
                 userId: auth.userId,
                 name: project.name,
                 createdAt: project.createdAt,
-                updatedAt: project.updatedAt,
+                updatedAt: savedAt,
                 presentation: project.presentation,
                 nodeCount: project.nodeCount,
                 compressionCodec: project.compression.codec,
@@ -305,7 +306,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
                 target: projects.id,
                 set: {
                   name: project.name,
-                  updatedAt: project.updatedAt,
+                  updatedAt: savedAt,
                   presentation: project.presentation,
                   nodeCount: project.nodeCount,
                   compressionCodec: project.compression.codec,
@@ -313,25 +314,15 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
                   compressionOriginalSize: project.compression.originalSize,
                   workspaceId: project.workspaceId,
                 },
-                setWhere: sql`${projects.userId} = ${auth.userId} AND ${projects.updatedAt} <= ${project.updatedAt}`,
+                setWhere: sql`${projects.userId} = ${auth.userId}`,
               })
               .returning({ id: projects.id }),
           "projects.save",
         );
         if (saved.length === 0) {
-          const current = (yield* query(
-            (db) => db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, project.id)).limit(1),
-            "projects.findAfterSave",
-          ))[0];
-          if (current?.userId === auth.userId) {
-            return sendJson(res, 409, {
-              ok: false,
-              error: "A newer project revision is already saved. Reload before saving.",
-            });
-          }
           return sendJson(res, 404, PROJECT_NOT_FOUND);
         }
-        return sendJson(res, 200, { ok: true, project });
+        return sendJson(res, 200, { ok: true, project: { ...project, updatedAt: savedAt } });
       }
 
       if (req.method === "DELETE") {

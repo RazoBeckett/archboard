@@ -81,11 +81,18 @@ export function useProjectPersistence(options: PersistenceOptions) {
       void session.close();
     };
   }, [projectId, syncProjectToRemote]);
-  const hasMountedRef = useRef(false);
+  const initialSnapshotRef = useRef<DiagramEdit | null>(null);
   useEffect(() => {
     setDiagram(nodes, edges);
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
+    const initial = initialSnapshotRef.current;
+    if (
+      !initial ||
+      initial.projectId !== projectId ||
+      (initial.nodes === nodes && initial.edges === edges && initial.referenceImage === referenceImage)
+    ) {
+      if (!initial || initial.projectId !== projectId) {
+        initialSnapshotRef.current = { projectId, nodes, edges, referenceImage };
+      }
       return;
     }
     worker.current?.markDirty();
