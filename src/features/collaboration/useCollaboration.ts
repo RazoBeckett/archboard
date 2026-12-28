@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { COLLAB_PROTOCOL_VERSION, collaboratorColor, decodeServerMessage } from "./collaboration-protocol";
+import type { CollabOperation, FlowPoint, NodePositionUpdate, PeerPresence } from "./collaboration-protocol";
+
+export type CollabConnectionStatus = "connecting" | "connected" | "disconnected";
+
+type RemoteDiagramPatch = {
+  nodes: Array<unknown>;
+  edges: Array<unknown>;
+  referenceImage: unknown;
+};
+
+type UseCollaborationOptions = {
+  enabled: boolean;
+  projectId: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  getAccessToken: () => Promise<string | null>;
+  getCurrentDiagram: () => RemoteDiagramPatch;
+  onRemoteDiagram: (diagram: RemoteDiagramPatch) => void;
+  onRemotePositions: (updates: Array<NodePositionUpdate>) => void;
+};
+
+const CURSOR_THROTTLE_MS = 45;
+const POSITION_THROTTLE_MS = 32;
+const DIAGRAM_DEBOUNCE_MS = 120;
+const HEARTBEAT_MS = 25_000;
+
+function buildWebSocketUrl(projectId: string, token: string): string {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const params = new URLSearchParams({ projectId });
+  if (token) {
+    params.set("token", token);
+  }
+  return `${protocol}//${window.location.host}/api/collab/ws?${params.toString()}`;
+}
+
+export function useCollaboration(options: UseCollaborationOptions) {
+  const { enabled, projectId, userId, userName, userEmail, getAccessToken } = options;
+  const [status, setStatus] = useState<CollabConnectionStatus>(enabled ? "connecting" : "disconnected");
+  const [peers, setPeers] = useState<Array<PeerPresence>>([]);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const revisionRef = useRef(0);
+  const isApplyingRemoteRef = useRef(false);
+  const lastCursorSentRef = useRef(0);
+  const lastPosSentRef = useRef(0);
+  const diagramTimerRef = useRef<number | null>(null);
+  const pendingDiagramRef = useRef<RemoteDiagramPatch | null>(null);
+  const callbacksRef = useRef(options);
+  useEffect(() => {
+    callbacksRef.current = options;
+  }, [options]);
+
+  const sendJson = useCallback((payload: unknown) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }, []);
+
+  const sendOp = useCallback(
+    (op: CollabOperation) => {
+      const opId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      sendJson({
+        type: "op",
+        opId,
+        baseRevision: revisionRef.current,
+        op,
+      });
+    },
+    [sendJson],
+  );
+
+  const broadcastCursor = useCallback(
+    (cursor: FlowPoint | null, selectedNodeIds: Array<string> = []) => {
+      if (!enabled) {
+        return;
+      }
+      const now = Date.now();
+      if (cursor !== null && now - lastCursorSentRef.current < CURSOR_THROTTLE_MS) {
+        return;
+      }
+      lastCursorSentRef.current = now;
+      sendJson({
+        type: "presence",
+        cursor,
+        selectedNodeIds,
+      });
+    },
+    [enabled, sendJson],
+  );
+
+  const broadcastPositions = useCallback(
+    (updates: Array<NodePositionUpdate>) => {
+      if (!enabled || isApplyingRemoteRef.current || updates.length === 0) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastPosSentRef.current < POSITION_THROTTLE_MS) {
+        return;
+      }
+      lastPosSentRef.current = now;
+      sendOp({ type: "nodes.position", updates });
+    },
+    [enabled, sendOp],
+  );
+
+  const broadcastDiagram = useCallback(
+    (diagram: RemoteDiagramPatch) => {
+      if (!enabled || isApplyingRemoteRef.current) {
+        return;
+      }
+      pendingDiagramRef.current = diagram;
+      if (diagramTimerRef.current !== null) {
+        window.clearTimeout(diagramTimerRef.current);
+      }
+      diagramTimerRef.current = window.setTimeout(() => {
+        diagramTimerRef.current = null;
+        const latest = pendingDiagramRef.current;
+        pendingDiagramRef.current = null;
+        if (latest && !isApplyingRemoteRef.current) {
+          sendOp({
+            type: "diagram.sync",
+            nodes: latest.nodes,
+            edges: latest.edges,
+            referenceImage: latest.referenceImage,
+          });
+        }
+      }, DIAGRAM_DEBOUNCE_MS);
+    },
+    [enabled, sendOp],
+  );
+
+  useEffect(() => {
+    if (!enabled || !projectId) {
+      return;
+    }
+
+    let disposed = false;
+    let reconnectTimer: number | null = null;
+    let heartbeatTimer: number | null = null;
+    let reconnectAttempt = 0;
+
+    const connect = () => {
+      if (disposed) {
+        return;
+      }
+      setStatus("connecting");
+      void getAccessToken()
+        .catch(() => null)
+        .then((token) => {
+          if (disposed) {
+            return;
+          }
+          const ws = new WebSocket(buildWebSocketUrl(projectId, token ?? ""));
+          wsRef.current = ws;
+
+          ws.addEventListener("open", () => {
+            if (disposed) {
+              ws.close();
+              return;
+            }
+            reconnectAttempt = 0;
+            setStatus("connected");
+            const current = callbacksRef.current.getCurrentDiagram();
+            ws.send(
+              JSON.stringify({
+                type: "join",
+                projectId,
+                protocolVersion: COLLAB_PROTOCOL_VERSION,
+                lastKnownRevision: revisionRef.current,
+                user: {
+                  userId,
+                  name: userName || userEmail.split("@")[0] || "Collaborator",
+                  email: userEmail,
+                  color: collaboratorColor(userId || userEmail),
+                },
+                initialDiagram: current,
+              }),
+            );
+            heartbeatTimer = window.setInterval(() => {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "ping" }));
+              }
+            }, HEARTBEAT_MS);
+          });
+
+          ws.addEventListener("message", (event) => {
+            if (typeof event.data !== "string") {
+              return;
+            }
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            const decoded = decodeServerMessage(parsed);
+            if (decoded._tag === "None") {
+              return;
+            }
+            const message = decoded.value;
+
+            if (message.type === "snapshot") {
+              revisionRef.current = message.revision;
+              setPeers([...message.peers]);
+              if (message.hasDiagram && message.revision > 0) {
+                isApplyingRemoteRef.current = true;
+                callbacksRef.current.onRemoteDiagram({
+                  nodes: [...message.nodes],
+                  edges: [...message.edges],
+                  referenceImage: message.referenceImage,
+                });
+                window.setTimeout(() => {
+                  isApplyingRemoteRef.current = false;
+                }, 0);
+              }
+              return;
+            }
+
+            if (message.type === "ack") {
+              revisionRef.current = Math.max(revisionRef.current, message.revision);
+              return;
+            }
+
+            if (message.type === "patch") {
+              revisionRef.current = Math.max(revisionRef.current, message.revision);
+              isApplyingRemoteRef.current = true;
+              if (message.op.type === "diagram.sync") {
+                callbacksRef.current.onRemoteDiagram({
+                  nodes: [...message.op.nodes],
+                  edges: [...message.op.edges],
+                  referenceImage: message.op.referenceImage,
+                });
+              } else if (message.op.type === "nodes.position") {
+                callbacksRef.current.onRemotePositions([...message.op.updates]);
+              }
+              window.setTimeout(() => {
+                isApplyingRemoteRef.current = false;
+              }, 0);
+              return;
+            }
+
+            if (message.type === "peer_joined") {
+              setPeers((current) => [
+                ...current.filter((peer) => peer.sessionId !== message.peer.sessionId),
+                message.peer,
+              ]);
+              return;
+            }
+
+            if (message.type === "peer_left") {
+              setPeers((current) => current.filter((peer) => peer.sessionId !== message.sessionId));
+              return;
+            }
+
+            if (message.type === "presence") {
+              setPeers((current) => {
+                const index = current.findIndex((peer) => peer.sessionId === message.peer.sessionId);
+                if (index < 0) {
+                  return [...current, message.peer];
+                }
+                const next = [...current];
+                next[index] = message.peer;
+                return next;
+              });
+            }
+          });
+
+          const scheduleReconnect = () => {
+            if (heartbeatTimer !== null) {
+              window.clearInterval(heartbeatTimer);
+              heartbeatTimer = null;
+            }
+            if (wsRef.current === ws) {
+              wsRef.current = null;
+            }
+            if (disposed) {
+              return;
+            }
+            setStatus("disconnected");
+            const delay = Math.min(1000 * 2 ** reconnectAttempt, 10_000);
+            reconnectAttempt += 1;
+            reconnectTimer = window.setTimeout(connect, delay);
+          };
+
+          ws.addEventListener("close", scheduleReconnect);
+          ws.addEventListener("error", () => {
+            ws.close();
+          });
+        });
+    };
+
+    connect();
+
+    return () => {
+      disposed = true;
+      if (diagramTimerRef.current !== null) {
+        window.clearTimeout(diagramTimerRef.current);
+        diagramTimerRef.current = null;
+      }
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+      if (heartbeatTimer !== null) {
+        window.clearInterval(heartbeatTimer);
+      }
+      const ws = wsRef.current;
+      wsRef.current = null;
+      if (ws) {
+        ws.close();
+      }
+      setPeers([]);
+      setStatus("disconnected");
+    };
+  }, [enabled, projectId, userId, userName, userEmail, getAccessToken]);
+
+  return {
+    peers,
+    status,
+    isApplyingRemoteRef,
+    broadcastCursor,
+    broadcastPositions,
+    broadcastDiagram,
+  };
+}

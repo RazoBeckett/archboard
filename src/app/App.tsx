@@ -699,6 +699,16 @@ function App() {
         syncProjectToRemote={syncProjectToRemote}
         isTrial={!user && !isDev}
         onSignIn={startAuth}
+        userId={isDev ? "dev-user" : (user?.id ?? "")}
+        userName={
+          isDev
+            ? "Local workspace"
+            : [user?.firstName, user?.lastName]
+                .filter((value): value is string => Boolean(value))
+                .join(" ")
+                .trim() || (typeof user?.email === "string" ? (user.email.split("@")[0] ?? "Archboard user") : "")
+        }
+        userEmail={isDev ? "dev@localhost" : (user?.email ?? "")}
       />
     </Suspense>
   );

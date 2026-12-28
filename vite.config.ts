@@ -16,6 +16,7 @@ import projectShareApi from "./api/_project-share";
 import projectsApi from "./api/_projects";
 import viewArchboardDig from "./api/_view-archboard-dig";
 import workspacesApi from "./api/_workspaces";
+import { attachCollaborationWebSocket } from "./api/collaboration/dev-ws-server";
 import { generatedDiagramSkill } from "./src/lib/diagramContract.ts";
 import { logger } from "./src/lib/logger";
 import { startChatGPTCallbackServer } from "./tools/chatgpt-callback-server";
@@ -135,6 +136,18 @@ function projectCollaboratorsDevApi(): Plugin {
           await projectCollaboratorsApi(req, res);
         })().catch(next);
       });
+    },
+  };
+}
+function collaborationDevWs(): Plugin {
+  return {
+    name: "collaboration-dev-ws",
+    configureServer(server) {
+      if (!server.httpServer) {
+        return;
+      }
+      const detach = attachCollaborationWebSocket(server.httpServer);
+      server.httpServer.on("close", detach);
     },
   };
 }
@@ -490,6 +503,7 @@ export default defineConfig(() => {
       projectsDevApi(),
       workspacesDevApi(),
       projectCollaboratorsDevApi(),
+      collaborationDevWs(),
       fontsDevApi(),
       profileDevApi(),
       projectShareDevApi(),

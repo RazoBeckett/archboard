@@ -56,6 +56,9 @@ import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, u
 import type { RefObject } from "react";
 
 import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
+import { CollaboratorAvatars } from "@/features/collaboration/CollaboratorAvatars";
+import { RemoteCursors } from "@/features/collaboration/RemoteCursors";
+import { useCollaboration } from "@/features/collaboration/useCollaboration";
 import type { ProjectSave } from "@/features/projects/latestProjectSave";
 import { useProjectPersistence } from "@/features/projects/useProjectPersistence";
 
@@ -536,6 +539,9 @@ type EditorProps = {
   syncProjectToRemote: ProjectSave<Project>;
   isTrial: boolean;
   onSignIn: () => void;
+  userId?: string;
+  userName?: string;
+  userEmail?: string;
 };
 
 function changedAssistantNodeIds(
@@ -568,7 +574,16 @@ function changedAssistantNodeIds(
   return [...changed];
 }
 
-export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, onSignIn }: EditorProps) {
+export function Editor({
+  project,
+  getAccessToken,
+  syncProjectToRemote,
+  isTrial,
+  onSignIn,
+  userId = "",
+  userName = "",
+  userEmail = "",
+}: EditorProps) {
   const hasCoarsePointer = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
   const renderedTheme = useRenderedTheme();
   const documentTitleInputRef = useInitialFocus<HTMLInputElement>();
@@ -1271,6 +1286,62 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
     setDiagram,
     syncProjectToRemote,
   });
+  const latestDiagramRef = useRef({ nodes, edges, referenceImage });
+  useEffect(() => {
+    latestDiagramRef.current = { nodes, edges, referenceImage };
+  }, [nodes, edges, referenceImage]);
+  const {
+    peers: collabPeers,
+    status: collabStatus,
+    broadcastCursor,
+    broadcastPositions,
+    broadcastDiagram,
+  } = useCollaboration({
+    enabled: !isTrial,
+    projectId: project.id,
+    userId,
+    userName,
+    userEmail,
+    getAccessToken,
+    getCurrentDiagram: () => latestDiagramRef.current,
+    onRemoteDiagram: (remote) => {
+      setNodes(normalizeDiagramNodes(remote.nodes).map(normalizeDiamondNode));
+      setEdges(normalizeDiagramEdges(remote.edges));
+      if (remote.referenceImage === null) {
+        setReferenceImage(null);
+      }
+    },
+    onRemotePositions: (updates) => {
+      const byId = new Map(updates.map((update) => [update.id, update]));
+      setNodes((current) =>
+        current.map((node) => {
+          const update = byId.get(node.id);
+          if (!update) {
+            return node;
+          }
+          if (update.parentId) {
+            return {
+              ...node,
+              position: { x: update.position.x, y: update.position.y },
+              parentId: update.parentId,
+            };
+          }
+          return {
+            ...node,
+            position: { x: update.position.x, y: update.position.y },
+          };
+        }),
+      );
+    },
+  });
+  const hasMountedCollabRef = useRef(false);
+  useEffect(() => {
+    if (!hasMountedCollabRef.current) {
+      hasMountedCollabRef.current = true;
+      return;
+    }
+    broadcastDiagram({ nodes, edges, referenceImage });
+  }, [nodes, edges, referenceImage, broadcastDiagram]);
   const setNodeErasingVisual = useCallback((id: string, erasing: boolean) => {
     const stage = canvas.current;
     if (!stage) {
@@ -3020,7 +3091,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
   return (
     <main className="app-shell flex [height:100dvh] [min-height:0] flex-col overflow-hidden [background:var(--color-ui-slate-10)] dark:bg-(--surface-page) dark:text-(--text-primary) dark:[&_.canvas-grid-toggle[aria-pressed='false']]:border-(--border-subtle) dark:[&_.canvas-grid-toggle[aria-pressed='false']]:bg-(--surface-control) dark:[&_.canvas-grid-toggle[aria-pressed='false']]:text-(--text-secondary) dark:[&_.panel-reopen]:border-(--border-subtle) dark:[&_.panel-reopen]:bg-(--surface-panel) dark:[&_.panel-reopen]:text-(--text-primary) dark:[&_.presentation-button]:border-ui-teal-740 dark:[&_.presentation-button]:bg-ui-teal-960 dark:[&_.presentation-button]:text-ui-teal-510 dark:[&_.presentation-button:hover]:border-ui-teal-680 dark:[&_.presentation-button:hover]:bg-ui-teal-910 dark:[&_.presentation-button:hover]:text-(--text-primary) dark:[&_.quick-png-button]:border-ui-teal-740 dark:[&_.quick-png-button]:bg-ui-teal-960 dark:[&_.quick-png-button]:text-ui-teal-510 dark:[&_.quick-png-button:hover]:border-ui-teal-680 dark:[&_.quick-png-button:hover]:bg-ui-teal-910 dark:[&_.quick-png-button:hover]:text-(--text-primary) dark:[&_:is(_.document-title,_.document-name,_.panel-heading,_.panel-note,_.section-label,_.field>span,_.helper,_.inspector-tabs_button,_.panel-tabs_button,_.panel-mode-tabs_button,_.toolbar-group_button_)]:text-(--text-secondary)">
       <div className="workspace relative flex [min-height:0] flex-1">
-        <div className="absolute top-3 left-3 z-[50] max-[700px]:right-3 max-[700px]:left-3">
+        <div className="absolute top-3 left-3 z-[50] flex items-center gap-2.5 max-[700px]:right-3 max-[700px]:left-3">
           <WorkspaceMenu
             projectName={nameDraft}
             syncStatus={syncStatus}
@@ -3067,6 +3138,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
             copyImageState={{ busy: copyPngBusy, copied: copyPngDone }}
             exportBusy={exportBusy}
           />
+          {!isTrial && <CollaboratorAvatars peers={collabPeers} status={collabStatus} />}
         </div>
         <div
           className={`pointer-events-none absolute top-0 bottom-0 left-0 z-[28] [margin-block:auto] h-[min(700px,_calc(100dvh_-_160px))] [--left-panel-motion-duration:260ms] [--left-panel-motion-easing:cubic-bezier(0.22,_1,_0.36,_1)] [transition:width_var(--left-panel-motion-duration)_var(--left-panel-motion-easing)] motion-reduce:[transition-delay:0ms] motion-reduce:[transition-duration:0.01ms] max-[700px]:top-14 max-[700px]:bottom-2 max-[700px]:m-0 max-[700px]:h-auto max-[700px]:w-[min(320px,_calc(100vw_-_40px))]! max-[700px]:[&:has(.left-panel:not(.is-collapsed))]:z-[54] left-panel-dock${leftPanelOpen ? " is-open" : ""}`}
@@ -3261,6 +3333,16 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
             onPointerMoveCapture={onDrawingPointerMove}
             onPointerUpCapture={onDrawingPointerUp}
             onPointerCancelCapture={onDrawingPointerCancel}
+            onPointerMove={(event) => {
+              if (!isTrial) {
+                broadcastCursor(reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
+              }
+            }}
+            onPointerLeave={() => {
+              if (!isTrial) {
+                broadcastCursor(null);
+              }
+            }}
             onClickCapture={suppressDrawingClick}
             onContextMenuCapture={handleCanvasContextMenu}
           >
@@ -3422,6 +3504,15 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                   if (!draggingSnapshotTaken.current) {
                     draggingSnapshotTaken.current = true;
                     snapshot();
+                  }
+                  const positionUpdates = changes
+                    .filter(
+                      (c): c is typeof c & { type: "position"; position: { x: number; y: number } } =>
+                        c.type === "position" && Boolean(c.position),
+                    )
+                    .map((c) => ({ id: c.id, position: { x: c.position.x, y: c.position.y } }));
+                  if (positionUpdates.length > 0) {
+                    broadcastPositions(positionUpdates);
                   }
                 } else if (changes.some((c) => c.type === "position" && c.dragging === false)) {
                   draggingSnapshotTaken.current = false;
@@ -3593,6 +3684,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                   }
                 }}
               />
+              {!isTrial && <RemoteCursors peers={collabPeers} />}
             </ReactFlow>
             {assistant.chatBusy && (
               <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} workingLabel={assistant.workingLabel} />
