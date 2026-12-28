@@ -3330,14 +3330,14 @@ export function Editor({
             style={canvasBackgroundColor ? { backgroundColor: canvasBackgroundColor } : undefined}
             ref={canvas}
             onPointerDownCapture={onDrawingPointerDown}
-            onPointerMoveCapture={onDrawingPointerMove}
-            onPointerUpCapture={onDrawingPointerUp}
-            onPointerCancelCapture={onDrawingPointerCancel}
-            onPointerMove={(event) => {
+            onPointerMoveCapture={(event) => {
               if (!isTrial) {
                 broadcastCursor(reactFlow.screenToFlowPosition({ x: event.clientX, y: event.clientY }));
               }
+              onDrawingPointerMove(event);
             }}
+            onPointerUpCapture={onDrawingPointerUp}
+            onPointerCancelCapture={onDrawingPointerCancel}
             onPointerLeave={() => {
               if (!isTrial) {
                 broadcastCursor(null);
@@ -3684,8 +3684,8 @@ export function Editor({
                   }
                 }}
               />
-              {!isTrial && <RemoteCursors peers={collabPeers} />}
             </ReactFlow>
+            {!isTrial && <RemoteCursors peers={collabPeers} />}
             {assistant.chatBusy && (
               <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} workingLabel={assistant.workingLabel} />
             )}

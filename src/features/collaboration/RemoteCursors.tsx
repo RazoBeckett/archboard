@@ -14,7 +14,7 @@ export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
   }
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-0 z-[45] overflow-hidden" aria-hidden="true">
       {visiblePeers.map((peer) => {
         const cursor = peer.cursor;
         if (!cursor) {

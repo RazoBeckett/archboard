@@ -23,9 +23,9 @@ type UseCollaborationOptions = {
   onRemotePositions: (updates: Array<NodePositionUpdate>) => void;
 };
 
-const CURSOR_THROTTLE_MS = 45;
+const CURSOR_THROTTLE_MS = 32;
 const POSITION_THROTTLE_MS = 32;
-const DIAGRAM_DEBOUNCE_MS = 120;
+const DIAGRAM_DEBOUNCE_MS = 180;
 const HEARTBEAT_MS = 25_000;
 
 function buildWebSocketUrl(projectId: string, token: string): string {
@@ -45,6 +45,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const wsRef = useRef<WebSocket | null>(null);
   const revisionRef = useRef(0);
   const isApplyingRemoteRef = useRef(false);
+  const skipNextDiagramBroadcastRef = useRef(false);
   const lastCursorSentRef = useRef(0);
   const lastPosSentRef = useRef(0);
   const diagramTimerRef = useRef<number | null>(null);
@@ -110,7 +111,14 @@ export function useCollaboration(options: UseCollaborationOptions) {
 
   const broadcastDiagram = useCallback(
     (diagram: RemoteDiagramPatch) => {
-      if (!enabled || isApplyingRemoteRef.current) {
+      if (!enabled) {
+        return;
+      }
+      if (skipNextDiagramBroadcastRef.current) {
+        skipNextDiagramBroadcastRef.current = false;
+        return;
+      }
+      if (isApplyingRemoteRef.current) {
         return;
       }
       pendingDiagramRef.current = diagram;
@@ -121,7 +129,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
         diagramTimerRef.current = null;
         const latest = pendingDiagramRef.current;
         pendingDiagramRef.current = null;
-        if (latest && !isApplyingRemoteRef.current) {
+        if (latest && !isApplyingRemoteRef.current && !skipNextDiagramBroadcastRef.current) {
           sendOp({
             type: "diagram.sync",
             nodes: latest.nodes,
@@ -208,6 +216,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
               revisionRef.current = message.revision;
               setPeers([...message.peers]);
               if (message.hasDiagram && message.revision > 0) {
+                if (diagramTimerRef.current !== null) {
+                  window.clearTimeout(diagramTimerRef.current);
+                  diagramTimerRef.current = null;
+                  pendingDiagramRef.current = null;
+                }
+                skipNextDiagramBroadcastRef.current = true;
                 isApplyingRemoteRef.current = true;
                 callbacksRef.current.onRemoteDiagram({
                   nodes: [...message.nodes],
@@ -228,6 +242,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
 
             if (message.type === "patch") {
               revisionRef.current = Math.max(revisionRef.current, message.revision);
+              if (diagramTimerRef.current !== null) {
+                window.clearTimeout(diagramTimerRef.current);
+                diagramTimerRef.current = null;
+                pendingDiagramRef.current = null;
+              }
+              skipNextDiagramBroadcastRef.current = true;
               isApplyingRemoteRef.current = true;
               if (message.op.type === "diagram.sync") {
                 callbacksRef.current.onRemoteDiagram({
