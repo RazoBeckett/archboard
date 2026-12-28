@@ -262,6 +262,12 @@ export function remoteProjectSummary(project: RemoteProject): ProjectSummary {
   if (project.presentation !== undefined) {
     result.presentation = project.presentation;
   }
+  if (project.sharedRole !== undefined) {
+    result.sharedRole = project.sharedRole;
+  }
+  if (project.ownerEmail !== undefined) {
+    result.ownerEmail = project.ownerEmail;
+  }
   return result;
 }
 export function migrateLegacySummary(summary: LegacyProjectSummary): ProjectSummary | null {

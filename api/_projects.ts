@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
 import { remoteProjectSchema } from "../src/lib/projectContract.js";
@@ -11,22 +11,59 @@ import { authenticate } from "./_workos-user.js";
 export type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { projectCount, query } from "./_db.js";
 import { devUserEmail, devUserId, isDev } from "./_env.js";
-import { projects } from "./_schema.js";
+import { projectCollaborators, projects, users } from "./_schema.js";
 import { handleSkills } from "./_skills.js";
 const FREE_PROJECT_LIMIT = 25;
 const projectLimit = isDev ? Number.POSITIVE_INFINITY : FREE_PROJECT_LIMIT;
 const PROJECT_NOT_FOUND = { ok: false, error: "Project not found." };
-function rowToProject(row: typeof projects.$inferSelect): RemoteProject {
-  return {
+function rowToProject(
+  row: typeof projects.$inferSelect,
+  extras?: { sharedRole?: "owner" | "editor"; ownerEmail?: string | null },
+): RemoteProject {
+  const base = {
     id: row.id,
     name: row.name,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     presentation: row.presentation,
     nodeCount: row.nodeCount,
-    compression: { codec: "deflate", data: row.compressionData, originalSize: row.compressionOriginalSize },
+    compression: { codec: "deflate" as const, data: row.compressionData, originalSize: row.compressionOriginalSize },
     workspaceId: row.workspaceId,
   };
+  if (extras?.sharedRole && extras.ownerEmail !== undefined) {
+    return { ...base, sharedRole: extras.sharedRole, ownerEmail: extras.ownerEmail };
+  }
+  if (extras?.sharedRole) {
+    return { ...base, sharedRole: extras.sharedRole };
+  }
+  if (extras?.ownerEmail !== undefined) {
+    return { ...base, ownerEmail: extras.ownerEmail };
+  }
+  return base;
+}
+
+function normalizedEmail(email: string | null | undefined) {
+  return email?.trim().toLowerCase() ?? "";
+}
+
+function collaboratorMatch(userId: string, email: string) {
+  return email
+    ? or(eq(projectCollaborators.userId, userId), sql`lower(${projectCollaborators.email}) = ${email}`)
+    : eq(projectCollaborators.userId, userId);
+}
+
+function backfillCollaboratorUserId(userId: string, email: string) {
+  if (!email) {
+    return Effect.void;
+  }
+  return query(
+    (db) =>
+      db
+        .update(projectCollaborators)
+        .set({ userId })
+        .where(and(sql`lower(${projectCollaborators.email}) = ${email}`, sql`${projectCollaborators.userId} IS NULL`)),
+    "projects.backfillCollaboratorUser",
+  ).pipe(Effect.asVoid);
 }
 
 function listProjects(userId: string) {
@@ -35,8 +72,84 @@ function listProjects(userId: string) {
       (db) => db.select().from(projects).where(eq(projects.userId, userId)).orderBy(desc(projects.updatedAt)),
       "projects.listQuery",
     );
-    return result.map(rowToProject);
+    return result.map((row) => rowToProject(row, { sharedRole: "owner" }));
   }).pipe(Effect.withSpan("projects.list"));
+}
+
+function listSharedProjects(userId: string, email: string) {
+  return Effect.gen(function* () {
+    yield* backfillCollaboratorUserId(userId, email);
+    const result = yield* query(
+      (db) =>
+        db
+          .select({
+            project: projects,
+            ownerEmail: users.email,
+            role: projectCollaborators.role,
+          })
+          .from(projectCollaborators)
+          .innerJoin(projects, eq(projects.id, projectCollaborators.projectId))
+          .leftJoin(users, eq(users.id, projects.userId))
+          .where(and(collaboratorMatch(userId, email), sql`${projects.userId} <> ${userId}`))
+          .orderBy(desc(projects.updatedAt)),
+      "projects.listSharedQuery",
+    );
+    return result.map(({ project, ownerEmail, role }) =>
+      rowToProject(project, { sharedRole: role, ownerEmail: ownerEmail ?? null }),
+    );
+  }).pipe(Effect.withSpan("projects.listShared"));
+}
+
+function getAccessibleProject(projectId: string, userId: string, email: string) {
+  return Effect.gen(function* () {
+    const owned = (yield* query(
+      (db) =>
+        db
+          .select()
+          .from(projects)
+          .where(and(eq(projects.id, projectId), eq(projects.userId, userId)))
+          .limit(1),
+      "projects.getOwned",
+    ))[0];
+    if (owned) {
+      return rowToProject(owned, { sharedRole: "owner" });
+    }
+    yield* backfillCollaboratorUserId(userId, email);
+    const shared = (yield* query(
+      (db) =>
+        db
+          .select({
+            project: projects,
+            ownerEmail: users.email,
+            role: projectCollaborators.role,
+          })
+          .from(projectCollaborators)
+          .innerJoin(projects, eq(projects.id, projectCollaborators.projectId))
+          .leftJoin(users, eq(users.id, projects.userId))
+          .where(and(eq(projectCollaborators.projectId, projectId), collaboratorMatch(userId, email)))
+          .limit(1),
+      "projects.getShared",
+    ))[0];
+    if (!shared) {
+      return null;
+    }
+    return rowToProject(shared.project, { sharedRole: shared.role, ownerEmail: shared.ownerEmail ?? null });
+  }).pipe(Effect.withSpan("projects.getAccessible"));
+}
+
+function isEditorCollaborator(projectId: string, userId: string, email: string) {
+  return Effect.gen(function* () {
+    const row = (yield* query(
+      (db) =>
+        db
+          .select({ role: projectCollaborators.role })
+          .from(projectCollaborators)
+          .where(and(eq(projectCollaborators.projectId, projectId), collaboratorMatch(userId, email)))
+          .limit(1),
+      "projects.checkCollaborator",
+    ))[0];
+    return row?.role === "editor";
+  }).pipe(Effect.withSpan("projects.isEditorCollaborator"));
 }
 
 const decodeProject = Schema.decodeUnknownSync(remoteProjectSchema);
@@ -84,12 +197,22 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         });
       }
       if (req.method === "GET") {
+        const authEmail = normalizedEmail(auth.email);
+        const requestedProjectId = requestUrl.searchParams.get("projectId")?.trim();
+        if (requestedProjectId) {
+          const accessible = yield* getAccessibleProject(requestedProjectId, auth.userId, authEmail);
+          if (!accessible) {
+            return sendJson(res, 404, PROJECT_NOT_FOUND);
+          }
+          return sendJson(res, 200, { ok: true, project: accessible });
+        }
         const count = yield* projectCount(auth.userId);
         return sendJson(res, 200, {
           ok: true,
           limit: projectLimit,
           count,
           projects: yield* listProjects(auth.userId),
+          sharedProjects: yield* listSharedProjects(auth.userId, authEmail),
         });
       }
 
@@ -115,8 +238,38 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           (db) => db.select({ userId: projects.userId }).from(projects).where(eq(projects.id, project.id)).limit(1),
           "projects.findExisting",
         ))[0];
-        if (existing && existing.userId !== auth.userId) {
+        const authEmail = normalizedEmail(auth.email);
+        const isOwner = existing?.userId === auth.userId;
+        const canEditAsCollaborator =
+          Boolean(existing) && !isOwner && (yield* isEditorCollaborator(project.id, auth.userId, authEmail));
+        if (existing && !isOwner && !canEditAsCollaborator) {
           return sendJson(res, 404, PROJECT_NOT_FOUND);
+        }
+        if (canEditAsCollaborator) {
+          const updated = yield* query(
+            (db) =>
+              db
+                .update(projects)
+                .set({
+                  name: project.name,
+                  updatedAt: project.updatedAt,
+                  presentation: project.presentation,
+                  nodeCount: project.nodeCount,
+                  compressionCodec: project.compression.codec,
+                  compressionData: project.compression.data,
+                  compressionOriginalSize: project.compression.originalSize,
+                })
+                .where(and(eq(projects.id, project.id), sql`${projects.updatedAt} <= ${project.updatedAt}`))
+                .returning({ id: projects.id }),
+            "projects.saveCollaborator",
+          );
+          if (updated.length === 0) {
+            return sendJson(res, 409, {
+              ok: false,
+              error: "A newer project revision is already saved. Reload before saving.",
+            });
+          }
+          return sendJson(res, 200, { ok: true, project });
         }
         const count = yield* projectCount(auth.userId);
 

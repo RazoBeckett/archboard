@@ -111,6 +111,7 @@ import {
 import type { UploadedImage } from "../diagram/imageUpload";
 import { lineConnectorData, lineNodePatch } from "../diagram/lineData";
 import type { EdgeData, NodeData, Project, ShapeKind } from "../diagram/types";
+import { CollaboratorsSharePanel } from "../projects/CollaboratorsSharePanel";
 import type { ShareFormat } from "../projects/project-api";
 import {
   deleteProjectShare,
@@ -4315,6 +4316,7 @@ export function Editor({ project, getAccessToken, syncProjectToRemote, isTrial, 
                 <TrialFeaturePrompt feature="Share" onSignIn={onSignIn} />
               ) : (
                 <div className="live-share-panel pt-4.5">
+                  <CollaboratorsSharePanel projectId={project.id} getAccessToken={getAccessToken} />
                   <EditorHint>
                     Embed this diagram in presentation mode anywhere with an iframe. The link always shows the latest
                     saved version and needs no account.

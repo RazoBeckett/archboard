@@ -104,6 +104,29 @@ export const userSkills = sqliteTable(
   ],
 );
 
+export const projectCollaborators = sqliteTable(
+  "project_collaborators",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+    role: text("role", { enum: ["editor"] })
+      .notNull()
+      .default("editor"),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.email] }),
+    index("idx_project_collaborators_email").on(table.email),
+    index("idx_project_collaborators_user").on(table.userId),
+  ],
+);
+
 export const schema = {
   users,
   projects,
@@ -111,4 +134,5 @@ export const schema = {
   projectShares,
   projectLiveShares,
   userSkills,
+  projectCollaborators,
 };
