@@ -50,6 +50,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const skipNextDiagramBroadcastRef = useRef(false);
   const lastCursorSentRef = useRef(0);
   const lastCursorRef = useRef<FlowPoint | null>(null);
+  const lastSelectedNodeIdsRef = useRef<Array<string>>([]);
   const cursorTimerRef = useRef<number | null>(null);
   const pendingCursorRef = useRef<{ cursor: FlowPoint | null; selectedNodeIds: Array<string> } | null>(null);
   const lastPosSentRef = useRef(0);
@@ -81,7 +82,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
   );
 
   const broadcastCursor = useCallback(
-    (cursor: FlowPoint | null, selectedNodeIds: Array<string> = []) => {
+    (cursor: FlowPoint | null) => {
       if (!enabled) {
         return;
       }
@@ -89,9 +90,10 @@ export function useCollaboration(options: UseCollaborationOptions) {
         return;
       }
       lastCursorRef.current = cursor;
+      const selectedNodeIds = lastSelectedNodeIdsRef.current;
       const now = Date.now();
       const elapsed = now - lastCursorSentRef.current;
-      if (cursor !== null && elapsed < CURSOR_THROTTLE_MS) {
+      if (elapsed < CURSOR_THROTTLE_MS) {
         pendingCursorRef.current = { cursor, selectedNodeIds };
         if (cursorTimerRef.current === null) {
           cursorTimerRef.current = window.setTimeout(() => {
@@ -119,6 +121,25 @@ export function useCollaboration(options: UseCollaborationOptions) {
       sendJson({
         type: "presence",
         cursor,
+        selectedNodeIds,
+      });
+    },
+    [enabled, sendJson],
+  );
+
+  const broadcastSelection = useCallback(
+    (selectedNodeIds: Array<string>) => {
+      if (!enabled) {
+        return;
+      }
+      const prev = lastSelectedNodeIdsRef.current;
+      if (prev.length === selectedNodeIds.length && prev.every((id, index) => id === selectedNodeIds[index])) {
+        return;
+      }
+      lastSelectedNodeIdsRef.current = selectedNodeIds;
+      sendJson({
+        type: "presence",
+        cursor: lastCursorRef.current,
         selectedNodeIds,
       });
     },
@@ -302,11 +323,11 @@ export function useCollaboration(options: UseCollaborationOptions) {
                 ...current.filter((peer) => peer.sessionId !== message.peer.sessionId),
                 message.peer,
               ]);
-              if (lastCursorRef.current) {
+              if (lastCursorRef.current || lastSelectedNodeIdsRef.current.length > 0) {
                 sendJson({
                   type: "presence",
                   cursor: lastCursorRef.current,
-                  selectedNodeIds: [],
+                  selectedNodeIds: lastSelectedNodeIdsRef.current,
                 });
               }
               return;
@@ -391,6 +412,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
     status,
     isApplyingRemoteRef,
     broadcastCursor,
+    broadcastSelection,
     broadcastPositions,
     broadcastDiagram,
   };

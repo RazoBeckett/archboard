@@ -1294,6 +1294,7 @@ export function Editor({
     peers: collabPeers,
     status: collabStatus,
     broadcastCursor,
+    broadcastSelection,
     broadcastPositions,
     broadcastDiagram,
   } = useCollaboration({
@@ -3577,6 +3578,9 @@ export function Editor({
                 setNodes((items) => withSelection(items, null));
               }}
               onSelectionChange={({ nodes: selectedNodes }) => {
+                if (!isTrial) {
+                  broadcastSelection(selectedNodes.map((node) => node.id));
+                }
                 const selectedNodeIds = new Set(selectedNodes.map((node) => node.id));
                 setEdges((items) => {
                   const next = items.map((edge) => ({
