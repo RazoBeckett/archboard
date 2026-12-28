@@ -9,13 +9,12 @@ import type { PeerPresence } from "./collaboration-protocol";
 export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
   const viewport = useViewport();
   const visiblePeers = peers.filter((peer) => peer.cursor !== null);
-  if (visiblePeers.length === 0) {
-    return null;
-  }
 
   return (
     <div
       data-remote-cursors=""
+      data-peer-count={peers.length}
+      data-visible-count={visiblePeers.length}
       className="pointer-events-none absolute inset-0 z-[45] overflow-hidden"
       aria-hidden="true"
     >

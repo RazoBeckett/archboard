@@ -40,7 +40,7 @@ function buildWebSocketUrl(projectId: string, token: string): string {
 }
 
 export function useCollaboration(options: UseCollaborationOptions) {
-  const { enabled, projectId, userId, userName, userEmail, getAccessToken } = options;
+  const { enabled, projectId, userId, userName, userEmail } = options;
   const [status, setStatus] = useState<CollabConnectionStatus>(enabled ? "connecting" : "disconnected");
   const [peers, setPeers] = useState<Array<PeerPresence>>([]);
 
@@ -185,7 +185,8 @@ export function useCollaboration(options: UseCollaborationOptions) {
         return;
       }
       setStatus("connecting");
-      void getAccessToken()
+      void callbacksRef.current
+        .getAccessToken()
         .catch(() => null)
         .then((token) => {
           if (disposed) {
@@ -376,7 +377,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
       setPeers([]);
       setStatus("disconnected");
     };
-  }, [enabled, projectId, userId, userName, userEmail, getAccessToken, sendJson]);
+  }, [enabled, projectId, userId, userName, userEmail, sendJson]);
 
   return {
     peers,
