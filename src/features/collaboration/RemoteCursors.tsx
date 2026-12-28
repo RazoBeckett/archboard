@@ -14,7 +14,11 @@ export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
   }
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-[45] overflow-hidden" aria-hidden="true">
+    <div
+      data-remote-cursors=""
+      className="pointer-events-none absolute inset-0 z-[45] overflow-hidden"
+      aria-hidden="true"
+    >
       {visiblePeers.map((peer) => {
         const cursor = peer.cursor;
         if (!cursor) {
@@ -25,6 +29,9 @@ export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
         return (
           <div
             key={peer.sessionId}
+            data-peer-id={peer.sessionId}
+            data-peer-color={peer.color}
+            data-peer-pos={`${Math.round(x)},${Math.round(y)}`}
             className="absolute top-0 left-0 will-change-transform [transition:transform_45ms_linear]"
             style={{ transform: `translate3d(${x}px, ${y}px, 0)` }}
           >
