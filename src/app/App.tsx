@@ -22,6 +22,7 @@ import {
   ensureTrialProject,
   findProjectIdByRouteHash,
   openProject,
+  openSharedProject,
   projectFromViewPayload,
   readProject,
   readProjectSummaries,
@@ -446,10 +447,13 @@ function App() {
     }
     const sharedSummary = sharedProjects.find((item) => item.id === projectId);
     if (sharedSummary) {
-      setFailedProjectId(null);
-      setRemoteProjectLoadingId(null);
-      setLoadedProject(decompressProject(sharedSummary));
-      return;
+      const decompressed = decompressProject(sharedSummary);
+      if (decompressed) {
+        setFailedProjectId(null);
+        setRemoteProjectLoadingId(null);
+        setLoadedProject(openSharedProject(decompressed) ?? decompressed);
+        return;
+      }
     }
     if (!isDev && !user) {
       setFailedProjectId(projectId);
@@ -466,7 +470,14 @@ function App() {
         Effect.match({
           onSuccess: (result) => {
             setRemoteProjectLoadingId(null);
-            setLoadedProject(decompressProject(remoteProjectSummary(result.project)));
+            const decompressed = decompressProject(remoteProjectSummary(result.project));
+            if (!decompressed) {
+              setFailedProjectId(projectId);
+              setLoadedProject(null);
+              return;
+            }
+            const opened = openSharedProject(decompressed) ?? decompressed;
+            setLoadedProject(opened);
           },
           onFailure: () => {
             setRemoteProjectLoadingId(null);

@@ -369,6 +369,23 @@ export function writeActiveProject(project: Project) {
 }
 export function clearActiveProject() {
   localStorage.removeItem(scopedStorageKey(activeProjectKey));
+  sessionStorage.removeItem(sharedActiveProjectKey);
+}
+const sharedActiveProjectKey = "archboard-shared-active-project-id";
+export function openSharedProject(project: Project) {
+  if (!writeActiveProject(project)) {
+    return null;
+  }
+  sessionStorage.setItem(sharedActiveProjectKey, project.id);
+  useDiagram.setState({
+    nodes: project.nodes,
+    edges: project.edges,
+    referenceImage: project.referenceImage ?? null,
+    editingNodeId: null,
+    past: [],
+    future: [],
+  });
+  return project;
 }
 export function decompressProject(summary: ProjectSummary): Project | null {
   try {
@@ -429,6 +446,10 @@ export function openProject(id: string): Project | null {
 export function closeActiveProject() {
   const active = readActiveProject();
   if (!active) {
+    return true;
+  }
+  if (sessionStorage.getItem(sharedActiveProjectKey) === active.project.id) {
+    clearActiveProject();
     return true;
   }
   const summaries = readProjectSummaries(false);
