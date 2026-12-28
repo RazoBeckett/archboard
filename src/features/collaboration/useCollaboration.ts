@@ -30,6 +30,32 @@ const POSITION_THROTTLE_MS = 32;
 const DIAGRAM_DEBOUNCE_MS = 180;
 const HEARTBEAT_MS = 25_000;
 
+function stripEphemeralKeys(value: unknown, keys: ReadonlySet<string>) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.has(key)));
+}
+
+const EPHEMERAL_NODE_KEYS = new Set(["selected", "dragging"]);
+const EPHEMERAL_EDGE_KEYS = new Set(["selected"]);
+
+function stripEphemeralNode(node: unknown) {
+  return stripEphemeralKeys(node, EPHEMERAL_NODE_KEYS);
+}
+
+function stripEphemeralEdge(edge: unknown) {
+  return stripEphemeralKeys(edge, EPHEMERAL_EDGE_KEYS);
+}
+
+function serializeDiagramContent(diagram: RemoteDiagramPatch): string {
+  return JSON.stringify({
+    nodes: diagram.nodes.map(stripEphemeralNode),
+    edges: diagram.edges.map(stripEphemeralEdge),
+    referenceImage: diagram.referenceImage ?? null,
+  });
+}
+
 function buildWebSocketUrl(projectId: string, token: string): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const params = new URLSearchParams({ projectId });
@@ -51,6 +77,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
   const lastCursorSentRef = useRef(0);
   const lastCursorRef = useRef<FlowPoint | null>(null);
   const lastSelectedNodeIdsRef = useRef<Array<string>>([]);
+  const lastBroadcastContentRef = useRef<string | null>(null);
   const cursorTimerRef = useRef<number | null>(null);
   const pendingCursorRef = useRef<{ cursor: FlowPoint | null; selectedNodeIds: Array<string> } | null>(null);
   const lastPosSentRef = useRef(0);
@@ -173,7 +200,16 @@ export function useCollaboration(options: UseCollaborationOptions) {
       if (isApplyingRemoteRef.current) {
         return;
       }
-      pendingDiagramRef.current = diagram;
+      const serialized = serializeDiagramContent(diagram);
+      if (serialized === lastBroadcastContentRef.current) {
+        return;
+      }
+      lastBroadcastContentRef.current = serialized;
+      pendingDiagramRef.current = {
+        nodes: diagram.nodes.map(stripEphemeralNode),
+        edges: diagram.edges.map(stripEphemeralEdge),
+        referenceImage: diagram.referenceImage,
+      };
       if (diagramTimerRef.current !== null) {
         window.clearTimeout(diagramTimerRef.current);
       }
@@ -227,6 +263,12 @@ export function useCollaboration(options: UseCollaborationOptions) {
             reconnectAttempt = 0;
             setStatus("connected");
             const current = callbacksRef.current.getCurrentDiagram();
+            const sanitizedInitial = {
+              nodes: current.nodes.map(stripEphemeralNode),
+              edges: current.edges.map(stripEphemeralEdge),
+              referenceImage: current.referenceImage,
+            };
+            lastBroadcastContentRef.current = serializeDiagramContent(sanitizedInitial);
             ws.send(
               JSON.stringify({
                 type: "join",
@@ -239,7 +281,7 @@ export function useCollaboration(options: UseCollaborationOptions) {
                   email: userEmail,
                   color: collaboratorColor(userId || userEmail),
                 },
-                initialDiagram: current,
+                initialDiagram: sanitizedInitial,
               }),
             );
             heartbeatTimer = window.setInterval(() => {
@@ -277,11 +319,13 @@ export function useCollaboration(options: UseCollaborationOptions) {
                 }
                 skipNextDiagramBroadcastRef.current = true;
                 isApplyingRemoteRef.current = true;
-                callbacksRef.current.onRemoteDiagram({
-                  nodes: [...message.nodes],
-                  edges: [...message.edges],
+                const incoming = {
+                  nodes: message.nodes.map(stripEphemeralNode),
+                  edges: message.edges.map(stripEphemeralEdge),
                   referenceImage: message.referenceImage,
-                });
+                };
+                lastBroadcastContentRef.current = serializeDiagramContent(incoming);
+                callbacksRef.current.onRemoteDiagram(incoming);
                 window.setTimeout(() => {
                   isApplyingRemoteRef.current = false;
                 }, 0);
@@ -304,11 +348,13 @@ export function useCollaboration(options: UseCollaborationOptions) {
               skipNextDiagramBroadcastRef.current = true;
               isApplyingRemoteRef.current = true;
               if (message.op.type === "diagram.sync") {
-                callbacksRef.current.onRemoteDiagram({
-                  nodes: [...message.op.nodes],
-                  edges: [...message.op.edges],
+                const incoming = {
+                  nodes: message.op.nodes.map(stripEphemeralNode),
+                  edges: message.op.edges.map(stripEphemeralEdge),
                   referenceImage: message.op.referenceImage,
-                });
+                };
+                lastBroadcastContentRef.current = serializeDiagramContent(incoming);
+                callbacksRef.current.onRemoteDiagram(incoming);
               } else if (message.op.type === "nodes.position") {
                 callbacksRef.current.onRemotePositions([...message.op.updates]);
               }

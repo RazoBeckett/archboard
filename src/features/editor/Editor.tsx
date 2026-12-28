@@ -1306,8 +1306,22 @@ export function Editor({
     getAccessToken,
     getCurrentDiagram: () => latestDiagramRef.current,
     onRemoteDiagram: (remote) => {
-      setNodes(normalizeDiagramNodes(remote.nodes).map(normalizeDiamondNode));
-      setEdges(normalizeDiagramEdges(remote.edges));
+      const incomingNodes = normalizeDiagramNodes(remote.nodes).map(normalizeDiamondNode);
+      const incomingEdges = normalizeDiagramEdges(remote.edges);
+      setNodes((current) => {
+        const localSelected = new Set(current.filter((node) => node.selected).map((node) => node.id));
+        return incomingNodes.map((node) => ({
+          ...node,
+          selected: localSelected.has(node.id),
+        }));
+      });
+      setEdges((current) => {
+        const localSelected = new Set(current.filter((edge) => edge.selected).map((edge) => edge.id));
+        return incomingEdges.map((edge) => ({
+          ...edge,
+          selected: localSelected.has(edge.id),
+        }));
+      });
       if (remote.referenceImage === null) {
         setReferenceImage(null);
       }

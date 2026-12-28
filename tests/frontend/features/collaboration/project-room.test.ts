@@ -117,4 +117,30 @@ describe("collaboration protocol & ProjectRoom", () => {
       expect(lastPresence.peer.cursor).toEqual({ x: 120, y: 340 });
     }
   });
+
+  it("strips ephemeral selected and dragging flags from stored diagram snapshots", () => {
+    const room = new ProjectRoom("proj-3");
+    room.handleRawMessage(
+      "session-a",
+      { userId: "user-a", email: "alice@example.com", name: "Alice" },
+      JSON.stringify({
+        type: "join",
+        projectId: "proj-3",
+        protocolVersion: COLLAB_PROTOCOL_VERSION,
+        lastKnownRevision: 0,
+        user: { userId: "user-a", name: "Alice", email: "alice@example.com", color: collaboratorColor("user-a") },
+        initialDiagram: {
+          nodes: [{ id: "n1", position: { x: 10, y: 20 }, selected: true, dragging: true }],
+          edges: [{ id: "e1", source: "n1", target: "n2", selected: true }],
+          referenceImage: null,
+        },
+      }),
+      () => {},
+    );
+
+    const snapshot = room.currentSnapshot;
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.nodes[0]).toEqual({ id: "n1", position: { x: 10, y: 20 } });
+    expect(snapshot?.edges[0]).toEqual({ id: "e1", source: "n1", target: "n2" });
+  });
 });

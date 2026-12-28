@@ -27,6 +27,24 @@ type RoomSession = {
 
 const MAX_SEEN_OP_IDS = 1000;
 
+const EPHEMERAL_NODE_KEYS = new Set(["selected", "dragging"]);
+const EPHEMERAL_EDGE_KEYS = new Set(["selected"]);
+
+function stripKeys(value: unknown, keys: ReadonlySet<string>) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.has(key)));
+}
+
+function sanitizeDiagramSnapshot(snapshot: DiagramSnapshot): DiagramSnapshot {
+  return {
+    nodes: snapshot.nodes.map((node) => stripKeys(node, EPHEMERAL_NODE_KEYS)),
+    edges: snapshot.edges.map((edge) => stripKeys(edge, EPHEMERAL_EDGE_KEYS)),
+    referenceImage: snapshot.referenceImage ?? null,
+  };
+}
+
 function hasStringId(value: unknown): value is { id: string } {
   return (
     typeof value === "object" &&
@@ -104,11 +122,11 @@ export class ProjectRoom {
         return;
       }
       if (!this.snapshot && message.initialDiagram) {
-        this.snapshot = {
+        this.snapshot = sanitizeDiagramSnapshot({
           nodes: [...message.initialDiagram.nodes],
           edges: [...message.initialDiagram.edges],
           referenceImage: message.initialDiagram.referenceImage ?? null,
-        };
+        });
       }
       const displayName =
         authenticatedUser.name?.trim() ||
@@ -193,11 +211,11 @@ export class ProjectRoom {
 
   private applyOperation(op: CollabOperation): void {
     if (op.type === "diagram.sync") {
-      this.snapshot = {
+      this.snapshot = sanitizeDiagramSnapshot({
         nodes: [...op.nodes],
         edges: [...op.edges],
         referenceImage: op.referenceImage ?? null,
-      };
+      });
       return;
     }
     if (op.type === "nodes.position" && this.snapshot) {
