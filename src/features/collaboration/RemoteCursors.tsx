@@ -32,6 +32,19 @@ function getNodeDimensions(node: Node): { width: number; height: number } | null
   return { width, height };
 }
 
+function getLineSelectionInfo(node: Node) {
+  if (typeof node.data !== "object" || node.data === null) {
+    return null;
+  }
+  const kind = "kind" in node.data ? node.data.kind : undefined;
+  if (kind !== "line") {
+    return null;
+  }
+  const rawAngle = "lineAngle" in node.data ? node.data.lineAngle : undefined;
+  const lineAngle = typeof rawAngle === "number" && Number.isFinite(rawAngle) ? rawAngle : 0;
+  return { lineAngle };
+}
+
 /**
  * Renders live remote collaborator cursors and selected-shape outer-line highlights
  * converted from flow coordinates into the viewer's current screen viewport.
@@ -64,6 +77,49 @@ export function RemoteCursors({ peers }: { peers: Array<PeerPresence> }) {
             return null;
           }
           const absolute = getAbsoluteNodePosition(node, nodesById);
+          const lineInfo = getLineSelectionInfo(node);
+
+          if (lineInfo) {
+            const centerX = (absolute.x + dimensions.width / 2) * viewport.zoom + viewport.x;
+            const centerY = (absolute.y + dimensions.height / 2) * viewport.zoom + viewport.y;
+            const length = dimensions.width * viewport.zoom + SELECTION_PADDING_PX * 2;
+            const angleRad = (lineInfo.lineAngle * Math.PI) / 180;
+            const halfLen = (dimensions.width * viewport.zoom) / 2;
+            const startX = centerX - Math.cos(angleRad) * halfLen;
+            const startY = centerY - Math.sin(angleRad) * halfLen;
+            const endX = centerX + Math.cos(angleRad) * halfLen;
+            const endY = centerY + Math.sin(angleRad) * halfLen;
+            const pillX = Math.min(startX, endX);
+            const pillY = Math.min(startY, endY) - 24;
+
+            return (
+              <div key={`${peer.sessionId}:sel:${nodeId}`} data-peer-selection={nodeId} data-peer-color={peer.color}>
+                <div
+                  className="absolute rounded-full"
+                  style={{
+                    left: centerX - length / 2,
+                    top: centerY - 6,
+                    width: length,
+                    height: 12,
+                    transform: `rotate(${lineInfo.lineAngle}deg)`,
+                    border: `2px solid ${peer.color}`,
+                    boxShadow: `0 0 0 2px ${peer.color}26`,
+                  }}
+                />
+                <span
+                  className="absolute inline-block rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-white shadow-sm"
+                  style={{
+                    left: pillX,
+                    top: pillY,
+                    backgroundColor: peer.color,
+                  }}
+                >
+                  {peer.name}
+                </span>
+              </div>
+            );
+          }
+
           const left = absolute.x * viewport.zoom + viewport.x - SELECTION_PADDING_PX;
           const top = absolute.y * viewport.zoom + viewport.y - SELECTION_PADDING_PX;
           const width = dimensions.width * viewport.zoom + SELECTION_PADDING_PX * 2;
