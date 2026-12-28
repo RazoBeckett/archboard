@@ -76,7 +76,6 @@ const routeLoadingFallback = (
     <span>Loading…</span>
   </ScreenMessage>
 );
-const trialProjectReturnTo = `/project/${TRIAL_PROJECT_ID}?trial=1`;
 function App() {
   const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
   const [themePreference, setThemePreference] = useState(readThemePreference);
@@ -121,13 +120,10 @@ function App() {
       }
     }
     const currentPath = window.location.pathname;
-    const isTrialWorkspace = currentPath === "/" && !isDev && !user?.id;
     const returnTo =
-      currentPath === "/callback" || currentPath === "/login"
+      currentPath === "/callback" || currentPath === "/login" || currentPath === "/auth" || currentPath === "/"
         ? "/"
-        : isTrialWorkspace
-          ? trialProjectReturnTo
-          : `${currentPath}${window.location.search}${window.location.hash}`;
+        : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
     if (profileHash) {
       sessionStorage.setItem("archboard-profile-hash", profileHash);
@@ -135,7 +131,7 @@ function App() {
       sessionStorage.removeItem("archboard-profile-hash");
     }
     void signIn({ state: { returnTo } });
-  }, [isDev, profileHash, signIn, user?.id]);
+  }, [profileHash, signIn]);
   const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
   const isAuthRoute = path === "/auth";
   const isRootRoute = path === "/";
