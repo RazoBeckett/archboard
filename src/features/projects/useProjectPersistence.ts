@@ -20,6 +20,7 @@ type PersistenceOptions = {
   edges: Array<Edge<EdgeData>>;
   setDiagram: (nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) => void;
   syncProjectToRemote: ProjectSave<Project>;
+  localDatabase: boolean;
   skipNextCloudSaveRef?: RefObject<boolean>;
 };
 
@@ -46,7 +47,16 @@ function persistDiagram(edit: DiagramEdit) {
 }
 
 export function useProjectPersistence(options: PersistenceOptions) {
-  const { projectId, nodes, edges, referenceImage, setDiagram, syncProjectToRemote, skipNextCloudSaveRef } = options;
+  const {
+    projectId,
+    nodes,
+    edges,
+    referenceImage,
+    setDiagram,
+    syncProjectToRemote,
+    localDatabase,
+    skipNextCloudSaveRef,
+  } = options;
   const [status, setStatus] = useState<ProjectSyncStatus>("idle");
   const latest = useRef(options);
   useLatestValue(latest, options);
@@ -78,7 +88,10 @@ export function useProjectPersistence(options: PersistenceOptions) {
     worker.current = session;
     scheduler.current = schedule;
     const flushLocal = () => {
-      persistDiagram(latest.current);
+      const project = persistDiagram(latest.current);
+      if (localDatabase && project) {
+        session.flushKeepalive(project);
+      }
     };
     const cleanup = observeProjectSyncLifecycle(
       window,
@@ -98,7 +111,7 @@ export function useProjectPersistence(options: PersistenceOptions) {
       flushLocal();
       void session.close();
     };
-  }, [projectId, syncProjectToRemote]);
+  }, [projectId, syncProjectToRemote, localDatabase]);
   const lastContentRef = useRef<{ projectId: string; key: string } | null>(null);
   useEffect(() => {
     setDiagram(nodes, edges);
@@ -112,7 +125,7 @@ export function useProjectPersistence(options: PersistenceOptions) {
       return;
     }
 
-    // Remote WebSocket edits are persisted locally in the browser, never re-uploaded to the cloud DB.
+    // Remote WebSocket edits are already committed by the collaboration server.
     if (skipNextCloudSaveRef?.current) {
       skipNextCloudSaveRef.current = false;
       lastContentRef.current = { projectId, key };
@@ -120,16 +133,24 @@ export function useProjectPersistence(options: PersistenceOptions) {
       return;
     }
 
-    // Ignore ephemeral selection-only or mid-drag updates so they do not trigger cloud DB writes.
+    // Ignore ephemeral selection-only or mid-drag updates so they do not trigger database writes.
     if (key === previous.key || nodes.some((node) => node.dragging)) {
       return;
     }
 
     lastContentRef.current = { projectId, key };
-    // Save immediately to browser localStorage; debounce the cloud database write.
-    persistDiagram(edit);
+    // Keep a browser recovery copy, then write local development edits straight to its database.
+    const project = persistDiagram(edit);
+    if (!project) {
+      worker.current?.storageFailed();
+      return;
+    }
     worker.current?.markDirty();
-    scheduler.current?.submit(edit);
-  }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote, skipNextCloudSaveRef]);
+    if (localDatabase) {
+      worker.current?.submit(project);
+    } else {
+      scheduler.current?.submit(edit);
+    }
+  }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote, localDatabase, skipNextCloudSaveRef]);
   return status;
 }

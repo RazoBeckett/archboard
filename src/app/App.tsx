@@ -434,21 +434,23 @@ function App() {
     if (loadedProject?.id === projectId) {
       return;
     }
-    const localProject = openProject(projectId);
-    if (localProject) {
-      setFailedProjectId(null);
-      setRemoteProjectLoadingId(null);
-      setLoadedProject(localProject);
-      return;
-    }
-    const sharedSummary = sharedProjects.find((item) => item.id === projectId);
-    if (sharedSummary) {
-      const decompressed = decompressProject(sharedSummary);
-      if (decompressed) {
+    if (!isDev) {
+      const localProject = openProject(projectId);
+      if (localProject) {
         setFailedProjectId(null);
         setRemoteProjectLoadingId(null);
-        setLoadedProject(openSharedProject(decompressed) ?? decompressed);
+        setLoadedProject(localProject);
         return;
+      }
+      const sharedSummary = sharedProjects.find((item) => item.id === projectId);
+      if (sharedSummary) {
+        const decompressed = decompressProject(sharedSummary);
+        if (decompressed) {
+          setFailedProjectId(null);
+          setRemoteProjectLoadingId(null);
+          setLoadedProject(openSharedProject(decompressed) ?? decompressed);
+          return;
+        }
       }
     }
     if (!isDev && !user) {
@@ -697,6 +699,7 @@ function App() {
         project={loadedProject}
         getAccessToken={getAccessToken}
         syncProjectToRemote={syncProjectToRemote}
+        isDev={isDev}
         isTrial={!user && !isDev}
         onSignIn={startAuth}
         userId={isDev ? "dev-user" : (user?.id ?? "")}
