@@ -1278,6 +1278,7 @@ export function Editor({
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
+  const skipNextCloudSaveRef = useRef(false);
   const syncStatus = useProjectPersistence({
     projectId: project.id,
     nodes,
@@ -1285,6 +1286,7 @@ export function Editor({
     referenceImage,
     setDiagram,
     syncProjectToRemote,
+    skipNextCloudSaveRef,
   });
   const latestDiagramRef = useRef({ nodes, edges, referenceImage });
   useEffect(() => {
@@ -1306,6 +1308,7 @@ export function Editor({
     getAccessToken,
     getCurrentDiagram: () => latestDiagramRef.current,
     onRemoteDiagram: (remote) => {
+      skipNextCloudSaveRef.current = true;
       const incomingNodes = normalizeDiagramNodes(remote.nodes).map(normalizeDiamondNode);
       const incomingEdges = normalizeDiagramEdges(remote.edges);
       setNodes((current) => {
@@ -1327,6 +1330,7 @@ export function Editor({
       }
     },
     onRemotePositions: (updates) => {
+      skipNextCloudSaveRef.current = true;
       const byId = new Map(updates.map((update) => [update.id, update]));
       setNodes((current) =>
         current.map((node) => {
