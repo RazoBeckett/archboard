@@ -1,9 +1,12 @@
 # Archboard
 
 [![CI](https://github.com/tusharneje-07/archboard/actions/workflows/ci.yml/badge.svg)](https://github.com/tusharneje-07/archboard/actions/workflows/ci.yml)
+[![Live](https://img.shields.io/badge/Live-archboard.tusharneje.in-0f766e)](https://archboard.tusharneje.in)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Archboard is an agent-first browser application for creating, editing, presenting, and exporting system architecture diagrams.
+
+**Live app:** https://archboard.tusharneje.in
 
 ## 02. Overview
 
@@ -154,9 +157,7 @@ GitHub Actions runs `pnpm install --frozen-lockfile` and `pnpm run verify` for p
 
 Contributions are welcome. Keep changes focused on Archboard's diagram-editing and presentation workflow, avoid committing credentials or generated data, update documentation when behavior changes, and run `pnpm run verify` before opening a pull request.
 
-## 10. License
-
-## Cloudflare Workers Deployment (GitHub Integration)
+## 10. Cloudflare Workers Deployment (GitHub Integration)
 
 Archboard deploys as a single **Cloudflare Worker with Static Assets** configured in [`wrangler.jsonc`](wrangler.jsonc), including Durable Objects (SQLite-backed, Free plan compatible) for real-time collaboration WebSockets.
 
@@ -191,5 +192,7 @@ Add these in your WorkOS Dashboard:
 ```bash
 pnpm run preview:cf
 ```
+
+## 11. License
 
 Archboard is licensed under the [MIT License](LICENSE).
