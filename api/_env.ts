@@ -34,12 +34,20 @@ if (configuredEnvironment !== "dev" && configuredEnvironment !== "prod" && confi
 export const environment = configuredEnvironment === "dev" ? "dev" : "prod";
 export const isDev = environment === "dev";
 export const isProduction = !isDev;
-const stageWorkosClientId = process.env.STAGE_WORKOS_CLIENT_ID?.trim() ?? "";
-const stageWorkosApiKey = process.env.STAGE_WORKOS_API_KEY?.trim() ?? "";
-const productionTestingWorkosClientId = process.env.PROD_TEST_WORKOS_CLIENT_ID?.trim() ?? "";
-const productionTestingWorkosApiKey = process.env.PROD_TEST_WORKOS_API_KEY?.trim() ?? "";
-export const workosClientId = isDev ? stageWorkosClientId : productionTestingWorkosClientId;
-export const workosApiKey = isDev ? stageWorkosApiKey : productionTestingWorkosApiKey;
+export function getWorkosClientId(): string {
+  const configured = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+  const dev = configured === "dev";
+  return (dev ? process.env.STAGE_WORKOS_CLIENT_ID : process.env.PROD_TEST_WORKOS_CLIENT_ID)?.trim() ?? "";
+}
+
+export function getWorkosApiKey(): string {
+  const configured = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+  const dev = configured === "dev";
+  return (dev ? process.env.STAGE_WORKOS_API_KEY : process.env.PROD_TEST_WORKOS_API_KEY)?.trim() ?? "";
+}
+
+export const workosClientId = getWorkosClientId();
+export const workosApiKey = getWorkosApiKey();
 export const workosApiBaseUrl = "https://api.workos.com";
 
 export const devUserId = "dev-user";

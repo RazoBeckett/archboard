@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 import { query } from "./_db.js";
-import { workosApiBaseUrl, workosApiKey, workosClientId } from "./_env.js";
+import { getWorkosApiKey, getWorkosClientId, workosApiBaseUrl } from "./_env.js";
 import { header, RequestError } from "./_request-stream.js";
 import type { ApiRequest } from "./_request-stream.js";
 import { users } from "./_schema.js";
@@ -37,13 +37,14 @@ function workosJson<T>(url: string, schema: Schema.Decoder<T>, headers?: Record<
 
 export function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
   return Effect.gen(function* () {
-    if (!workosApiKey) {
+    const apiKey = getWorkosApiKey();
+    if (!apiKey) {
       return null;
     }
     const info = yield* workosJson(
       `${baseUrl}/user_management/users/${encodeURIComponent(userId)}`,
       Schema.Struct({ email: Schema.String }),
-      { Authorization: `Bearer ${workosApiKey}` },
+      { Authorization: `Bearer ${apiKey}` },
     );
     const email = info?.email.trim().toLowerCase() ?? "";
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
@@ -53,7 +54,8 @@ export function resolveWorkOSUserEmail(baseUrl: string, userId: string) {
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
 export function verifyUser(req: ApiRequest) {
   return Effect.gen(function* () {
-    if (!workosClientId) {
+    const clientId = getWorkosClientId();
+    if (!clientId) {
       return yield* new RequestError({ status: 500, message: "WorkOS client is not configured." });
     }
     const token = (header(req, "authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
@@ -62,10 +64,10 @@ export function verifyUser(req: ApiRequest) {
     }
     if (!keys) {
       const config = yield* workosJson(
-        `${workosApiBaseUrl}/user_management/${workosClientId}/.well-known/openid-configuration`,
+        `${workosApiBaseUrl}/user_management/${clientId}/.well-known/openid-configuration`,
         Schema.Struct({ jwks_uri: Schema.optional(Schema.String) }),
       );
-      const url = config?.jwks_uri || `${workosApiBaseUrl}/sso/jwks/${workosClientId}`;
+      const url = config?.jwks_uri || `${workosApiBaseUrl}/sso/jwks/${clientId}`;
       keys = yield* Effect.try({ try: () => createRemoteJWKSet(new URL(url)), catch: authError });
     }
     const jwks = keys;
@@ -79,7 +81,7 @@ export function verifyUser(req: ApiRequest) {
         : typeof payload.azp === "string"
           ? payload.azp
           : audience;
-    if (client && client !== workosClientId) {
+    if (client && client !== clientId) {
       return yield* new RequestError({
         status: 401,
         message: "Access token was issued for a different WorkOS application.",

@@ -16,6 +16,8 @@ vi.mock("../../api/_env.js", () => ({
   devUserId: "current-account",
   devUserEmail: "current@example.test",
   workosClientId: "",
+  getWorkosClientId: () => "",
+  getWorkosApiKey: () => "",
   workosApiBaseUrl: "https://example.test",
 }));
 
