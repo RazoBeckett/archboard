@@ -369,14 +369,18 @@ export function writeActiveProject(project: Project) {
 }
 export function clearActiveProject() {
   localStorage.removeItem(scopedStorageKey(activeProjectKey));
-  sessionStorage.removeItem(sharedActiveProjectKey);
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.removeItem(sharedActiveProjectKey);
+  }
 }
 const sharedActiveProjectKey = "archboard-shared-active-project-id";
 export function openSharedProject(project: Project) {
   if (!writeActiveProject(project)) {
     return null;
   }
-  sessionStorage.setItem(sharedActiveProjectKey, project.id);
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.setItem(sharedActiveProjectKey, project.id);
+  }
   useDiagram.setState({
     nodes: project.nodes,
     edges: project.edges,
@@ -448,7 +452,7 @@ export function closeActiveProject() {
   if (!active) {
     return true;
   }
-  if (sessionStorage.getItem(sharedActiveProjectKey) === active.project.id) {
+  if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(sharedActiveProjectKey) === active.project.id) {
     clearActiveProject();
     return true;
   }
