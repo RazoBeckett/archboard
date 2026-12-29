@@ -180,9 +180,11 @@ Archboard deploys as a single **Cloudflare Worker with Static Assets** configure
 - `TURSO_DATABASE_URL` = your Turso database URL (`libsql://...` or `https://...`)
 - `TURSO_AUTH_TOKEN` = your Turso auth token
 
-### WorkOS Redirect URI
+### WorkOS Redirect URI & Allowed Origin
 
-Add `https://<your-worker-domain>/callback` to your WorkOS Dashboard → **Redirects** list.
+Add these in your WorkOS Dashboard:
+- **Redirects:** `https://archboard.tusharneje.in/callback`
+- **Allowed web origins (CORS):** `https://archboard.tusharneje.in`
 
 ### Local Workers preview
 

@@ -2,10 +2,10 @@
   "specVersion": "1.0",
   "entries": [
     {
-      "identifier": "urn:air:archboard-iota.vercel.app:mcp:generate-architecture-diagram",
+      "identifier": "urn:air:archboard.tusharneje.in:mcp:generate-architecture-diagram",
       "displayName": "Archboard Diagram Generator",
       "type": "application/mcp-server-card+json",
-      "url": "https://archboard-iota.vercel.app/.well-known/mcp/server-card.json",
+      "url": "https://archboard.tusharneje.in/.well-known/mcp/server-card.json",
       "description": "Generate Archboard architecture diagrams from a nodes and edges JSON payload.",
       "representativeQueries": [
         "Generate an architecture diagram for a web application",
