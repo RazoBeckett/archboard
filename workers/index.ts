@@ -2,7 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 import { query } from "../api/_db.js";
-import { devUserEmail, devUserId, isDev, workosApiBaseUrl } from "../api/_env.js";
+import { devUserEmail, devUserId, isDev, setRuntimeEnv, workosApiBaseUrl } from "../api/_env.js";
 import fonts from "../api/_fonts.js";
 import livePresentation from "../api/_live-presentation.js";
 import profile from "../api/_profile.js";
@@ -59,21 +59,15 @@ const apiHandlers = {
 } satisfies Record<string, ApiHandler>;
 
 function syncEnvToProcess(env: WorkerEnv): void {
-  const entries = [
-    ["ENVIRONMENT", env.ENVIRONMENT],
-    ["PROD_TEST_WORKOS_CLIENT_ID", env.PROD_TEST_WORKOS_CLIENT_ID],
-    ["PROD_TEST_WORKOS_API_KEY", env.PROD_TEST_WORKOS_API_KEY],
-    ["STAGE_WORKOS_CLIENT_ID", env.STAGE_WORKOS_CLIENT_ID],
-    ["STAGE_WORKOS_API_KEY", env.STAGE_WORKOS_API_KEY],
-    ["TURSO_DATABASE_URL", env.TURSO_DATABASE_URL],
-    ["TURSO_AUTH_TOKEN", env.TURSO_AUTH_TOKEN],
-  ] as const;
-
-  for (const [key, value] of entries) {
-    if (typeof value === "string" && value.length > 0 && !process.env[key]) {
-      process.env[key] = value;
-    }
-  }
+  setRuntimeEnv({
+    ENVIRONMENT: env.ENVIRONMENT,
+    PROD_TEST_WORKOS_CLIENT_ID: env.PROD_TEST_WORKOS_CLIENT_ID,
+    PROD_TEST_WORKOS_API_KEY: env.PROD_TEST_WORKOS_API_KEY,
+    STAGE_WORKOS_CLIENT_ID: env.STAGE_WORKOS_CLIENT_ID,
+    STAGE_WORKOS_API_KEY: env.STAGE_WORKOS_API_KEY,
+    TURSO_DATABASE_URL: env.TURSO_DATABASE_URL,
+    TURSO_AUTH_TOKEN: env.TURSO_AUTH_TOKEN,
+  });
 }
 
 function wantsJson(request: Request): boolean {

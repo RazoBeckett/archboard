@@ -18,6 +18,8 @@ vi.mock("../../api/_env.js", () => ({
   workosClientId: "",
   getWorkosClientId: () => "",
   getWorkosApiKey: () => "",
+  getEnv: () => "",
+  setRuntimeEnv: () => {},
   workosApiBaseUrl: "https://example.test",
 }));
 

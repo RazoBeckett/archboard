@@ -6,7 +6,7 @@ import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { drizzle as drizzleWeb } from "drizzle-orm/libsql/web";
 import { Data, Effect, Semaphore } from "effect";
 
-import { isDev, devUserEmail, devUserId } from "./_env.js";
+import { getEnv, isDev, devUserEmail, devUserId } from "./_env.js";
 import { projects, schema, users } from "./_schema.js";
 
 class DatabaseError extends Data.TaggedError("DatabaseError")<{ message: string; cause?: unknown }> {}
@@ -20,7 +20,7 @@ const initialization = Semaphore.makeUnsafe(1);
 let database: Database | undefined;
 
 function requiredEnv(name: string) {
-  const value = process.env[name]?.trim();
+  const value = getEnv(name);
   if (!value) {
     throw new DatabaseError({ message: `${name} is not configured.` });
   }

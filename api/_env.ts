@@ -1,6 +1,22 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+let runtimeEnv: Record<string, string | undefined> = {};
+
+/** Called by Cloudflare Workers fetch() on each request with the real Worker env bindings. */
+export function setRuntimeEnv(env: Record<string, string | undefined>): void {
+  runtimeEnv = env;
+}
+
+export function getEnv(name: string): string {
+  const fromRuntime = runtimeEnv[name];
+  if (typeof fromRuntime === "string" && fromRuntime.trim().length > 0) {
+    return fromRuntime.trim();
+  }
+  const fromProcess = typeof process !== "undefined" ? process.env[name] : undefined;
+  return typeof fromProcess === "string" ? fromProcess.trim() : "";
+}
+
 function loadEnv() {
   if (typeof process === "undefined" || typeof process.cwd !== "function") {
     return;
@@ -26,7 +42,7 @@ function loadEnv() {
 
 loadEnv();
 
-const configuredEnvironment = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+const configuredEnvironment = getEnv("ENVIRONMENT").toLowerCase() || "prod";
 if (configuredEnvironment !== "dev" && configuredEnvironment !== "prod" && configuredEnvironment !== "production") {
   throw new Error(`ENVIRONMENT must be either "dev" or "prod"; received "${configuredEnvironment}".`);
 }
@@ -35,15 +51,15 @@ export const environment = configuredEnvironment === "dev" ? "dev" : "prod";
 export const isDev = environment === "dev";
 export const isProduction = !isDev;
 export function getWorkosClientId(): string {
-  const configured = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+  const configured = getEnv("ENVIRONMENT").toLowerCase() || "prod";
   const dev = configured === "dev";
-  return (dev ? process.env.STAGE_WORKOS_CLIENT_ID : process.env.PROD_TEST_WORKOS_CLIENT_ID)?.trim() ?? "";
+  return dev ? getEnv("STAGE_WORKOS_CLIENT_ID") : getEnv("PROD_TEST_WORKOS_CLIENT_ID");
 }
 
 export function getWorkosApiKey(): string {
-  const configured = process.env.ENVIRONMENT?.trim().toLowerCase() || "prod";
+  const configured = getEnv("ENVIRONMENT").toLowerCase() || "prod";
   const dev = configured === "dev";
-  return (dev ? process.env.STAGE_WORKOS_API_KEY : process.env.PROD_TEST_WORKOS_API_KEY)?.trim() ?? "";
+  return dev ? getEnv("STAGE_WORKOS_API_KEY") : getEnv("PROD_TEST_WORKOS_API_KEY");
 }
 
 export const workosClientId = getWorkosClientId();
