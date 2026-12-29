@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
@@ -7,8 +7,10 @@ import { Effect } from "effect";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 
+import { cosmosNameForSeed, normalizeIpAddress } from "../../src/features/collaboration/cosmosNames.js";
 import { query } from "../_db.js";
-import { devUserEmail, devUserId, isDev, workosApiBaseUrl } from "../_env.js";
+import { getDevTunnelConfig, isGuestTunnelRequest } from "../_dev-tunnel.js";
+import { isDev, workosApiBaseUrl } from "../_env.js";
 import { projectCollaborators, projects } from "../_schema.js";
 import { resolveWorkOSUserEmail, verifyUser } from "../_workos-user.js";
 import { RoomRegistry } from "./project-room.js";
@@ -17,10 +19,56 @@ const COLLAB_WS_PATH = "/api/collab/ws";
 
 const registry = new RoomRegistry();
 
-function authorizeConnection(projectId: string, token: string) {
+function readHeaderString(header: string | Array<string> | undefined): string {
+  if (typeof header === "string") {
+    return header;
+  }
+  if (Array.isArray(header)) {
+    return header[0] ?? "";
+  }
+  return "";
+}
+
+export function extractClientIp(req: {
+  headers: IncomingMessage["headers"];
+  socket?: { remoteAddress?: string | undefined } | undefined;
+}): string {
+  const cfConnectingIp = readHeaderString(req.headers["cf-connecting-ip"]);
+  if (cfConnectingIp.trim()) {
+    return normalizeIpAddress(cfConnectingIp);
+  }
+  const forwardedFor = readHeaderString(req.headers["x-forwarded-for"]);
+  if (forwardedFor.trim()) {
+    return normalizeIpAddress(forwardedFor);
+  }
+  const realIp = readHeaderString(req.headers["x-real-ip"]);
+  if (realIp.trim()) {
+    return normalizeIpAddress(realIp);
+  }
+  return normalizeIpAddress(req.socket?.remoteAddress ?? "");
+}
+
+export function resolveDevIdentity(ip: string) {
+  const normalized = normalizeIpAddress(ip);
+  const hash = createHash("sha256").update(normalized).digest("hex").slice(0, 12);
+  const userId = `ip-${hash}`;
+  return {
+    userId,
+    email: "",
+    name: cosmosNameForSeed(userId),
+  };
+}
+
+function authorizeConnection(projectId: string, token: string, clientIp: string, isTunnelGuest: boolean) {
   return Effect.gen(function* () {
     if (isDev) {
-      return { userId: devUserId, email: devUserEmail };
+      if (isTunnelGuest) {
+        const tunnelConfig = getDevTunnelConfig();
+        if (!tunnelConfig.enabled || !tunnelConfig.sharedProjectId || projectId !== tunnelConfig.sharedProjectId) {
+          return null;
+        }
+      }
+      return resolveDevIdentity(clientIp);
     }
     const syntheticReq = {
       method: "GET",
@@ -90,8 +138,10 @@ export function attachCollaborationWebSocket(httpServer: UpgradeableServer) {
       return;
     }
 
+    const clientIp = extractClientIp(req);
+    const isTunnelGuest = isDev && isGuestTunnelRequest(req);
     Effect.runFork(
-      authorizeConnection(projectId, token).pipe(
+      authorizeConnection(projectId, token, clientIp, isTunnelGuest).pipe(
         Effect.match({
           onSuccess: (authUser) => {
             if (!authUser) {

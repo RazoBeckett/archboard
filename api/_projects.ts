@@ -10,6 +10,7 @@ import { RequestError, readBody, runHandler, sendJson, decodeMetadata, badReques
 import { authenticate } from "./_workos-user.js";
 export type { ApiRequest, ApiResponse } from "./_request-stream.js";
 import { projectCount, query } from "./_db.js";
+import { getDevTunnelConfig, isGuestTunnelRequest } from "./_dev-tunnel.js";
 import { devUserEmail, devUserId, isDev } from "./_env.js";
 import { projectCollaborators, projects, users } from "./_schema.js";
 import { handleSkills } from "./_skills.js";
@@ -172,10 +173,20 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
         return;
       }
 
+      const isTunnelGuest = isDev && isGuestTunnelRequest(req);
+      const tunnelConfig = isTunnelGuest ? getDevTunnelConfig() : null;
+      const sharedTunnelProjectId = tunnelConfig?.enabled ? tunnelConfig.sharedProjectId : null;
+      if (isTunnelGuest && !sharedTunnelProjectId) {
+        return sendJson(res, 403, { ok: false, error: "This tunnel is not currently sharing a project." });
+      }
+
       const auth = isDev ? { userId: devUserId, email: devUserEmail } : yield* authenticate(req);
       const [pathname = ""] = (req.url ?? "").split("?");
       const profileMatch = pathname.match(/^\/([a-f0-9]{32})\/profile\/?$/);
       if (profileMatch && req.method === "GET") {
+        if (isTunnelGuest) {
+          return sendJson(res, 403, { ok: false, error: "Access restricted to the shared project." });
+        }
         const hash = profileMatch[1];
 
         const email = auth.email?.trim().toLowerCase() ?? "";
@@ -199,6 +210,9 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       if (req.method === "GET") {
         const authEmail = normalizedEmail(auth.email);
         const requestedProjectId = requestUrl.searchParams.get("projectId")?.trim();
+        if (isTunnelGuest && (!requestedProjectId || requestedProjectId !== sharedTunnelProjectId)) {
+          return sendJson(res, 403, { ok: false, error: "Access restricted to the shared project." });
+        }
         if (requestedProjectId) {
           const accessible = yield* getAccessibleProject(requestedProjectId, auth.userId, authEmail);
           if (!accessible) {
@@ -225,6 +239,9 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
           try: () => decodeProject(JSON.parse(raw.toString("utf8"))),
           catch: badRequest,
         });
+        if (isTunnelGuest && source.id !== sharedTunnelProjectId) {
+          return sendJson(res, 403, { ok: false, error: "Access restricted to the shared project." });
+        }
         if (Buffer.byteLength(source.compression.data, "utf8") > 5 * 1024 * 1024) {
           return yield* new RequestError({ status: 400, message: "Compressed project exceeds 5 MB." });
         }
@@ -326,6 +343,9 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
       }
 
       if (req.method === "DELETE") {
+        if (isTunnelGuest) {
+          return sendJson(res, 403, { ok: false, error: "Only the local host can delete projects." });
+        }
         const raw = yield* readBody(req);
         const value = raw.length ? decodeMetadata(JSON.parse(raw.toString("utf8"))) : {};
         const ids = Array.isArray(value.ids) ? value.ids.filter((id): id is string => typeof id === "string") : [];

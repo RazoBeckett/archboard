@@ -45,6 +45,7 @@ type RenameControls = {
 type WorkspaceMenuProps = {
   projectName: string;
   syncStatus: ProjectSyncStatus;
+  localDatabase: boolean;
   isTrial: boolean;
   rename: RenameControls;
   canvas: {
@@ -72,6 +73,7 @@ type WorkspaceMenuProps = {
 export function WorkspaceMenu({
   projectName,
   syncStatus,
+  localDatabase,
   isTrial,
   rename,
   canvas,
@@ -178,7 +180,7 @@ export function WorkspaceMenu({
               <Pencil size={16} strokeWidth={1.8} />
             </button>
           )}
-          {!isTrial && <ProjectSyncIndicator status={syncStatus} />}
+          {!isTrial && <ProjectSyncIndicator status={syncStatus} localDatabase={localDatabase} />}
           {openMenu === "project" && (
             <div
               className="workspace-menu-popover-project absolute top-[calc(100%_+_8px)] left-0 z-[100] max-h-[calc(100vh_-_76px)] w-71.5 overflow-auto rounded-(--ui-radius) bg-white p-2 text-ui-blue-180 shadow-[0_14px_36px_rgb(24_47_54_/_18%),_0_2px_7px_rgb(24_47_54_/_8%)] [border:1px_solid_var(--color-ui-teal-270)] max-[700px]:right-[auto] max-[700px]:left-0 max-[700px]:max-h-[calc(100dvh_-_76px)] max-[700px]:w-[min(286px,_calc(100vw_-_24px))] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) dark:shadow-[0_16px_40px_rgb(0_0_0_/_35%)]"

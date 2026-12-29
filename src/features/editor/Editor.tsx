@@ -13,7 +13,7 @@ import {
   useViewport,
   ViewportPortal,
 } from "@xyflow/react";
-import { Effect, Schema } from "effect";
+import { Effect, Fiber, Schema } from "effect";
 import {
   AlignCenter,
   AlignLeft,
@@ -58,6 +58,7 @@ import type { RefObject } from "react";
 import { NounProjectAiIcon } from "@/components/ui/NounProjectAiIcon";
 import { CollaboratorAvatars } from "@/features/collaboration/CollaboratorAvatars";
 import { RemoteCursors } from "@/features/collaboration/RemoteCursors";
+import { getLocalTunnelConfig, isRemoteBrowserHost } from "@/features/collaboration/tunnelConfig";
 import { useCollaboration } from "@/features/collaboration/useCollaboration";
 import type { ProjectSave } from "@/features/projects/latestProjectSave";
 import { useProjectPersistence } from "@/features/projects/useProjectPersistence";
@@ -115,6 +116,7 @@ import type { UploadedImage } from "../diagram/imageUpload";
 import { lineConnectorData, lineNodePatch } from "../diagram/lineData";
 import type { EdgeData, NodeData, Project, ShapeKind } from "../diagram/types";
 import { CollaboratorsSharePanel } from "../projects/CollaboratorsSharePanel";
+import { LocalTunnelSharePanel } from "../projects/LocalTunnelSharePanel";
 import type { ShareFormat } from "../projects/project-api";
 import {
   deleteProjectShare,
@@ -537,6 +539,7 @@ type EditorProps = {
   project: Project;
   getAccessToken: () => Promise<string | null>;
   syncProjectToRemote: ProjectSave<Project>;
+  isDev: boolean;
   isTrial: boolean;
   onSignIn: () => void;
   userId?: string;
@@ -578,6 +581,7 @@ export function Editor({
   project,
   getAccessToken,
   syncProjectToRemote,
+  isDev,
   isTrial,
   onSignIn,
   userId = "",
@@ -1286,12 +1290,41 @@ export function Editor({
     referenceImage,
     setDiagram,
     syncProjectToRemote,
+    localDatabase: isDev,
     skipNextCloudSaveRef,
   });
   const latestDiagramRef = useRef({ nodes, edges, referenceImage });
   useEffect(() => {
     latestDiagramRef.current = { nodes, edges, referenceImage };
   }, [nodes, edges, referenceImage]);
+  const [localTunnelEnabled, setLocalTunnelEnabled] = useState(
+    () => isDev && isRemoteBrowserHost(window.location.hostname),
+  );
+  useEffect(() => {
+    if (!isDev) {
+      return;
+    }
+    let active = true;
+    const fiber = Effect.runFork(
+      getLocalTunnelConfig().pipe(
+        Effect.match({
+          onSuccess: ({ config }) => {
+            if (active && (config.enabled || !isRemoteBrowserHost(window.location.hostname))) {
+              setLocalTunnelEnabled(config.enabled && config.sharedProjectId === project.id);
+            }
+          },
+          onFailure: () => {
+            // Keep default local-only state if dev tunnel endpoint is unavailable.
+          },
+        }),
+      ),
+    );
+    return () => {
+      active = false;
+      Effect.runFork(Fiber.interrupt(fiber));
+    };
+  }, [isDev, project.id]);
+  const collaborationEnabled = !isTrial && (!isDev || localTunnelEnabled);
   const {
     peers: collabPeers,
     status: collabStatus,
@@ -1300,7 +1333,7 @@ export function Editor({
     broadcastPositions,
     broadcastDiagram,
   } = useCollaboration({
-    enabled: !isTrial,
+    enabled: collaborationEnabled,
     projectId: project.id,
     userId,
     userName,
@@ -3114,6 +3147,7 @@ export function Editor({
           <WorkspaceMenu
             projectName={nameDraft}
             syncStatus={syncStatus}
+            localDatabase={isDev}
             isTrial={isTrial}
             rename={{
               editing: editingName,
@@ -3157,7 +3191,7 @@ export function Editor({
             copyImageState={{ busy: copyPngBusy, copied: copyPngDone }}
             exportBusy={exportBusy}
           />
-          {!isTrial && <CollaboratorAvatars peers={collabPeers} status={collabStatus} />}
+          {collaborationEnabled && <CollaboratorAvatars peers={collabPeers} status={collabStatus} />}
         </div>
         <div
           className={`pointer-events-none absolute top-0 bottom-0 left-0 z-[28] [margin-block:auto] h-[min(700px,_calc(100dvh_-_160px))] [--left-panel-motion-duration:260ms] [--left-panel-motion-easing:cubic-bezier(0.22,_1,_0.36,_1)] [transition:width_var(--left-panel-motion-duration)_var(--left-panel-motion-easing)] motion-reduce:[transition-delay:0ms] motion-reduce:[transition-duration:0.01ms] max-[700px]:top-14 max-[700px]:bottom-2 max-[700px]:m-0 max-[700px]:h-auto max-[700px]:w-[min(320px,_calc(100vw_-_40px))]! max-[700px]:[&:has(.left-panel:not(.is-collapsed))]:z-[54] left-panel-dock${leftPanelOpen ? " is-open" : ""}`}
@@ -3702,7 +3736,7 @@ export function Editor({
                 }}
               />
             </ReactFlow>
-            {!isTrial && <RemoteCursors peers={collabPeers} />}
+            {collaborationEnabled && <RemoteCursors peers={collabPeers} />}
             {assistant.chatBusy && (
               <AssistantWorkingOverlay targetNodeIds={assistantWorkingNodeIds} workingLabel={assistant.workingLabel} />
             )}
@@ -4425,7 +4459,17 @@ export function Editor({
                 <TrialFeaturePrompt feature="Share" onSignIn={onSignIn} />
               ) : (
                 <div className="live-share-panel pt-4.5">
-                  <CollaboratorsSharePanel projectId={project.id} getAccessToken={getAccessToken} />
+                  {isDev ? (
+                    <LocalTunnelSharePanel
+                      projectId={project.id}
+                      enabled={localTunnelEnabled}
+                      onEnabledChange={setLocalTunnelEnabled}
+                      peers={collabPeers}
+                      status={collabStatus}
+                    />
+                  ) : (
+                    <CollaboratorsSharePanel projectId={project.id} getAccessToken={getAccessToken} />
+                  )}
                   <EditorHint>
                     Embed this diagram in presentation mode anywhere with an iframe. The link always shows the latest
                     saved version and needs no account.
