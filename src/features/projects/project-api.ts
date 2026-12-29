@@ -21,9 +21,72 @@ export const listRemoteProjects = (getAccessToken: () => Promise<string | null>)
       limit: Schema.NullOr(Schema.Finite),
       count: Schema.Finite,
       projects: Schema.mutable(Schema.Array(remoteProjectSchema)),
+      sharedProjects: Schema.optional(Schema.mutable(Schema.Array(remoteProjectSchema))),
     }),
     getAccessToken,
     "/api/projects",
+  );
+
+export const getRemoteProject = (getAccessToken: () => Promise<string | null>, projectId: string) =>
+  projectRequest(
+    Schema.Struct({
+      ok: Schema.Literal(true),
+      project: remoteProjectSchema,
+    }),
+    getAccessToken,
+    `/api/projects?projectId=${encodeURIComponent(projectId)}`,
+  );
+
+const collaboratorSchema = Schema.Struct({
+  email: Schema.String,
+  userId: Schema.NullOr(Schema.String),
+  role: Schema.Literal("editor"),
+  createdAt: Schema.Finite,
+});
+export type ProjectCollaborator = typeof collaboratorSchema.Type;
+
+export const getProjectCollaborators = (getAccessToken: () => Promise<string | null>, projectId: string) =>
+  projectRequest(
+    Schema.Struct({
+      ok: Schema.Literal(true),
+      canManage: Schema.Boolean,
+      collaborators: Schema.mutable(Schema.Array(collaboratorSchema)),
+    }),
+    getAccessToken,
+    `/api/project-collaborators?projectId=${encodeURIComponent(projectId)}`,
+  );
+
+export const addProjectCollaborator = (
+  getAccessToken: () => Promise<string | null>,
+  projectId: string,
+  email: string,
+) =>
+  projectRequest(
+    Schema.Struct({
+      ok: Schema.Literal(true),
+      collaborator: collaboratorSchema,
+    }),
+    getAccessToken,
+    "/api/project-collaborators",
+    {
+      method: "POST",
+      body: JSON.stringify({ projectId, email }),
+    },
+  );
+
+export const removeProjectCollaborator = (
+  getAccessToken: () => Promise<string | null>,
+  projectId: string,
+  email: string,
+) =>
+  projectRequest(
+    Schema.Struct({ ok: Schema.Literal(true), deleted: Schema.Boolean }),
+    getAccessToken,
+    "/api/project-collaborators",
+    {
+      method: "DELETE",
+      body: JSON.stringify({ projectId, email }),
+    },
   );
 
 export const saveRemoteProject = (

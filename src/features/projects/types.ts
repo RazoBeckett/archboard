@@ -10,6 +10,8 @@ export type ProjectSummary = {
   presentation?: boolean;
   nodeCount: number;
   compression: CompressedProject;
+  sharedRole?: "owner" | "editor";
+  ownerEmail?: string | null;
 };
 export type LegacyProjectSummary = Omit<ProjectSummary, "compression"> & { huffman: HuffmanCompressed };
 export type ActiveProjectRecord = { project: Project; savedAt: number };

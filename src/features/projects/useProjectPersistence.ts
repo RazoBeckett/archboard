@@ -1,4 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
+import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import { useLatestValue } from "@/components/useLatestValue";
@@ -19,16 +20,33 @@ type PersistenceOptions = {
   edges: Array<Edge<EdgeData>>;
   setDiagram: (nodes: Array<Node<NodeData>>, edges: Array<Edge<EdgeData>>) => void;
   syncProjectToRemote: ProjectSave<Project>;
+  skipNextCloudSaveRef?: RefObject<boolean>;
 };
 
 type DiagramEdit = Pick<PersistenceOptions, "projectId" | "nodes" | "edges" | "referenceImage">;
+
+const EPHEMERAL_NODE_KEYS = new Set(["selected", "dragging"]);
+const EPHEMERAL_EDGE_KEYS = new Set(["selected"]);
+
+function stripKeys(value: Node<NodeData> | Edge<EdgeData>, keys: ReadonlySet<string>) {
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.has(key)));
+}
+
+function serializePersistedDiagram(edit: DiagramEdit): string {
+  return JSON.stringify({
+    projectId: edit.projectId,
+    nodes: edit.nodes.map((node) => stripKeys(node, EPHEMERAL_NODE_KEYS)),
+    edges: edit.edges.map((edge) => stripKeys(edge, EPHEMERAL_EDGE_KEYS)),
+    referenceImage: edit.referenceImage ?? null,
+  });
+}
 
 function persistDiagram(edit: DiagramEdit) {
   return saveActiveDiagram(edit.projectId, edit.nodes, edit.edges, edit.referenceImage);
 }
 
 export function useProjectPersistence(options: PersistenceOptions) {
-  const { projectId, nodes, edges, referenceImage, setDiagram, syncProjectToRemote } = options;
+  const { projectId, nodes, edges, referenceImage, setDiagram, syncProjectToRemote, skipNextCloudSaveRef } = options;
   const [status, setStatus] = useState<ProjectSyncStatus>("idle");
   const latest = useRef(options);
   useLatestValue(latest, options);
@@ -81,10 +99,37 @@ export function useProjectPersistence(options: PersistenceOptions) {
       void session.close();
     };
   }, [projectId, syncProjectToRemote]);
+  const lastContentRef = useRef<{ projectId: string; key: string } | null>(null);
   useEffect(() => {
     setDiagram(nodes, edges);
+    const edit: DiagramEdit = { projectId, nodes, edges, referenceImage };
+    const key = serializePersistedDiagram(edit);
+    const previous = lastContentRef.current;
+
+    // Skip saving the untouched initial snapshot (also handles React StrictMode double-mount).
+    if (!previous || previous.projectId !== projectId) {
+      lastContentRef.current = { projectId, key };
+      return;
+    }
+
+    // Remote WebSocket edits are persisted locally in the browser, never re-uploaded to the cloud DB.
+    if (skipNextCloudSaveRef?.current) {
+      skipNextCloudSaveRef.current = false;
+      lastContentRef.current = { projectId, key };
+      persistDiagram(edit);
+      return;
+    }
+
+    // Ignore ephemeral selection-only or mid-drag updates so they do not trigger cloud DB writes.
+    if (key === previous.key || nodes.some((node) => node.dragging)) {
+      return;
+    }
+
+    lastContentRef.current = { projectId, key };
+    // Save immediately to browser localStorage; debounce the cloud database write.
+    persistDiagram(edit);
     worker.current?.markDirty();
-    scheduler.current?.submit({ projectId, nodes, edges, referenceImage });
-  }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote]);
+    scheduler.current?.submit(edit);
+  }, [nodes, edges, referenceImage, projectId, setDiagram, syncProjectToRemote, skipNextCloudSaveRef]);
   return status;
 }

@@ -24,7 +24,6 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import md5 from "md5";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -64,7 +63,6 @@ import {
   MAX_PROJECT_NAME_LENGTH,
   moveProjectsToWorkspace,
   navigate,
-  projectRouteHash,
   readProject,
   readWorkspaces,
   renameProjectRecord,
@@ -708,6 +706,7 @@ export function ProfileScreen({
 export { BrandMark };
 export function HomeScreen({
   projects,
+  sharedProjects = [],
   projectListStatus,
   refresh,
   userName = "Archboard user",
@@ -716,6 +715,7 @@ export function HomeScreen({
   isDev,
 }: {
   projects: Array<ProjectSummary>;
+  sharedProjects?: Array<ProjectSummary>;
   projectListStatus: "loading" | "ready";
   refresh: () => void;
   userName?: string;
@@ -724,6 +724,7 @@ export function HomeScreen({
   getAccessToken: () => Promise<string | null>;
   isDev: boolean;
 }) {
+  const [homeTab, setHomeTab] = useState<"projects" | "shared">("projects");
   const [dialog, setDialog] = useState<ProjectDialog | null>(null);
   const [draftName, setDraftName] = useState("");
   const [importNotice, setImportNotice] = useState("");
@@ -758,7 +759,6 @@ export function HomeScreen({
   const [dragOverRoot, setDragOverRoot] = useState(false);
   const [dragOverOut, setDragOverOut] = useState(false);
   const profileInitial = userName.trim().charAt(0).toUpperCase() || userEmail.trim().charAt(0).toUpperCase() || "U";
-  const profileHash = md5(userEmail.trim().toLowerCase());
   const importInput = useRef<HTMLInputElement>(null);
   const sortedProjects = [...projects].sort(
     (a, b) => Math.max(b.updatedAt, b.createdAt) - Math.max(a.updatedAt, a.createdAt),
@@ -1042,7 +1042,7 @@ export function HomeScreen({
       );
     }
     refresh();
-    navigate(profileHash ? `/${profileHash}/projects/${projectRouteHash(id)}` : `/project/${id}`);
+    navigate(`/project/${encodeURIComponent(id)}`);
   };
   const renameProject = (project: ProjectSummary) => {
     setDraftName(project.name);
@@ -1224,8 +1224,7 @@ export function HomeScreen({
           : "";
   const renderProjectCard = (project: ProjectSummary) => {
     const selected = selectedIds.has(project.id);
-    const openProject = () =>
-      navigate(profileHash ? `/${profileHash}/projects/${projectRouteHash(project.id)}` : `/project/${project.id}`);
+    const openProject = () => navigate(`/project/${encodeURIComponent(project.id)}`);
     return (
       <article
         className={`project-card relative overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-ui-13 [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-ui-blue-170 dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-slate-250 [&_p]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-ui-teal-840 [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-ui-teal-840 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 ${selected ? "selected" : ""}`}
@@ -1275,11 +1274,7 @@ export function HomeScreen({
           type="button"
           className="block [height:162px] [width:100%] bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)] max-[900px]:[.project-card:not(.project-loading-card)_&]:hidden! max-[700px]:[.project-card:not(.project-loading-card)_&]:hidden!"
           aria-label={`Open ${project.name}`}
-          onClick={() =>
-            navigate(
-              profileHash ? `/${profileHash}/projects/${projectRouteHash(project.id)}` : `/project/${project.id}`,
-            )
-          }
+          onClick={() => navigate(`/project/${encodeURIComponent(project.id)}`)}
         >
           <span className="relative block [height:100%] [width:100%] [border-radius:var(--ui-radius)] [padding:18px_14px] [background:rgb(232_247_248_/_70%)] [border:1px_solid_var(--color-ui-teal-590)] [&_span]:mb-2.5 [&_span]:block [&_span]:h-4 [&_span]:w-[62%] [&_span]:rounded-[2px] [&_span]:bg-white [&_span]:[border:1px_solid_#b6d9dc] [&_span:nth-child(2)]:w-[78%] [&_span:nth-child(3)]:w-[42%]">
             <span />
@@ -1500,137 +1495,232 @@ export function HomeScreen({
             ) : (
               <>
                 <strong>
-                  {projects.length}
-                  {isDev ? "" : "/25"}
+                  {homeTab === "shared" ? sharedProjects.length : projects.length}
+                  {homeTab === "shared" || isDev ? "" : "/25"}
                 </strong>{" "}
-                projects <span className="text-ui-slate-250">({projectsSize})</span>
+                {homeTab === "shared" ? "shared" : "projects"}{" "}
+                {homeTab === "projects" && <span className="text-ui-slate-250">({projectsSize})</span>}
               </>
             )}
           </span>
         </div>
-        {selectedProjects.length > 0 && (
-          <div
-            className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-520)] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-ui-teal-840 [&_strong]:uppercase [&_strong]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
-            role="status"
-          >
-            <strong>{selectedProjects.length} selected</strong>
-            <Button variant="secondary" type="button" onClick={allSelected ? clearSelection : selectAllProjects}>
-              {allSelected ? "Clear selection" : "Select all"}
-            </Button>
-            <Button variant="secondary" type="button" onClick={() => openMoveDialog([...selectedIds])}>
-              <FolderInput size={14} /> Move
-            </Button>
-            <Button type="button" variant="destructive" onClick={deleteSelectedProjects}>
-              <Trash2 size={14} /> Delete
-            </Button>
-            <Button type="button" variant="quiet" onClick={clearSelection}>
-              Cancel
-            </Button>
-          </div>
-        )}
-        {workspaceState.workspaces.length > 0 && (
-          <>
-            <div className="m-[0_0_10px] tracking-[0.6px] text-ui-slate-250 uppercase [font:var(--text-ui-10)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
-              Workspaces
+        <div className="mb-5 max-w-[280px]">
+          <Segmented label="Project scope" size="compact">
+            <button
+              type="button"
+              className={homeTab === "projects" ? "active" : ""}
+              aria-pressed={homeTab === "projects"}
+              onClick={() => setHomeTab("projects")}
+            >
+              My projects ({projects.length})
+            </button>
+            <button
+              type="button"
+              className={homeTab === "shared" ? "active" : ""}
+              aria-pressed={homeTab === "shared"}
+              onClick={() => setHomeTab("shared")}
+            >
+              Shared ({sharedProjects.length})
+            </button>
+          </Segmented>
+        </div>
+        {homeTab === "shared" ? (
+          isProjectListLoading ? (
+            <div
+              className="project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2!"
+              role="status"
+              aria-label="Loading shared projects"
+              aria-busy="true"
+            >
+              {PROJECT_LOADING_CARD_IDS.map((cardId) => (
+                <article
+                  className="project-card project-loading-card relative min-w-0 overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] dark:border-(--border-subtle) dark:bg-(--surface-panel)"
+                  key={cardId}
+                  aria-hidden="true"
+                >
+                  <div className="relative grid h-40.5 place-items-center overflow-hidden bg-ui-teal-10 p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230" />
+                  <div className="grid gap-ui-9 p-[17px_16px]">
+                    <span className="block h-[11px] w-[48%] rounded-[99px] bg-(--surface-hover)" />
+                    <span className="block h-[7px] w-[31%] rounded-[99px] bg-(--surface-hover)" />
+                  </div>
+                </article>
+              ))}
             </div>
-            <div className="mb-6.5 grid [grid-template-columns:repeat(auto-fill,_minmax(210px,_1fr))] gap-3.5">
-              {workspaceState.workspaces.map((workspace) => {
-                const count = projectsInWorkspace(workspace.id).length;
+          ) : sharedProjects.length === 0 ? (
+            <div className="grid [min-height:220px] [place-items:center] [border-radius:var(--ui-radius)] p-8 text-center text-ui-slate-250 [background:#fff] [border:1px_dashed_var(--color-ui-teal-490)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_p]:m-[7px_0_0] [&_p]:text-ui-12 [&_strong]:text-ui-15 [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
+              <strong>No shared projects yet</strong>
+              <p>Projects other users share with your email for editing will appear here.</p>
+            </div>
+          ) : (
+            <div className="project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2!">
+              {sharedProjects.map((project) => {
+                const openShared = () => navigate(`/project/${encodeURIComponent(project.id)}`);
                 return (
-                  <button
-                    type="button"
-                    className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-ui-teal-840 [&.drag-over]:bg-ui-teal-120 [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-ui-teal-570 ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === workspace.id ? "drag-over" : ""}`}
-                    key={workspace.id}
-                    onClick={() => setOpenWorkspaceId(workspace.id)}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setHomeMenu({ x: event.clientX, y: event.clientY, workspaceId: workspace.id });
-                    }}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                      setDragOverWorkspace(workspace.id);
-                    }}
-                    onDragLeave={() => setDragOverWorkspace((current) => (current === workspace.id ? "" : current))}
-                    onDrop={(event) => dropProjects(event, workspace.id)}
-                    title={`Open ${workspace.name}`}
+                  <article
+                    className="project-card relative overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary)"
+                    key={project.id}
+                    onClick={openShared}
                   >
-                    <span
-                      className="relative [margin-top:7px] block [height:42px] [width:58px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_var(--color-ui-teal-590)] [&::after]:absolute [&::after]:inset-[6px_6px_auto] [&::after]:h-[3px] [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-8px] [&::before]:left-[5px] [&::before]:h-2.5 [&::before]:w-6 [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-ui-teal-430 [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_var(--color-ui-teal-590)]"
-                      aria-hidden="true"
-                    />
-                    <span className="grid [min-width:0] gap-1 [&_small]:text-ui-slate-250 [&_small]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-ui-13 [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
-                      <strong>{workspace.name}</strong>
-                      <small>
-                        {count} {count === 1 ? "project" : "projects"}
-                      </small>
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      className="block [height:162px] [width:100%] bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)]"
+                      aria-label={`Open shared project ${project.name}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openShared();
+                      }}
+                    >
+                      <span className="relative block [height:100%] [width:100%] [border-radius:var(--ui-radius)] [padding:18px_14px] [background:rgb(232_247_248_/_70%)] [border:1px_solid_var(--color-ui-teal-590)] [&_span]:mb-2.5 [&_span]:block [&_span]:h-4 [&_span]:w-[62%] [&_span]:rounded-[2px] [&_span]:bg-white [&_span]:[border:1px_solid_#b6d9dc] [&_span:nth-child(2)]:w-[78%] [&_span:nth-child(3)]:w-[42%]">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                    </button>
+                    <div className="flex items-start justify-between gap-2.5 [padding:15px_16px]">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="m-[0_0_5px] max-w-full overflow-hidden text-ui-13 text-ellipsis whitespace-nowrap text-ui-blue-170 dark:text-(--text-primary)">
+                          {project.name}
+                        </h2>
+                        <p className="m-0 truncate text-ui-slate-250 [font:var(--text-ui-10)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+                          {project.ownerEmail ? `Shared by ${project.ownerEmail}` : "Shared with you"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-(--ui-radius) bg-(--color-ui-teal-100) px-1.5 py-0.5 text-ui-9 font-bold tracking-[0.04em] text-(--color-ui-teal-880) uppercase dark:bg-(--surface-hover) dark:text-(--text-secondary)">
+                        Editor
+                      </span>
+                    </div>
+                  </article>
                 );
               })}
             </div>
-          </>
-        )}
-        {draggingIds.length > 0 && draggingIds.some((id) => workspaceState.membership[id]) && (
-          <button
-            type="button"
-            className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center text-ui-12 font-bold text-ui-teal-840 [background:var(--color-ui-teal-120)] [border:1px_dashed_var(--color-ui-teal-570)] [&.over]:border-ui-teal-840 [&.over]:bg-ui-teal-220 [.workspace-popup-body_&]:mb-3.5 ${dragOverRoot ? "over" : ""}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-              setDragOverRoot(true);
-            }}
-            onDragLeave={() => setDragOverRoot(false)}
-            onDrop={(event) => dropProjects(event, null)}
-            onClick={moveDraggingProjectsToRoot}
-          >
-            Drop here to move {draggingIds.length === 1 ? "this project" : `${draggingIds.length} projects`} out of the
-            workspace
-          </button>
-        )}
-        {isProjectListLoading ? (
-          <div
-            className="project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2!"
-            role="status"
-            aria-label="Loading projects"
-            aria-busy="true"
-          >
-            {PROJECT_LOADING_CARD_IDS.map((cardId) => (
-              <article
-                className="project-card project-loading-card relative min-w-0 overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-ui-13 [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-ui-blue-170 dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-slate-250 [&_p]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-ui-teal-840 [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-ui-teal-840 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16"
-                key={cardId}
-                aria-hidden="true"
+          )
+        ) : (
+          <>
+            {selectedProjects.length > 0 && (
+              <div
+                className="[margin:0_0_20px] flex items-center gap-2 [border-radius:var(--ui-radius)] [padding:10px_12px] [background:var(--color-ui-teal-120)] [border:1px_solid_var(--color-ui-teal-520)] [&_strong]:mr-1 [&_strong]:tracking-[0.4px] [&_strong]:text-ui-teal-840 [&_strong]:uppercase [&_strong]:[font:var(--text-ui-11)_'Google_Sans',_monospace] [.workspace-popup_&]:mt-3.5 [.workspace-popup_&]:mb-0"
+                role="status"
               >
-                <div className="relative grid h-40.5 place-items-center overflow-hidden bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)]">
-                  <span className="absolute top-7 left-[17%] h-7.5 w-15.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="absolute top-19 left-[46%] h-7.5 w-18 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="absolute top-7 right-[15%] h-7.5 w-13.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                <strong>{selectedProjects.length} selected</strong>
+                <Button variant="secondary" type="button" onClick={allSelected ? clearSelection : selectAllProjects}>
+                  {allSelected ? "Clear selection" : "Select all"}
+                </Button>
+                <Button variant="secondary" type="button" onClick={() => openMoveDialog([...selectedIds])}>
+                  <FolderInput size={14} /> Move
+                </Button>
+                <Button type="button" variant="destructive" onClick={deleteSelectedProjects}>
+                  <Trash2 size={14} /> Delete
+                </Button>
+                <Button type="button" variant="quiet" onClick={clearSelection}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {workspaceState.workspaces.length > 0 && (
+              <>
+                <div className="m-[0_0_10px] tracking-[0.6px] text-ui-slate-250 uppercase [font:var(--text-ui-10)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+                  Workspaces
                 </div>
-                <div className="grid gap-ui-9 p-[17px_16px]">
-                  <span className="block h-[11px] w-[48%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
-                  <span className="block h-[7px] w-[31%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                <div className="mb-6.5 grid [grid-template-columns:repeat(auto-fill,_minmax(210px,_1fr))] gap-3.5">
+                  {workspaceState.workspaces.map((workspace) => {
+                    const count = projectsInWorkspace(workspace.id).length;
+                    return (
+                      <button
+                        type="button"
+                        className={`flex items-center gap-3.5 [border-radius:var(--ui-radius)] [padding:16px_18px] text-left [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] [transition:transform_0.15s,_border-color_0.15s,_box-shadow_0.15s] hover:[transform:translateY(-2px)] hover:border-ui-teal-570 hover:[box-shadow:0_10px_24px_rgb(27_62_72_/_10%)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&.drag-over]:[transform:translateY(-2px)] [&.drag-over]:border-ui-teal-840 [&.drag-over]:bg-ui-teal-120 [&.drag-over]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.drop-ready]:[border-style:dashed] [&.drop-ready]:border-ui-teal-570 ${draggingIds.length ? "drop-ready" : ""} ${dragOverWorkspace === workspace.id ? "drag-over" : ""}`}
+                        key={workspace.id}
+                        onClick={() => setOpenWorkspaceId(workspace.id)}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setHomeMenu({ x: event.clientX, y: event.clientY, workspaceId: workspace.id });
+                        }}
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = "move";
+                          setDragOverWorkspace(workspace.id);
+                        }}
+                        onDragLeave={() => setDragOverWorkspace((current) => (current === workspace.id ? "" : current))}
+                        onDrop={(event) => dropProjects(event, workspace.id)}
+                        title={`Open ${workspace.name}`}
+                      >
+                        <span
+                          className="relative [margin-top:7px] block [height:42px] [width:58px] flex-none [border-radius:3px_7px_7px_7px] [background:linear-gradient(180deg,_#e2f4f6,_#b3dde3)] [border:1px_solid_var(--color-ui-teal-590)] [&::after]:absolute [&::after]:inset-[6px_6px_auto] [&::after]:h-[3px] [&::after]:rounded-[2px] [&::after]:[content:''] [&::after]:[background:rgb(255_255_255_/_70%)] [&::before]:absolute [&::before]:top-[-8px] [&::before]:left-[5px] [&::before]:h-2.5 [&::before]:w-6 [&::before]:rounded-[4px_4px_0_0] [&::before]:bg-ui-teal-430 [&::before]:[content:''] [&::before]:[border-bottom:0] [&::before]:[border:1px_solid_var(--color-ui-teal-590)]"
+                          aria-hidden="true"
+                        />
+                        <span className="grid [min-width:0] gap-1 [&_small]:text-ui-slate-250 [&_small]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_small]:text-(--text-secondary) [&_strong]:overflow-hidden [&_strong]:text-ui-13 [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
+                          <strong>{workspace.name}</strong>
+                          <small>
+                            {count} {count === 1 ? "project" : "projects"}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              </article>
-            ))}
-          </div>
-        ) : projects.length === 0 ? (
-          <div className="grid [min-height:220px] [place-items:center] [border-radius:var(--ui-radius)] p-8 text-center text-ui-slate-250 [background:#fff] [border:1px_dashed_var(--color-ui-teal-490)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_p]:m-[7px_0_0] [&_p]:text-ui-12 [&_strong]:text-ui-15 [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
-            <strong>No projects yet</strong>
-            <p>Create a new project or import a JSON diagram.</p>
-          </div>
-        ) : null}
-        {rootProjects.length > 0 && (
-          <div
-            className={`project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2! ${selectedIds.size > 0 ? "is-selecting" : ""}`}
-          >
-            {rootProjects.map(renderProjectCard)}
-          </div>
-        )}
-        {projects.length > 0 && rootProjects.length === 0 && workspaceState.workspaces.length > 0 && (
-          <p className="m-[0_0_4px] text-ui-slate-250 [font:var(--text-ui-11)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
-            No projects outside workspaces.
-          </p>
+              </>
+            )}
+            {draggingIds.length > 0 && draggingIds.some((id) => workspaceState.membership[id]) && (
+              <button
+                type="button"
+                className={`[margin:0_0_20px] grid [place-items:center] [border-radius:var(--ui-radius)] p-4 text-center text-ui-12 font-bold text-ui-teal-840 [background:var(--color-ui-teal-120)] [border:1px_dashed_var(--color-ui-teal-570)] [&.over]:border-ui-teal-840 [&.over]:bg-ui-teal-220 [.workspace-popup-body_&]:mb-3.5 ${dragOverRoot ? "over" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  setDragOverRoot(true);
+                }}
+                onDragLeave={() => setDragOverRoot(false)}
+                onDrop={(event) => dropProjects(event, null)}
+                onClick={moveDraggingProjectsToRoot}
+              >
+                Drop here to move {draggingIds.length === 1 ? "this project" : `${draggingIds.length} projects`} out of
+                the workspace
+              </button>
+            )}
+            {isProjectListLoading ? (
+              <div
+                className="project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2!"
+                role="status"
+                aria-label="Loading projects"
+                aria-busy="true"
+              >
+                {PROJECT_LOADING_CARD_IDS.map((cardId) => (
+                  <article
+                    className="project-card project-loading-card relative min-w-0 overflow-hidden [border-radius:var(--ui-radius)] [box-shadow:0_5px_18px_rgb(27_62_72_/_4%)] [background:#fff] [border:1px_solid_var(--color-ui-teal-330)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_h2]:m-[0_0_5px] [&_h2]:max-w-full [&_h2]:overflow-hidden [&_h2]:text-ui-13 [&_h2]:text-ellipsis [&_h2]:whitespace-nowrap [&_h2]:text-ui-blue-170 dark:[&_h2]:text-(--text-primary) [&_p]:m-0 [&_p]:text-ui-slate-250 [&_p]:[font:var(--text-ui-10)_'Google_Sans',_monospace] dark:[&_p]:text-(--text-secondary) [&.selected]:border-ui-teal-840 [&.selected]:shadow-[0_0_0_2px_#b9dce1,_0_10px_24px_rgb(27_62_72_/_10%)] [&.selected:hover]:border-ui-teal-840 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[900px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:m-0 max-[700px]:[.project-card:not(.project-loading-card)_&_h2]:text-ui-16"
+                    key={cardId}
+                    aria-hidden="true"
+                  >
+                    <div className="relative grid h-40.5 place-items-center overflow-hidden bg-ui-teal-10 [background-image:radial-gradient(#d6e6e8_0.8px,_transparent_0.8px)] [background-size:13px_13px] p-5 [border-bottom:1px_solid_var(--color-ui-teal-250)] dark:border-(--border-subtle) dark:bg-ui-blue-230 dark:[background-image:radial-gradient(#3d535a_0.8px,_transparent_0.8px)]">
+                      <span className="absolute top-7 left-[17%] h-7.5 w-15.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                      <span className="absolute top-19 left-[46%] h-7.5 w-18 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                      <span className="absolute top-7 right-[15%] h-7.5 w-13.5 [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[5px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] [border:1px_solid_var(--color-ui-teal-500)] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                    </div>
+                    <div className="grid gap-ui-9 p-[17px_16px]">
+                      <span className="block h-[11px] w-[48%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                      <span className="block h-[7px] w-[31%] [animation:project-loading-shimmer_1.4s_ease-in-out_infinite] rounded-[99px] [background-image:linear-gradient(105deg,_#e4edef_20%,_#f6f9f9_45%,_#e4edef_70%)] [background-size:220%_100%] motion-reduce:[animation:none] dark:border-ui-teal-720 dark:[background-image:linear-gradient(105deg,_#29383d_20%,_#40565d_45%,_#29383d_70%)]" />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : projects.length === 0 ? (
+              <div className="grid [min-height:220px] [place-items:center] [border-radius:var(--ui-radius)] p-8 text-center text-ui-slate-250 [background:#fff] [border:1px_dashed_var(--color-ui-teal-490)] dark:border-(--border-subtle) dark:bg-(--surface-panel) dark:text-(--text-primary) [&_p]:m-[7px_0_0] [&_p]:text-ui-12 [&_strong]:text-ui-15 [&_strong]:text-ui-blue-170 dark:[&_strong]:text-(--text-primary)">
+                <strong>No projects yet</strong>
+                <p>Create a new project or import a JSON diagram.</p>
+              </div>
+            ) : null}
+            {rootProjects.length > 0 && (
+              <div
+                className={`project-grid grid [grid-template-columns:repeat(auto-fill,_minmax(270px,_1fr))] gap-4.5 max-[900px]:grid-cols-[minmax(0,_1fr)]! max-[900px]:gap-3! max-[700px]:grid-cols-[minmax(0,_1fr)]! max-[700px]:gap-2! ${selectedIds.size > 0 ? "is-selecting" : ""}`}
+              >
+                {rootProjects.map(renderProjectCard)}
+              </div>
+            )}
+            {projects.length > 0 && rootProjects.length === 0 && workspaceState.workspaces.length > 0 && (
+              <p className="m-[0_0_4px] text-ui-slate-250 [font:var(--text-ui-11)_'Google_Sans',_monospace] dark:text-(--text-secondary)">
+                No projects outside workspaces.
+              </p>
+            )}
+          </>
         )}
       </section>
       {openWorkspace && (
@@ -1762,11 +1852,7 @@ export function HomeScreen({
                     size="compact"
                     type="button"
                     onClick={() => {
-                      navigate(
-                        profileHash
-                          ? `/${profileHash}/projects/${projectRouteHash(menuProject.id)}`
-                          : `/project/${menuProject.id}`,
-                      );
+                      navigate(`/project/${encodeURIComponent(menuProject.id)}`);
                       setHomeMenu(null);
                     }}
                   >

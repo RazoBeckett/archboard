@@ -3,11 +3,14 @@ dist/
 dev.db
 .env
 .env.*
+!.env.example
 *.local
 .DS_Store
 .branding/
 .logger.log
 .vitest/
 .vercel/
+.wrangler/
 /public/SKILL.md
 /public/skills/archboard-diagram-0.0.2v.md
+MultiPlayerSharing.md

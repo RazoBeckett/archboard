@@ -4,6 +4,7 @@ import fonts from "./_fonts.js";
 import livePresentation from "./_live-presentation.js";
 import mcp from "./_mcp.js";
 import profile from "./_profile.js";
+import projectCollaborators from "./_project-collaborators.js";
 import projectShare from "./_project-share.js";
 import projects from "./_projects.js";
 import type { ApiRequest, ApiResponse } from "./_request-stream.js";
@@ -14,6 +15,7 @@ const handlers = {
   fonts,
   "live-presentation": livePresentation,
   profile,
+  "project-collaborators": projectCollaborators,
   "project-share": projectShare,
   projects,
   skills: projects,

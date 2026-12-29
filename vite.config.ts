@@ -11,10 +11,12 @@ import { environment, workosClientId } from "./api/_env.js";
 import fontsApi from "./api/_fonts";
 import livePresentationApi from "./api/_live-presentation";
 import profileApi from "./api/_profile";
+import projectCollaboratorsApi from "./api/_project-collaborators";
 import projectShareApi from "./api/_project-share";
 import projectsApi from "./api/_projects";
 import viewArchboardDig from "./api/_view-archboard-dig";
 import workspacesApi from "./api/_workspaces";
+import { attachCollaborationWebSocket } from "./api/collaboration/dev-ws-server";
 import { generatedDiagramSkill } from "./src/lib/diagramContract.ts";
 import { logger } from "./src/lib/logger";
 import { startChatGPTCallbackServer } from "./tools/chatgpt-callback-server";
@@ -115,6 +117,37 @@ function workspacesDevApi(): Plugin {
           await workspacesApi(req, res);
         })().catch(next);
       });
+    },
+  };
+}
+function projectCollaboratorsDevApi(): Plugin {
+  return {
+    name: "project-collaborators-dev-api",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        void (async () => {
+          const [pathname = ""] = (req.url ?? "").split("?");
+          if (pathname !== "/api/project-collaborators") {
+            return next();
+          }
+          res.setHeader("Access-Control-Allow-Origin", "*");
+          res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+          await projectCollaboratorsApi(req, res);
+        })().catch(next);
+      });
+    },
+  };
+}
+function collaborationDevWs(): Plugin {
+  return {
+    name: "collaboration-dev-ws",
+    configureServer(server) {
+      if (!server.httpServer) {
+        return;
+      }
+      const detach = attachCollaborationWebSocket(server.httpServer);
+      server.httpServer.on("close", detach);
     },
   };
 }
@@ -261,6 +294,7 @@ export default defineConfig(() => {
         "**/coverage/**",
         "**/build/**",
         "**/.vite/**",
+        ".wrangler/**",
         ".vercel/**",
         "api/mcp-app.html",
         "**/*.md",
@@ -280,6 +314,7 @@ export default defineConfig(() => {
         "**/coverage/**",
         "**/build/**",
         "**/.vite/**",
+        ".wrangler/**",
         ".vercel/**",
         "api/mcp-app.html",
       ],
@@ -469,6 +504,8 @@ export default defineConfig(() => {
       viewArchboardDigDevApi(),
       projectsDevApi(),
       workspacesDevApi(),
+      projectCollaboratorsDevApi(),
+      collaborationDevWs(),
       fontsDevApi(),
       profileDevApi(),
       projectShareDevApi(),

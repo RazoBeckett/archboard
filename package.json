@@ -8,8 +8,9 @@
     "dev": "vp dev",
     "mcp:dev": "vpx tools/mcp-local.ts",
     "chatgpt-helper": "vpx tools/chatgpt-helper.ts",
-    "build": "pnpm run build:mcp-app && vp build",
+    "build": "pnpm run build:mcp-app && vp build && node -e \"import('node:fs').then(fs=>fs.copyFileSync('api/mcp-app.html','dist/mcp-app.html'))\"",
     "build:mcp-app": "node tools/build-mcp-app.ts",
+    "preview:cf": "pnpm run build && wrangler dev",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
@@ -49,6 +50,7 @@
     "react-dom": "^19.0.0",
     "sharp": "^0.35.5",
     "use-stick-to-bottom": "^1.1.6",
+    "ws": "^8.23.4",
     "zod": "^4.6.7",
     "zustand": "^5.0.3"
   },
@@ -60,6 +62,7 @@
     "@types/node": "^26.6.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^5.2.0",
     "dotenv": "^18.0.10",
     "drizzle-kit": "^0.31.11",
@@ -67,7 +70,8 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vite-plus": "1.10.0"
+    "vite-plus": "1.10.0",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"

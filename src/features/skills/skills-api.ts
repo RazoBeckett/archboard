@@ -16,8 +16,7 @@ const savedSkillResponseSchema = Schema.Struct({
   count: Schema.Finite,
 });
 const mutationResponseSchema = Schema.Struct({ ok: Schema.Literal(true) });
-const PUBLIC_SKILLS_API_URL =
-  import.meta.env.ENVIRONMENT === "dev" ? "https://archboard-iota.vercel.app/api/skills" : "/api/skills";
+const PUBLIC_SKILLS_API_URL = "/api/skills";
 
 export class SkillError extends Data.TaggedError("SkillError")<{ message: string; cause?: unknown }> {}
 

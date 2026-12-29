@@ -10,7 +10,7 @@ import { useAppAuth } from "../features/auth/useAppAuth";
 import type { Project } from "../features/diagram/types";
 import { BrandMark } from "../features/projects/BrandMark";
 import type { ProjectSave } from "../features/projects/latestProjectSave";
-import { listRemoteProjects, saveRemoteProject } from "../features/projects/project-api";
+import { getRemoteProject, listRemoteProjects, saveRemoteProject } from "../features/projects/project-api";
 import { accessToken } from "../features/projects/projectRequest";
 import {
   clearLegacySharedProjectStorage,
@@ -21,8 +21,8 @@ import {
   decompressProject,
   ensureTrialProject,
   findProjectIdByRouteHash,
-  navigate,
   openProject,
+  openSharedProject,
   projectFromViewPayload,
   readProject,
   readProjectSummaries,
@@ -76,7 +76,6 @@ const routeLoadingFallback = (
     <span>Loading…</span>
   </ScreenMessage>
 );
-const trialProjectReturnTo = `/project/${TRIAL_PROJECT_ID}?trial=1`;
 function App() {
   const { isLoading, isDev, user, signIn, signOut, getAccessToken } = useAppAuth();
   const [themePreference, setThemePreference] = useState(readThemePreference);
@@ -104,9 +103,11 @@ function App() {
     clearLegacySharedProjectStorage();
     return [];
   });
+  const [sharedProjects, setSharedProjects] = useState<Array<ProjectSummary>>([]);
   const [projectListStatus, setProjectListStatus] = useState<"loading" | "ready">("loading");
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const [failedProjectId, setFailedProjectId] = useState<string | null>(null);
+  const [remoteProjectLoadingId, setRemoteProjectLoadingId] = useState<string | null>(null);
   const normalizedEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
   const profileHash = isDev ? md5("dev@localhost") : normalizedEmail ? md5(normalizedEmail) : "";
   const startAuth = useCallback(() => {
@@ -119,13 +120,10 @@ function App() {
       }
     }
     const currentPath = window.location.pathname;
-    const isTrialWorkspace = currentPath === "/" && !isDev && !user?.id;
     const returnTo =
-      currentPath === "/callback" || currentPath === "/login"
+      currentPath === "/callback" || currentPath === "/login" || currentPath === "/auth" || currentPath === "/"
         ? "/"
-        : isTrialWorkspace
-          ? trialProjectReturnTo
-          : `${currentPath}${window.location.search}${window.location.hash}`;
+        : `${currentPath}${window.location.search}${window.location.hash}`;
     sessionStorage.setItem("archboard-post-auth-return", returnTo);
     if (profileHash) {
       sessionStorage.setItem("archboard-profile-hash", profileHash);
@@ -133,7 +131,7 @@ function App() {
       sessionStorage.removeItem("archboard-profile-hash");
     }
     void signIn({ state: { returnTo } });
-  }, [isDev, profileHash, signIn, user?.id]);
+  }, [profileHash, signIn]);
   const redirectProfileId = path.match(/^\/([a-f0-9]{32})\/?$/)?.[1];
   const isAuthRoute = path === "/auth";
   const isRootRoute = path === "/";
@@ -234,10 +232,12 @@ function App() {
     }
     if (!user) {
       setProjects([]);
+      setSharedProjects([]);
       setProjectListStatus("ready");
       setLoadedProject(null);
     } else {
       setProjects(readProjectSummaries(false));
+      setSharedProjects([]);
       setProjectListStatus("loading");
       setLoadedProject(null);
     }
@@ -258,13 +258,15 @@ function App() {
     const load = Effect.gen(function* () {
       const remote = yield* listRemoteProjects(getAccessToken);
       const summaries = remote.projects.map(remoteProjectSummary);
+      const shared = (remote.sharedProjects ?? []).map(remoteProjectSummary);
       writeProjectSummaries(summaries);
-      return summaries;
-    }).pipe(Effect.catch(() => Effect.sync(() => readProjectSummaries(false))));
+      return { summaries, shared };
+    }).pipe(Effect.catch(() => Effect.sync(() => ({ summaries: readProjectSummaries(false), shared: [] }))));
     const loading = Effect.runFork(
       Effect.gen(function* () {
-        const summaries = yield* load;
+        const { summaries, shared } = yield* load;
         setProjects(summaries);
+        setSharedProjects(shared);
         setRemoteError("");
         setProjectListStatus("ready");
       }),
@@ -414,11 +416,11 @@ function App() {
       document.title = `Archboard | ${projectName}`;
     }
   }, [isAuth, isHome, isProfilePage, isRoot, isSkillPage, loadedProject?.name, path, profileId, projectId, projects]);
-  const waitingForProject = projectListStatus === "loading" && !projects.some((item) => item.id === projectId);
   /* oxlint-disable react/set-state-in-effect -- Opening and closing a project writes active-project storage and then displays that stored snapshot. */
   useEffect(() => {
     if (isHome) {
       setFailedProjectId(null);
+      setRemoteProjectLoadingId(null);
       closeActiveProject();
       setLoadedProject(null);
       setProjects(readProjectSummaries(false));
@@ -426,23 +428,65 @@ function App() {
     }
     if (!projectId) {
       setLoadedProject(null);
+      setRemoteProjectLoadingId(null);
       return;
     }
     if (loadedProject?.id === projectId) {
       return;
     }
-    const project = openProject(projectId);
-    if (!project) {
+    const localProject = openProject(projectId);
+    if (localProject) {
+      setFailedProjectId(null);
+      setRemoteProjectLoadingId(null);
+      setLoadedProject(localProject);
+      return;
+    }
+    const sharedSummary = sharedProjects.find((item) => item.id === projectId);
+    if (sharedSummary) {
+      const decompressed = decompressProject(sharedSummary);
+      if (decompressed) {
+        setFailedProjectId(null);
+        setRemoteProjectLoadingId(null);
+        setLoadedProject(openSharedProject(decompressed) ?? decompressed);
+        return;
+      }
+    }
+    if (!isDev && !user) {
       setFailedProjectId(projectId);
       setLoadedProject(null);
-      if (!waitingForProject && !isDev && !isLoading && user) {
-        navigate(profileHash ? `/${profileHash}` : "/");
-      }
+      return;
+    }
+    if (isLoading) {
       return;
     }
     setFailedProjectId(null);
-    setLoadedProject(project);
-  }, [isHome, projectId, profileHash, isDev, waitingForProject, loadedProject?.id, isLoading, user]);
+    setRemoteProjectLoadingId(projectId);
+    const fetching = Effect.runFork(
+      getRemoteProject(getAccessToken, projectId).pipe(
+        Effect.match({
+          onSuccess: (result) => {
+            setRemoteProjectLoadingId(null);
+            const decompressed = decompressProject(remoteProjectSummary(result.project));
+            if (!decompressed) {
+              setFailedProjectId(projectId);
+              setLoadedProject(null);
+              return;
+            }
+            const opened = openSharedProject(decompressed) ?? decompressed;
+            setLoadedProject(opened);
+          },
+          onFailure: () => {
+            setRemoteProjectLoadingId(null);
+            setFailedProjectId(projectId);
+            setLoadedProject(null);
+          },
+        }),
+      ),
+    );
+    return () => {
+      Effect.runFork(Fiber.interrupt(fetching));
+    };
+  }, [isHome, projectId, isDev, loadedProject?.id, isLoading, user, sharedProjects, getAccessToken]);
   /* oxlint-enable react/set-state-in-effect */
   if (livePresentationId) {
     return (
@@ -561,6 +605,7 @@ function App() {
       <Suspense fallback={routeLoadingFallback}>
         <HomeScreen
           projects={projects}
+          sharedProjects={sharedProjects}
           projectListStatus={projectListStatus}
           refresh={refreshProjects}
           userName="Local workspace"
@@ -607,6 +652,7 @@ function App() {
       <Suspense fallback={routeLoadingFallback}>
         <HomeScreen
           projects={projects}
+          sharedProjects={sharedProjects}
           projectListStatus={projectListStatus}
           refresh={refreshProjects}
           userName={displayName}
@@ -622,7 +668,11 @@ function App() {
   // so a slow or unavailable SQLite API cannot block an authenticated user.
   if (!loadedProject || loadedProject.id !== projectId) {
     if (hashedProjectRoute || (projectId && (isDev || user))) {
-      if (projectListStatus === "ready" && (!projectId || failedProjectId === projectId)) {
+      if (
+        remoteProjectLoadingId !== projectId &&
+        projectListStatus === "ready" &&
+        (!projectId || failedProjectId === projectId)
+      ) {
         return <ScreenStatus>Project not found.</ScreenStatus>;
       }
       return (
@@ -649,6 +699,16 @@ function App() {
         syncProjectToRemote={syncProjectToRemote}
         isTrial={!user && !isDev}
         onSignIn={startAuth}
+        userId={isDev ? "dev-user" : (user?.id ?? "")}
+        userName={
+          isDev
+            ? "Local workspace"
+            : [user?.firstName, user?.lastName]
+                .filter((value): value is string => Boolean(value))
+                .join(" ")
+                .trim() || (typeof user?.email === "string" ? (user.email.split("@")[0] ?? "Archboard user") : "")
+        }
+        userEmail={isDev ? "dev@localhost" : (user?.email ?? "")}
       />
     </Suspense>
   );

@@ -12,7 +12,7 @@ import App from "./App";
 const environment = import.meta.env.ENVIRONMENT?.trim().toLowerCase() === "dev" ? "dev" : "prod";
 const clientId = import.meta.env.ARCHBOARD_WORKOS_CLIENT_ID || "";
 const isLocal = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-const redirectUri = isLocal ? "http://localhost:5173/callback" : "https://archboard-iota.vercel.app/callback";
+const redirectUri = isLocal ? "http://localhost:5173/callback" : `${window.location.origin}/callback`;
 // The deployed app and WorkOS's default API are different origins. Persist the
 // refresh session in origin-scoped browser storage so refreshes and new tabs can
 // restore the authenticated user even when third-party cookies are blocked.

@@ -1,33 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createProjectSaveSchedule } from "../../../../src/features/projects/projectSaveSchedule";
+import { createProjectSaveSchedule, PROJECT_SAVE_IDLE_MS } from "../../../../src/features/projects/projectSaveSchedule";
 import { observeProjectSyncLifecycle } from "../../../../src/features/projects/projectSyncLifecycle";
 
 type VisibilityState = { visibilityState: DocumentVisibilityState };
 
 afterEach(() => vi.useRealTimers());
 
-describe("leading and trailing project saves", () => {
-  it("uploads on the leading edge, coalesces the burst, and leads again after idle", async () => {
+describe("debounced cloud project saves", () => {
+  it("coalesces bursts and uploads once after the idle delay", async () => {
     vi.useFakeTimers();
     const publish = vi.fn();
     const schedule = createProjectSaveSchedule<number>(publish);
     schedule.submit(1);
-    expect(publish.mock.calls).toEqual([[1, false]]);
     await vi.advanceTimersByTimeAsync(100);
     schedule.submit(2);
     schedule.submit(3);
-    await vi.advanceTimersByTimeAsync(349);
-    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(PROJECT_SAVE_IDLE_MS - 1);
+    expect(publish).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(publish.mock.calls).toEqual([
-      [1, false],
-      [3, false],
-    ]);
+    expect(publish.mock.calls).toEqual([[3, false]]);
     schedule.submit(4);
-    expect(publish.mock.calls[2]).toEqual([4, false]);
-    await vi.advanceTimersByTimeAsync(350);
-    expect(publish).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(PROJECT_SAVE_IDLE_MS);
+    expect(publish.mock.calls).toEqual([
+      [3, false],
+      [4, false],
+    ]);
     schedule.close();
   });
 
@@ -39,11 +38,8 @@ describe("leading and trailing project saves", () => {
     schedule.submit(2);
     schedule.flush(true);
     schedule.flush(true);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(publish.mock.calls).toEqual([
-      [1, false],
-      [2, true],
-    ]);
+    await vi.advanceTimersByTimeAsync(PROJECT_SAVE_IDLE_MS + 500);
+    expect(publish.mock.calls).toEqual([[2, true]]);
     schedule.close();
     schedule.submit(3);
     expect(vi.getTimerCount()).toBe(0);
@@ -56,10 +52,7 @@ describe("leading and trailing project saves", () => {
     schedule.submit(1);
     schedule.submit(2);
     expect(schedule.flushPending()).toBe(true);
-    expect(publish.mock.calls).toEqual([
-      [1, false],
-      [2, false],
-    ]);
+    expect(publish.mock.calls).toEqual([[2, false]]);
     expect(schedule.flushPending()).toBe(false);
     schedule.close();
   });

@@ -15,6 +15,13 @@
       "when": 1798200000000,
       "tag": "0001_user_workspace_state",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798300000000,
+      "tag": "0002_project_collaborators",
+      "breakpoints": true
     }
   ]
 }

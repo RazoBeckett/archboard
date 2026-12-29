@@ -5,8 +5,6 @@
 
 Archboard is an agent-first browser application for creating, editing, presenting, and exporting system architecture diagrams.
 
-Try Archboard: [archboard-iota.vercel.app](https://archboard-iota.vercel.app/)
-
 ## 02. Overview
 
 Archboard is designed for engineers, teams, and coding agents who need dense technical diagrams without losing control of layout, labels, connections, or presentation quality. It combines a React and TypeScript interface with React Flow for the canvas, Zustand for editor state, Vite for development and builds, and local API handlers for integrations.
@@ -157,5 +155,41 @@ GitHub Actions runs `pnpm install --frozen-lockfile` and `pnpm run verify` for p
 Contributions are welcome. Keep changes focused on Archboard's diagram-editing and presentation workflow, avoid committing credentials or generated data, update documentation when behavior changes, and run `pnpm run verify` before opening a pull request.
 
 ## 10. License
+
+## Cloudflare Workers Deployment (GitHub Integration)
+
+Archboard deploys as a single **Cloudflare Worker with Static Assets** configured in [`wrangler.jsonc`](wrangler.jsonc), including Durable Objects (SQLite-backed, Free plan compatible) for real-time collaboration WebSockets.
+
+### Dashboard settings
+
+1. Go to **Cloudflare Dashboard → Workers & Pages → Create → Import a repository** and connect this GitHub repo.
+2. **Production branch:** `main` (disable non-production branch previews/deployments in **Settings → Builds → Build configuration** so only `main` deploys).
+3. **Build command:** `pnpm run build`
+4. **Deploy command:** `npx wrangler deploy`
+5. **Root directory:** `/`
+
+### Build variables (Settings → Builds → Variables)
+
+- `ENVIRONMENT` = `prod`
+- `ARCHBOARD_WORKOS_CLIENT_ID` = your WorkOS client ID
+
+### Runtime secrets (Settings → Variables and Secrets)
+
+- `PROD_TEST_WORKOS_CLIENT_ID` = your WorkOS client ID
+- `PROD_TEST_WORKOS_API_KEY` = your WorkOS API key
+- `TURSO_DATABASE_URL` = your Turso database URL (`libsql://...` or `https://...`)
+- `TURSO_AUTH_TOKEN` = your Turso auth token
+
+### WorkOS Redirect URI & Allowed Origin
+
+Add these in your WorkOS Dashboard:
+- **Redirects:** `https://archboard.tusharneje.in/callback`
+- **Allowed web origins (CORS):** `https://archboard.tusharneje.in`
+
+### Local Workers preview
+
+```bash
+pnpm run preview:cf
+```
 
 Archboard is licensed under the [MIT License](LICENSE).

@@ -262,6 +262,12 @@ export function remoteProjectSummary(project: RemoteProject): ProjectSummary {
   if (project.presentation !== undefined) {
     result.presentation = project.presentation;
   }
+  if (project.sharedRole !== undefined) {
+    result.sharedRole = project.sharedRole;
+  }
+  if (project.ownerEmail !== undefined) {
+    result.ownerEmail = project.ownerEmail;
+  }
   return result;
 }
 export function migrateLegacySummary(summary: LegacyProjectSummary): ProjectSummary | null {
@@ -363,6 +369,27 @@ export function writeActiveProject(project: Project) {
 }
 export function clearActiveProject() {
   localStorage.removeItem(scopedStorageKey(activeProjectKey));
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.removeItem(sharedActiveProjectKey);
+  }
+}
+const sharedActiveProjectKey = "archboard-shared-active-project-id";
+export function openSharedProject(project: Project) {
+  if (!writeActiveProject(project)) {
+    return null;
+  }
+  if (typeof sessionStorage !== "undefined") {
+    sessionStorage.setItem(sharedActiveProjectKey, project.id);
+  }
+  useDiagram.setState({
+    nodes: project.nodes,
+    edges: project.edges,
+    referenceImage: project.referenceImage ?? null,
+    editingNodeId: null,
+    past: [],
+    future: [],
+  });
+  return project;
 }
 export function decompressProject(summary: ProjectSummary): Project | null {
   try {
@@ -423,6 +450,10 @@ export function openProject(id: string): Project | null {
 export function closeActiveProject() {
   const active = readActiveProject();
   if (!active) {
+    return true;
+  }
+  if (typeof sessionStorage !== "undefined" && sessionStorage.getItem(sharedActiveProjectKey) === active.project.id) {
+    clearActiveProject();
     return true;
   }
   const summaries = readProjectSummaries(false);

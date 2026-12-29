@@ -1,6 +1,6 @@
-export const PROJECT_SAVE_IDLE_MS = 350;
+export const PROJECT_SAVE_IDLE_MS = 2500;
 
-/** Publish immediately after idle, then retain one trailing snapshot until the burst ends. */
+/** Debounce cloud saves until editing pauses, coalescing bursts into one trailing upload. */
 export function createProjectSaveSchedule<T>(publish: (snapshot: T, keepalive: boolean) => void) {
   let latest: T | undefined;
   let flushed: T | undefined;
@@ -32,10 +32,6 @@ export function createProjectSaveSchedule<T>(publish: (snapshot: T, keepalive: b
       }
       latest = snapshot;
       pending = true;
-      if (timer === undefined) {
-        publish(snapshot, false);
-        pending = false;
-      }
       clear();
       timer = setTimeout(() => {
         timer = undefined;

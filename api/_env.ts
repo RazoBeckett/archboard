@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 function loadEnv() {
+  if (typeof process === "undefined" || typeof process.cwd !== "function") {
+    return;
+  }
   try {
     const envFile = readFileSync(resolve(process.cwd(), ".env"), "utf8");
     for (const line of envFile.split(/\r?\n/)) {
@@ -17,7 +20,7 @@ function loadEnv() {
       process.env[key] = value;
     }
   } catch {
-    // Hosting platforms provide process.env directly.
+    // Cloudflare Workers and hosting platforms provide bindings via env / process.env directly.
   }
 }
 
@@ -38,21 +41,6 @@ const productionTestingWorkosApiKey = process.env.PROD_TEST_WORKOS_API_KEY?.trim
 export const workosClientId = isDev ? stageWorkosClientId : productionTestingWorkosClientId;
 export const workosApiKey = isDev ? stageWorkosApiKey : productionTestingWorkosApiKey;
 export const workosApiBaseUrl = "https://api.workos.com";
-
-if (isProduction) {
-  if (!workosClientId) {
-    throw new Error("Production mode: PROD_TEST_WORKOS_CLIENT_ID is required.");
-  }
-  if (!workosApiKey) {
-    throw new Error("Production mode: PROD_TEST_WORKOS_API_KEY is required.");
-  }
-  if (!process.env.TURSO_DATABASE_URL) {
-    throw new Error("Production mode: TURSO_DATABASE_URL is required.");
-  }
-  if (!process.env.TURSO_AUTH_TOKEN) {
-    throw new Error("Production mode: TURSO_AUTH_TOKEN is required.");
-  }
-}
 
 export const devUserId = "dev-user";
 export const devUserEmail = "dev@localhost";

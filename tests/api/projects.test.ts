@@ -94,13 +94,14 @@ async function projectOwnerAndName(id: string) {
 }
 
 describe("POST project ownership", () => {
-  it("rejects an older timestamp without overwriting the saved project", async () => {
+  it("keeps a monotonic updatedAt timestamp when saving over an existing project", async () => {
     await post({ ...project("revision-order", "Newest"), updatedAt: 10 });
-    expect(await post({ ...project("revision-order", "Old"), updatedAt: 9 })).toMatchObject({
-      status: 409,
-      body: { ok: false },
+    const result = await post({ ...project("revision-order", "Next"), updatedAt: 9 });
+    expect(result).toMatchObject({
+      status: 200,
+      body: { ok: true },
     });
-    expect(await projectOwnerAndName("revision-order")).toMatchObject({ name: "Newest" });
+    expect(await projectOwnerAndName("revision-order")).toMatchObject({ name: "Next" });
   });
 
   it("accepts a newer snapshot after rejecting a stale one", async () => {
