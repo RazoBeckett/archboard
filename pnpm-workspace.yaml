@@ -2,6 +2,7 @@ allowBuilds:
   esbuild: true
   "@google/genai": false
   protobufjs: false
+  workerd: set this to true or false
 permissions:
   '@cloudflare/oxlint-config':
     skills: true

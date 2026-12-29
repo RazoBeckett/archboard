@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import sharp from "sharp";
+import type sharp from "sharp";
 import { z } from "zod";
 
 import {
@@ -1038,7 +1038,16 @@ export async function renderArchitectureDiagram(
     const rasterScale = maximumRasterScale(width, height);
     const rasterSvg = rasterScale === 1 ? svg : renderSvg(normalized, items, geometry, canvas, rasterScale);
     const renderRaster = async (source: string): Promise<Buffer> => {
-      const raster = sharp(Buffer.from(source), { limitInputPixels: MAX_RASTER_PIXELS });
+      let sharpFn: typeof sharp;
+      try {
+        ({ default: sharpFn } = await import("sharp"));
+      } catch (error) {
+        throw new Error(
+          `Raster ${format.toUpperCase()} export is unavailable in this runtime (request format: "svg" instead).`,
+          { cause: error },
+        );
+      }
+      const raster = sharpFn(Buffer.from(source), { limitInputPixels: MAX_RASTER_PIXELS });
       return (
         format === "jpg"
           ? raster.jpeg({ quality: 100, chromaSubsampling: "4:4:4" })
@@ -1150,7 +1159,7 @@ async function loadDiagramApp(): Promise<string> {
   }
 }
 
-function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
+function createServerFactory(writeLocalArtifact?: LocalArtifactWriter, loadHtml?: () => Promise<string>) {
   return () => {
     const server = new McpServer(
       { name: "archboard", version: "1.1.0" },
@@ -1214,7 +1223,13 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
         _meta: { ui: { prefersBorder: true } },
       },
       async (uri) => ({
-        contents: [{ uri: uri.href, mimeType: RESOURCE_MIME_TYPE, text: await loadDiagramApp() }],
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: loadHtml ? await loadHtml() : await loadDiagramApp(),
+          },
+        ],
       }),
     );
     registerAppTool(
@@ -1235,32 +1250,43 @@ function createServerFactory(writeLocalArtifact?: LocalArtifactWriter) {
   };
 }
 
+export function createArchboardMcpFetchHandler(options?: {
+  writeLocalArtifact?: LocalArtifactWriter;
+  loadHtml?: () => Promise<string>;
+}) {
+  const bodyLimit = { maxRequestBodySize: MAX_REQUEST_BODY_BYTES };
+  const handler = createMcpHandler(createServerFactory(options?.writeLocalArtifact, options?.loadHtml), {
+    legacy: "stateless",
+    ...bodyLimit,
+  });
+  return {
+    async fetch(request: Request, fetchOptions?: Parameters<typeof handler.fetch>[1]) {
+      // The adapter recomputes content length for explicitly pre-parsed bodies.
+      if (
+        fetchOptions?.parsedBody !== undefined &&
+        Number(request.headers.get("content-length")) > MAX_REQUEST_BODY_BYTES
+      ) {
+        return Response.json(
+          {
+            jsonrpc: "2.0",
+            error: {
+              code: -32_000,
+              message: `Payload Too Large: Request body must not exceed ${MAX_REQUEST_BODY_BYTES} bytes`,
+            },
+            id: null,
+          },
+          { status: 413 },
+        );
+      }
+      return handler.fetch(request, fetchOptions);
+    },
+  };
+}
+
 export function createArchboardMcpHandler(writeLocalArtifact?: LocalArtifactWriter) {
   const bodyLimit = { maxRequestBodySize: MAX_REQUEST_BODY_BYTES };
-  const handler = createMcpHandler(createServerFactory(writeLocalArtifact), { legacy: "stateless", ...bodyLimit });
   return toNodeHandler(
-    {
-      async fetch(request, options) {
-        // The adapter recomputes content length for explicitly pre-parsed bodies.
-        if (
-          options?.parsedBody !== undefined &&
-          Number(request.headers.get("content-length")) > MAX_REQUEST_BODY_BYTES
-        ) {
-          return Response.json(
-            {
-              jsonrpc: "2.0",
-              error: {
-                code: -32_000,
-                message: `Payload Too Large: Request body must not exceed ${MAX_REQUEST_BODY_BYTES} bytes`,
-              },
-              id: null,
-            },
-            { status: 413 },
-          );
-        }
-        return handler.fetch(request, options);
-      },
-    },
+    createArchboardMcpFetchHandler(writeLocalArtifact ? { writeLocalArtifact } : undefined),
     bodyLimit,
   );
 }
